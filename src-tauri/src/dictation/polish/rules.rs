@@ -577,12 +577,14 @@ fn replace_words(text: &str, rules: &[Replacement]) -> String {
     by_first.values_mut().for_each(|v| v.sort_by_key(|(f, _)| std::cmp::Reverse(f.len())));
 
     let chars: Vec<char> = text.chars().collect();
+    // Folded once, not for every rule: a long text meets a thousand rules at every word.
+    let folded: Vec<char> = chars.iter().copied().map(fold).collect();
     let mut out = String::with_capacity(text.len());
     let mut i = 0;
     while i < chars.len() {
-        let hit = by_first.get(&fold(chars[i])).and_then(|v| {
+        let hit = by_first.get(&folded[i]).and_then(|v| {
             v.iter().find_map(|(from, to)| {
-                let end = match_at(&chars, i, from)?;
+                let end = match_at(&folded, i, from)?;
                 let bounded = !(is_word(from[0]) && inside_word(&chars, i))
                     && !(is_word(from[from.len() - 1]) && inside_word(&chars, end));
                 bounded.then_some((end, *to))
@@ -610,17 +612,11 @@ fn replace_words(text: &str, rules: &[Replacement]) -> String {
     out
 }
 
-fn match_at(chars: &[char], start: usize, from: &[char]) -> Option<usize> {
-    let mut i = start;
-    for &f in from {
-        let c = *chars.get(i)?;
-        let same = if f == ' ' { c == ' ' || c == '\u{A0}' } else { fold(c) == f };
-        if !same {
-            return None;
-        }
-        i += 1;
-    }
-    Some(i)
+/// A space in the rule also finds a non-breaking one.
+fn match_at(folded: &[char], start: usize, from: &[char]) -> Option<usize> {
+    let end = start + from.len();
+    let same = |(&c, &f): (&char, &char)| c == f || (f == ' ' && c == '\u{A0}');
+    folded.get(start..end)?.iter().zip(from).all(same).then_some(end)
 }
 
 #[cfg(test)]
