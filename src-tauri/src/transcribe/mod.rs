@@ -273,8 +273,8 @@ mod tests {
     #[test]
     fn a_film_gives_no_commands() {
         let s = DictationSettings { voice_commands: true, ..Default::default() };
-        assert!(polish::local("Первая новая строка вторая", &s).contains('\n'));
-        assert!(!clean("Первая новая строка вторая", &s).contains('\n'));
+        assert!(polish::local("Привет, новая строка, как дела", &s).contains('\n'));
+        assert!(!clean("Привет, новая строка, как дела", &s).contains('\n'));
     }
 
     /// Every sample is two seconds of a 440 Hz tone (tests/media/README.md).
