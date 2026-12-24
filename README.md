@@ -387,7 +387,7 @@ Liqlip is private by default. Every protection below is on out of the box:
 
 ## Install
 
-1. Download `Liqlip_1.2.1_x64-setup.exe` from
+1. Download `Liqlip_1.2.2_x64-setup.exe` from
    [Releases](https://github.com/prodbyEDDY/liqlip/releases/latest).
 2. Run it. No administrator rights are needed: it installs per user into `%LOCALAPPDATA%\Liqlip`.
    The installer isn't code-signed, so SmartScreen may warn you. Choose **More info → Run

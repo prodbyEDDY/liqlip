@@ -5,7 +5,6 @@
   import { getLocale, t } from "$lib/i18n/index.svelte";
   import { formatCount } from "../logic";
   import { settings } from "../settings.svelte";
-  import { dialogs } from "../ui.svelte";
   import TextInput from "../ui/TextInput.svelte";
   import { saveList } from "./dict.svelte";
   import { addWords } from "./logic";
@@ -41,10 +40,6 @@
     add(text);
   }
   const remove = (w: string) => saveList("vocabulary", words.filter((x) => x !== w));
-  async function clear() {
-    const ok = await dialogs.confirm({ title: t("settings.dict.vocabulary.clearTitle"), body: t("settings.dict.vocabulary.clearBody", { n: formatCount(words.length, getLocale()) }), confirm: t("common.clear"), danger: true });
-    if (ok) saveList("vocabulary", []);
-  }
 </script>
 
 <div class="voc">
@@ -64,11 +59,8 @@
         </li>
       {/each}
     </ul>
-    {#if words.length > 5}<div class="foot">
-      {#if words.length > FOLD}
-        <Button variant="ghost" size="sm" onclick={() => (all = !all)}>{t(all ? "settings.dict.vocabulary.less" : "settings.dict.vocabulary.all", { n: formatCount(words.length, getLocale()) })}</Button>
-      {/if}
-      <Button variant="ghost" size="sm" icon="trash" onclick={clear}>{t("settings.dict.vocabulary.clear")}</Button>
+    {#if words.length > FOLD}<div class="foot">
+      <Button variant="ghost" size="sm" onclick={() => (all = !all)}>{t(all ? "settings.dict.vocabulary.less" : "settings.dict.vocabulary.all", { n: formatCount(words.length, getLocale()) })}</Button>
     </div>{/if}
   {/if}
 </div>
