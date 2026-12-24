@@ -330,7 +330,6 @@ fn downloads(app: &AppHandle) -> Result<Arc<Downloads>, String> {
 }
 
 /// App exit: stop the downloads, keeping the partial files (called from `engine::stop`).
-#[allow(dead_code)] // the engine's `stop` calls it
 pub fn stop() {
     if let Some(d) = DOWNLOADS.get() {
         d.stop();

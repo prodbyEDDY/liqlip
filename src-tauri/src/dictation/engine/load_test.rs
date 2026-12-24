@@ -1,5 +1,5 @@
-//! Real downloads and real recognition: every catalog model must load in sherpa-onnx and hear
-//! something. Not part of the normal run (23 GB of traffic):
+//! Real downloads and real recognition: every catalog model must load in the engine and hear
+//! something, on the processor and on the video card. `node scripts/fetch-stt-runtime.mjs` first. Not part of the normal run (23 GB of traffic):
 //!
 //! `cargo test --lib loads_and_decodes -- --ignored --nocapture`
 //!
@@ -10,12 +10,12 @@
 use super::catalog::{Arch, Entry, CATALOG};
 use super::download::{self, Control};
 use super::files;
-use sherpa_onnx::{OfflineRecognizer, OfflineRecognizerConfig, OnlineRecognizer, OnlineRecognizerConfig, Wave};
+use super::host::{HostStream, State, Worker};
+use crate::model::{DictationDevice, DictationSettings};
+use sherpa_onnx::Wave;
 use std::path::{Path, PathBuf};
-use std::sync::mpsc;
+use std::sync::{mpsc, Arc};
 use std::time::Instant;
-
-const THREADS: i32 = 4;
 
 /// Speech by language: the exporters' own test clips, pinned like the models.
 const CLIPS: &[(&str, &str)] = &[
@@ -32,171 +32,72 @@ const CLIPS: &[(&str, &str)] = &[
     ("ar", "csukuangfj2/sherpa-onnx-moonshine-base-ar-quantized-2026-02-27/resolve/00c1062f1b70e4da96658486f4fd79552d8bc22b/test_wavs/0.wav"),
 ];
 
-enum Model {
-    Offline(OfflineRecognizer),
-    Online(OnlineRecognizer),
-}
-
-fn load(e: &Entry, dir: &Path) -> Option<Model> {
-    let path = |name: &str| Some(dir.join(name).to_string_lossy().into_owned());
-    if e.streaming {
-        let mut c = OnlineRecognizerConfig::default();
-        let m = &mut c.model_config;
-        m.num_threads = THREADS;
-        m.tokens = path("tokens.txt");
-        match e.arch {
-            Arch::OnlineTransducer => {
-                (m.transducer.encoder, m.transducer.decoder, m.transducer.joiner) = (path("encoder.onnx"), path("decoder.onnx"), path("joiner.onnx"))
-            }
-            Arch::OnlineNemoCtc => m.nemo_ctc.model = path("model.onnx"),
-            Arch::OnlineToneCtc => m.t_one_ctc.model = path("model.onnx"),
-            Arch::OnlineParaformer => (m.paraformer.encoder, m.paraformer.decoder) = (path("encoder.onnx"), path("decoder.onnx")),
-            _ => unreachable!("{:?} is not a streaming one", e.arch),
-        }
-        return OnlineRecognizer::create(&c).map(Model::Online);
-    }
-    let mut c = OfflineRecognizerConfig::default();
-    let m = &mut c.model_config;
-    m.num_threads = THREADS;
-    m.provider = Some("cpu".into());
-    m.tokens = path("tokens.txt");
-    let (encoder, decoder) = (path("encoder.onnx"), path("decoder.onnx"));
-    match e.arch {
-        Arch::NemoTransducer | Arch::Transducer => {
-            (m.transducer.encoder, m.transducer.decoder, m.transducer.joiner) = (encoder, decoder, path("joiner.onnx"));
-            if e.arch == Arch::NemoTransducer {
-                m.model_type = Some("nemo_transducer".into());
-            }
-        }
-        Arch::NemoCtc => m.nemo_ctc.model = path("model.onnx"),
-        Arch::Whisper => {
-            (m.whisper.encoder, m.whisper.decoder) = (encoder, decoder);
-            m.whisper.task = Some("transcribe".into());
-            m.whisper.tail_paddings = -1;
-        }
-        Arch::SenseVoice => {
-            m.sense_voice.model = path("model.onnx");
-            m.sense_voice.language = Some("auto".into());
-            m.sense_voice.use_itn = true;
-        }
-        Arch::Moonshine => (m.moonshine.encoder, m.moonshine.merged_decoder) = (path("encoder.ort"), path("decoder.ort")),
-        Arch::Canary => {
-            (m.canary.encoder, m.canary.decoder) = (encoder, decoder);
-            (m.canary.src_lang, m.canary.tgt_lang) = (Some("en".into()), Some("en".into()));
-            m.canary.use_pnc = true;
-        }
-        Arch::Paraformer => m.paraformer.model = path("model.onnx"),
-        Arch::ZipformerCtc => m.zipformer_ctc.model = path("model.onnx"),
-        Arch::Omnilingual => m.omnilingual.model = path("model.onnx"),
-        Arch::Qwen3 => {
-            m.tokens = None;
-            (m.qwen3_asr.encoder, m.qwen3_asr.decoder) = (encoder, decoder);
-            (m.qwen3_asr.conv_frontend, m.qwen3_asr.tokenizer) = (path("conv_frontend.onnx"), path("tokenizer"));
-        }
-        Arch::Cohere => {
-            (m.cohere_transcribe.encoder, m.cohere_transcribe.decoder) = (encoder, decoder);
-            m.cohere_transcribe.language = Some("en".into());
-            (m.cohere_transcribe.use_punct, m.cohere_transcribe.use_itn) = (true, true);
-        }
-        _ => unreachable!("{:?} does not run in sherpa-onnx", e.arch),
-    }
-    OfflineRecognizer::create(&c).map(Model::Offline)
-}
-
-fn recognize(e: &Entry, model: &Model, lang: &str, wave: &Wave) -> String {
-    match model {
-        Model::Offline(r) => {
-            let s = r.create_stream();
-            match e.arch {
-                Arch::Canary => {
-                    s.set_option("src_lang", lang);
-                    s.set_option("tgt_lang", lang);
-                }
-                Arch::Cohere => s.set_option("language", lang),
-                _ => {}
-            }
-            s.accept_waveform(wave.sample_rate(), wave.samples());
-            r.decode(&s);
-            s.get_result().map(|r| r.text).unwrap_or_default()
-        }
-        Model::Online(r) => {
-            let s = r.create_stream();
-            let silence = vec![0.0; wave.sample_rate() as usize];
-            // Without silence around the speech some models lose the first or the last word.
-            s.accept_waveform(wave.sample_rate(), &silence[..silence.len() / 2]);
-            for chunk in wave.samples().chunks(1600) {
-                s.accept_waveform(wave.sample_rate(), chunk);
-                while r.is_ready(&s) {
-                    r.decode(&s);
-                }
-            }
-            s.accept_waveform(wave.sample_rate(), &silence);
-            s.input_finished();
-            while r.is_ready(&s) {
-                r.decode(&s);
-            }
-            r.get_result(&s).map(|r| r.text).unwrap_or_default()
-        }
-    }
-}
-
-/// Loads, knows every language the catalog promises, and hears the clips there are.
-fn check_tiny(e: &Entry, dir: &Path, clips: &[(&str, Wave)]) -> Result<String, String> {
-    let started = Instant::now();
-    let tiny = super::tiny::Tiny::load(dir, THREADS as usize, &[])?;
-    let mut report = format!("loaded in {} ms, {:?}", started.elapsed().as_millis(), tiny.langs());
-    if let Some(l) = e.languages.iter().find(|l| !tiny.langs().iter().any(|m| m.split(['-', '_']).next() == Some(**l))) {
-        return Err(format!("{report}\n    no {l}"));
-    }
-    for (lang, wave) in clips.iter().filter(|(lang, _)| e.languages.contains(lang)) {
-        let started = Instant::now();
-        let (text, heard) = tiny.transcribe(&resampled(wave), if e.languages.len() == 1 { lang } else { "" }, &[], &|| false)?;
-        report += &format!("\n    {lang} as {heard} in {} ms: {text}", started.elapsed().as_millis());
-        if text.chars().count() < 5 || heard.split('-').next() != Some(lang) {
-            return Err(report);
-        }
-    }
-    Ok(report)
-}
-
-/// 16 kHz; linear is enough for a check.
-fn resampled(w: &Wave) -> Vec<f32> {
-    let (x, step) = (w.samples(), w.sample_rate() as f64 / 16_000.0);
-    (0..(x.len() as f64 / step) as usize)
+/// 16 kHz mono, whatever the clip is.
+fn samples(w: &Wave) -> Vec<f32> {
+    let step = w.sample_rate() as f64 / 16_000.0;
+    let s = w.samples();
+    (0..(s.len() as f64 / step) as usize)
         .map(|i| {
             let at = i as f64 * step;
-            let (a, b) = (x[at as usize], x[(at as usize + 1).min(x.len() - 1)]);
+            let (a, b) = (s[at as usize], s[(at as usize + 1).min(s.len() - 1)]);
             a + (b - a) * at.fract() as f32
         })
         .collect()
 }
 
-/// The three graphs of the DirectML layout open (recognition itself is the engine's port).
+/// The engine itself on this model: whole and in 100 ms blocks (as fast as it goes), on the
+/// processor and, where it can, on the video card.
 fn check(e: &Entry, dir: &Path, clips: &[(&str, Wave)]) -> Result<String, String> {
-    if e.arch == Arch::OrtNemoTdt {
-        return Ok("files are in place; the graphs run in the engine's ort path".into());
-    }
+    let runtime = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("resources").join("stt");
+    let mut report = String::new();
     if e.arch == Arch::TinyAsr {
-        return check_tiny(e, dir, clips);
-    }
-    let started = Instant::now();
-    let model = load(e, dir).ok_or("sherpa-onnx refused the model")?;
-    let load_ms = started.elapsed().as_millis();
-    let mut report = format!("loaded in {load_ms} ms");
-    let mut heard = 0;
-    for (lang, wave) in clips.iter().filter(|(lang, _)| e.languages.contains(lang)) {
-        let seconds = wave.samples().len() as f64 / wave.sample_rate() as f64;
-        let started = Instant::now();
-        let text = recognize(e, &model, lang, wave);
-        report += &format!("\n    {lang} ×{:.1}: {}", seconds / started.elapsed().as_secs_f64(), text.trim());
-        // Qwen3 layouts can answer with the language tag alone.
-        if text.trim().chars().count() < 5 || text.starts_with("language ") {
-            return Err(format!("{report}\n    no speech in the {lang} answer"));
+        // There are clips for a few languages only: the file must at least know all it promises.
+        let tiny = super::tiny::Tiny::load(dir, 4, &[])?;
+        report = format!("{:?}", tiny.langs());
+        if let Some(l) = e.languages.iter().find(|l| !tiny.langs().iter().any(|m| m.split(['-', '_']).next() == Some(**l))) {
+            return Err(format!("{report}\n    no {l}"));
         }
-        heard += 1;
     }
-    if heard == 0 {
-        return Err(format!("{report}\n    no clip for {:?}", e.languages));
+    for device in [DictationDevice::Cpu, DictationDevice::Gpu] {
+        if device == DictationDevice::Gpu && !e.arch.gpu() {
+            continue;
+        }
+        let mut heard = 0;
+        let mut loaded: Option<(String, Arc<Worker>)> = None;
+        for (lang, wave) in clips.iter().filter(|(lang, _)| e.languages.contains(lang)) {
+            let language = if matches!(e.arch, Arch::Canary | Arch::Cohere) { lang } else { "auto" };
+            let settings = DictationSettings { device, language: language.into(), ..Default::default() };
+            let spec = super::spec(e, dir.to_path_buf(), &settings, "en", &runtime);
+            if loaded.as_ref().is_none_or(|(l, _)| *l != spec.language) {
+                let w = Arc::new(Worker::start(spec.clone(), super::live_tests::launch, || {}));
+                match w.wait_ready() {
+                    State::Ready(p) => report += &format!("\n  {device:?} loaded in {} ms, fallback {}", w.load_ms(), p.gpu_fallback),
+                    s => return Err(format!("{report}\n  {device:?}: {s:?}")),
+                }
+                loaded = Some((spec.language.clone(), w));
+            }
+            let Some((_, w)) = &loaded else { continue };
+            let audio = samples(wave);
+            let run = |live: bool| {
+                let mut s = HostStream::open(w.clone(), live);
+                audio.chunks(1600).for_each(|c| s.accept(c));
+                s.finish().map_err(|c| format!("{c:?}"))
+            };
+            let (whole, ms) = run(false)?;
+            let (live, _) = run(true)?;
+            report += &format!("\n    {lang} \u{d7}{:.1}: {whole}", audio.len() as f64 / 16.0 / ms.max(1) as f64);
+            if live != whole {
+                report += &format!("\n       live: {live}");
+            }
+            // Qwen3 layouts can answer with the language tag alone.
+            if whole.chars().count() < 5 || live.chars().count() < 5 || whole.starts_with("language ") {
+                return Err(format!("{report}\n    no speech in the {lang} answer"));
+            }
+            heard += 1;
+        }
+        if heard == 0 && e.arch != Arch::TinyAsr {
+            return Err(format!("{report}\n    no clip for {:?}", e.languages));
+        }
     }
     Ok(report)
 }

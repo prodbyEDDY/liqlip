@@ -795,7 +795,7 @@ export const en = {
   "settings.about.licenses": "Licenses",
   "settings.about.licenses.desc": "Liqlip's own license and the open-source software it's built with.",
   "settings.about.license.own": "Liqlip license",
-  "settings.about.license.own.desc": "Free and open source under the MIT License.",
+  "settings.about.license.own.desc": "Free and open source under the GNU GPL v3.",
   "settings.about.license.third": "Third-party licenses",
   "settings.about.license.third.desc": "Open-source components inside Liqlip and their licenses.",
   "settings.about.license.icons": "Interface icons",
@@ -1570,7 +1570,6 @@ export const en = {
   // <<< dictation settings UI
 
   // >>> dictation overlay: dictation.*
-  "dictation.polishing": "Claude is tidying up the text…",
   "dictation.notice.polishFailed": "Claude didn't answer — inserted as dictated",
   "dictation.notice.polishTimeout": "Claude took too long — inserted as dictated",
   "dictation.notice.copied": "Text copied — press Ctrl+V",

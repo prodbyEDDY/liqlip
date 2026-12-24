@@ -50,6 +50,7 @@ pub fn best() -> Option<Adapter> {
 /// Loads our `onnxruntime.dll` and `sherpa-onnx-c-api.dll` from the folder of the exe before
 /// anything calls sherpa-onnx (a delay-loaded import, see `build.rs`). Windows has an older
 /// `onnxruntime.dll` of its own in System32 and would take that one if ours were gone.
+#[cfg(not(test))]
 pub fn bind_runtime() -> Result<(), String> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     for name in ["onnxruntime.dll", "sherpa-onnx-c-api.dll"] {

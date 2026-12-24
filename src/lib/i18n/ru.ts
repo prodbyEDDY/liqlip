@@ -796,7 +796,7 @@ export const ru: Record<TranslationKey, string> = {
   "settings.about.licenses": "Лицензии",
   "settings.about.licenses.desc": "Собственная лицензия Liqlip и открытое ПО, на котором он построен.",
   "settings.about.license.own": "Лицензия Liqlip",
-  "settings.about.license.own.desc": "Бесплатная программа с открытым кодом, лицензия MIT.",
+  "settings.about.license.own.desc": "Бесплатная программа с открытым кодом, лицензия GNU GPL v3.",
   "settings.about.license.third": "Сторонние лицензии",
   "settings.about.license.third.desc": "Компоненты с открытым кодом внутри Liqlip и их лицензии.",
   "settings.about.license.icons": "Иконки интерфейса",
@@ -1569,7 +1569,6 @@ export const ru: Record<TranslationKey, string> = {
   // <<< dictation settings UI
 
   // >>> dictation overlay: dictation.*
-  "dictation.polishing": "Claude приводит текст в порядок…",
   "dictation.notice.polishFailed": "Claude не ответил — вставили как есть",
   "dictation.notice.polishTimeout": "Claude не успел — вставили как есть",
   "dictation.notice.copied": "Текст скопирован — нажмите Ctrl+V",

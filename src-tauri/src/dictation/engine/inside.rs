@@ -10,8 +10,10 @@ use parking_lot::Mutex;
 use super::host::Out;
 use super::tiny::{Live, Tiny};
 use super::wire::{FromWorker, LoadSpec, Placement, ToWorker};
+use crate::i18n_native;
+use crate::model::Language;
 
-/// More threads do not make these small models faster (docs/dictation.md §4.3).
+/// More threads do not make these small models faster (docs/dictation.md §4.2).
 const THREADS: usize = 4;
 
 /// Languages of the last dictations, the newest first.
@@ -77,7 +79,10 @@ pub fn serve(spec: &LoadSpec, inbox: &Receiver<Out>, send: &dyn Fn(FromWorker), 
 fn likely() -> Vec<String> {
     let mut all = LAST.lock().clone();
     all.extend(keyboards());
-    all.push(super::ui_language().to_string());
+    all.push(match i18n_native::resolve(Language::System) {
+        i18n_native::Lang::Ru => "ru".to_string(),
+        i18n_native::Lang::En => "en".to_string(),
+    });
     all
 }
 

@@ -20,4 +20,4 @@
 `Cargo.toml`: `[profile.release]` removed (Cargo ignores it in a dependency) and `crate-type` is `rlib` only, dead code is allowed.
 
 To update: copy the same files from a newer commit, repeat these changes, run
-`cargo test --lib tiny_ -- --ignored --nocapture` (docs/dictation.md §4.3).
+`cargo test --lib loads_and_decodes -- --ignored --nocapture` (docs/dictation.md §4.2).

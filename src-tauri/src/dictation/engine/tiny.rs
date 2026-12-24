@@ -14,7 +14,7 @@ use tinyasr::{Event, Files, Models, Options, Session, Transcription, Vad, VadSta
 
 const RATE: usize = 16_000;
 /// Of the vocabulary: 1.3, the default of the library, changed nothing in the measurements, 6 spoiled
-/// other words (docs/dictation.md §4.3).
+/// other words (docs/dictation.md §4.2).
 const WORDS_SCORE: f32 = 4.0;
 /// Silero hears 32 ms at a time.
 const CHUNK: usize = 512;
@@ -24,6 +24,11 @@ const ASK_AT: [usize; 7] = [ms(500), ms(700), ms(1000), ms(1500), ms(2000), ms(3
 /// Until then words in a doubtful language are not shown: they would be replaced.
 const DOUBT: usize = ms(1200);
 
+/// Silence before the first sample: with it the first word comes 0.16 s sooner (the median of 46
+/// recordings that begin with speech).
+const LEAD: usize = ms(400);
+/// The model may go blank for a moment over a short sound: the words on the screen stay.
+const BLANK: usize = ms(600);
 /// The newest word is shown when it has stood for this long: half-heard ones change at once.
 const HOLD: usize = ms(100);
 
@@ -81,6 +86,7 @@ impl Tiny {
     fn session(&self, lang: &str) -> Result<Session<'_>, String> {
         let mut s = Session::new(&self.models, lang, Options::default())?;
         s.set_context_phrases(&self.words(), WORDS_SCORE);
+        s.push(&[0.0; LEAD]);
         Ok(s)
     }
 
@@ -284,7 +290,7 @@ fn verdict(heard: &[Heard], now: &str, likely: &[String], len: usize, ask: Ask) 
     let rival = own.iter().map(|&i| &heard[i]).filter(|h| h.code != current.code).max_by(|a, b| a.p.total_cmp(&b.p));
     let sure = |h: &Heard| match likely.iter().any(|l| same(h.code, l)) {
         true => h.p >= 0.95 && len >= ms(1500) || h.p >= 0.6 && h.p > 3.0 * current.p && len >= ms(4000),
-        false => h.p >= 0.95 && len >= ms(4000),
+        false => h.p >= 0.95 && len >= ms(if ask == Ask::Speaking { 4000 } else { 2500 }),
     };
     Verdict { switch: rival.filter(|h| sure(h)).map(|h| h.code.to_string()), doubt: false }
 }
@@ -310,9 +316,10 @@ pub struct Live<'m> {
     doubt: bool,
     committed: Text,
     open: Vec<Word>,
-    /// Samples heard; and when the last word of `open` was first guessed.
+    /// Samples heard; when the last word of `open` was first guessed, and when `open` came.
     heard: usize,
     newest: usize,
+    opened: usize,
 }
 
 impl<'m> Live<'m> {
@@ -324,7 +331,7 @@ impl<'m> Live<'m> {
             auto,
             likely: likely.to_vec(),
             audio: Vec::new(),
-            from: 0,
+            from: LEAD,
             ear: Ear::default(),
             speech: Vec::new(),
             asked: 0,
@@ -334,11 +341,8 @@ impl<'m> Live<'m> {
             open: Vec::new(),
             heard: 0,
             newest: 0,
+            opened: 0,
         })
-    }
-
-    pub fn lang(&self) -> &str {
-        self.session.lang()
     }
 
     pub fn push(&mut self, samples: &[f32]) -> Result<(), String> {
@@ -371,7 +375,7 @@ impl<'m> Live<'m> {
         let Some(lang) = v.switch else { return Ok(false) };
         self.switches += 1;
         self.session = self.tiny.session(&lang)?;
-        self.from = 0;
+        self.from = LEAD;
         self.open.clear();
         let audio = self.audio.clone();
         let events = self.session.replay(&audio);
@@ -395,6 +399,10 @@ impl<'m> Live<'m> {
                 }
                 Event::Partial { open, tail } => {
                     let words: Vec<Word> = open.into_iter().chain(tail).collect();
+                    if words.is_empty() && self.heard - self.opened < BLANK {
+                        continue;
+                    }
+                    self.opened = self.heard;
                     // The word may move by a place when an earlier one is split or joined.
                     let known = |w: &Word| self.open.iter().rev().take(2).any(|o| core(&o.text) == core(&w.text));
                     if words.last().is_some_and(|w| !known(w)) {
@@ -501,6 +509,7 @@ mod tests {
         assert_eq!(ask((0.0, 0.01, 0.98), "ru", &["ru", "uk"], 1500, Ask::Speaking), to("uk"));
         assert_eq!(ask((0.0, 0.01, 0.98), "ru", &["ru", "en"], 1500, Ask::Speaking), Verdict::default(), "not a language of the user");
         assert_eq!(ask((0.0, 0.01, 0.98), "ru", &["ru", "en"], 4500, Ask::Speaking), to("uk"), "but it is, after all");
+        assert_eq!(ask((0.0, 0.01, 0.98), "ru", &["ru", "en"], 2500, Ask::SentenceEnd), to("uk"), "no more to wait for");
         assert_eq!(ask((0.0, 0.7, 0.2), "uk", &["uk", "ru"], 4500, Ask::Speaking), to("ru"));
     }
 

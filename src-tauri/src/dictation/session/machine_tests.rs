@@ -470,3 +470,33 @@ fn hold_is_measured_from_the_real_press() {
     let fx = r.at(130, Event::Release { mode: Auto, held: 350 });
     assert!(fx.contains(&Effect::CloseMic { id: 1 }), "{fx:?}");
 }
+
+#[test]
+fn done_means_inserted_and_nothing_else() {
+    let spoken = || {
+        let mut r = Rig::latched(1);
+        r.at(2_000, press(Auto));
+        r.at(50, recorded(1));
+        r.at(200, TEXT);
+        assert_eq!((r.phase(), r.m.view().done), (Phase::Inserting, false));
+        r
+    };
+    let mut r = spoken();
+    r.at(30, Event::Inserted { id: 1, end: InsertEnd::Done });
+    assert_eq!((r.phase(), r.m.view().done), (Phase::Idle, true));
+    r.at(10, Event::Cancel); // Escape with nothing to cancel
+    assert!(r.m.view().done);
+    r.at(2_000, press(Auto));
+    assert!(!r.m.view().done);
+    r.at(500, Event::Cancel);
+    assert_eq!((r.phase(), r.m.view().done), (Phase::Idle, false));
+
+    let mut r = spoken();
+    r.at(30, Event::Cancel);
+    assert_eq!((r.phase(), r.m.view().done), (Phase::Idle, false), "Escape while inserting");
+
+    let mut r = spoken();
+    r.at(30, Event::Inserted { id: 1, end: InsertEnd::Failed(Code::InsertFailed) });
+    r.at(10_000, Event::Tick);
+    assert_eq!((r.phase(), r.m.view().done), (Phase::Idle, false), "an error was shown instead");
+}

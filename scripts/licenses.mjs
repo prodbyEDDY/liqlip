@@ -14,6 +14,8 @@
 //     bundle (`EMITTED_BY_BUILD`);
 //   • native files of dictation (`NATIVE`, fetched by scripts/fetch-stt-runtime.mjs), whose
 //     texts are kept in public/licenses/native/.
+// Models the user downloads are not in the installer; only the TinyASR ones are named, because
+// they share the GPL of the library (`DOWNLOADED`).
 // Each package's own license file(s) are quoted; identical texts are printed once with the
 // list of packages using them. The output is deterministic (sorted, no timestamps).
 
@@ -34,6 +36,14 @@ const NATIVE = [
   { name: "ONNX Runtime", version: "1.28.2, 1.24.4 (DirectML)", license: "MIT", url: "https://github.com/microsoft/onnxruntime", file: "onnxruntime.txt" },
   { name: "DirectML", version: "1.15.4", license: "Microsoft Software License Terms", url: "https://www.nuget.org/packages/Microsoft.AI.DirectML/1.15.4", file: "directml.txt" },
   { name: "Silero VAD", version: "4", license: "MIT", url: "https://github.com/snakers4/silero-vad", file: "silero-vad.txt" },
+];
+
+const DOWNLOADED = [
+  "TinyASR models — GPL-3.0-or-later — https://huggingface.co/TelegramMessenger/TinyASR",
+  "  Downloaded by the user, not part of the installer. The library (crate `tinyasr` above) is",
+  "  built from modified sources: src-tauri/vendor/tinyasr in the Liqlip repository, changes in",
+  "  LIQLIP.md there. Trained mainly on YODAS v3 (ESPnet, CC BY 3.0). The download includes",
+  "  Silero VAD (MIT).",
 ];
 
 const LICENSE_FILE = /^(licen[cs]e|copying|notice|copyright|unlicense)/i;
@@ -159,6 +169,7 @@ function main() {
   s += `${rule}\nJavaScript packages (${npm.length})\n${rule}\n${npm.map(line).join("\n")}\n\n`;
   s += `${rule}\nNative libraries and models of dictation (${libs.length})\n${rule}\n${libs.map(line).join("\n")}\n`;
   s += "  Notices of the parts of ONNX Runtime: stt/licenses/ in the installation folder.\n\n";
+  s += `${rule}\nDownloaded models under the GPL\n${rule}\n${DOWNLOADED.map((l) => `  ${l}`).join("\n")}\n\n`;
   if (missing.length) {
     s += `${rule}\nPublished without a license file (license per package metadata)\n${rule}\n`;
     s += missing.map((p) => `  ${p.name} ${p.version} — ${p.license}${p.url ? ` — ${p.url}` : ""}`).join("\n") + "\n\n";

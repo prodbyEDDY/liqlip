@@ -48,17 +48,9 @@ pub enum Arch {
 }
 
 impl Arch {
-    /// Can run on the video card (DirectML); sherpa-onnx models use the processor.
+    /// Can run on the video card (DirectML, `ort_nemo.rs`); the others use the processor.
     pub fn gpu(self) -> bool {
-        self == Arch::OrtNemoTdt
-    }
-
-    /// Words appear while the user speaks, without decoding everything again and again.
-    pub fn streaming(self) -> bool {
-        matches!(
-            self,
-            Arch::OnlineTransducer | Arch::OnlineNemoCtc | Arch::OnlineToneCtc | Arch::OnlineParaformer | Arch::TinyAsr
-        )
+        matches!(self, Arch::OrtNemoTdt | Arch::NemoTransducer | Arch::NemoCtc)
     }
 }
 
@@ -152,7 +144,7 @@ mod tests {
             assert_eq!(e.languages.iter().collect::<HashSet<_>>().len(), e.languages.len(), "{}", e.id);
             assert!(!e.license.is_empty() && e.source_url.starts_with("https://"), "{}", e.id);
             assert!(e.note_en.is_ascii() && e.note_ru.chars().any(|c| ('а'..='я').contains(&c)), "{}", e.id);
-            assert_eq!(e.streaming, e.arch.streaming(), "{}", e.id);
+            assert_eq!(e.streaming, e.arch == Arch::TinyAsr || format!("{:?}", e.arch).starts_with("Online"), "{}", e.id);
             assert!(find(e.id).is_some_and(|f| std::ptr::eq(f, e)));
         }
         assert!((3..=4).contains(&CATALOG.iter().filter(|e| e.recommended).count()));

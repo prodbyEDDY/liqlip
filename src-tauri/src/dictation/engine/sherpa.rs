@@ -14,7 +14,8 @@ use super::wire::LoadSpec;
 /// A streaming model works in chunks up to 1.12 s and looks ahead: this much silence after the
 /// last word pushes it out.
 const FLUSH_S: f32 = 1.3;
-/// Silence before the first sample: a word right at the start is lost otherwise.
+/// Silence before the first sample: a word right at the start is lost otherwise. More is worse:
+/// from 0.8 s on, the multilingual Zipformer turns the first Russian word into Chinese.
 const LEAD_S: f32 = 0.5;
 
 fn silence(seconds: f32) -> Vec<f32> {
@@ -188,12 +189,76 @@ fn hotwords(vocabulary: &[String], pieces: &[(String, f32)]) -> String {
         .collect()
 }
 
-pub fn decode(r: &OfflineRecognizer, samples: &[f32]) -> Result<String, String> {
+/// Qwen3-ASR takes the language by its English name.
+fn qwen_language(code: &str) -> Option<&'static str> {
+    Some(match code {
+        "zh" => "Chinese",
+        "yue" => "Cantonese",
+        "en" => "English",
+        "ru" => "Russian",
+        "de" => "German",
+        "fr" => "French",
+        "es" => "Spanish",
+        "it" => "Italian",
+        "pt" => "Portuguese",
+        "ja" => "Japanese",
+        "ko" => "Korean",
+        "ar" => "Arabic",
+        "tr" => "Turkish",
+        "hi" => "Hindi",
+        "id" => "Indonesian",
+        "th" => "Thai",
+        "vi" => "Vietnamese",
+        "nl" => "Dutch",
+        "pl" => "Polish",
+        "cs" => "Czech",
+        "sv" => "Swedish",
+        "da" => "Danish",
+        "fi" => "Finnish",
+        "el" => "Greek",
+        "ro" => "Romanian",
+        "hu" => "Hungarian",
+        "fa" => "Persian",
+        "ms" => "Malay",
+        _ => return None,
+    })
+}
+
+pub fn decode(r: &OfflineRecognizer, arch: Arch, language: &str, samples: &[f32]) -> Result<String, String> {
     let s = r.create_stream();
+    match arch {
+        // The default of 6 cuts the end of Russian and Ukrainian sentences off: Cyrillic takes
+        // more tokens. The limit still ends a loop of repeated words.
+        Arch::Whisper => s.set_option("max_tokens_per_second", "15"),
+        Arch::Qwen3 => {
+            if let Some(name) = qwen_language(language) {
+                s.set_option("language", name);
+            }
+        }
+        _ => {}
+    }
     s.accept_waveform(RATE as i32, samples);
     r.decode(&s);
     let text = s.get_result().ok_or("no result")?.text;
     Ok(if is_whisper_noise(&text) { String::new() } else { text.trim().to_string() })
+}
+
+/// The model writes an alphabet in capital letters only: its text is put in lower case then.
+/// By alphabet, because one model may shout in Russian and whisper in Vietnamese.
+pub fn shouts(dir: &Path) -> bool {
+    shouting(&std::fs::read_to_string(dir.join("tokens.txt")).unwrap_or_default())
+}
+
+fn shouting(tokens: &str) -> bool {
+    let latin = |c: char| c.is_ascii_alphabetic();
+    let cyrillic = |c: char| matches!(c, '\u{400}'..='\u{4FF}');
+    let words: Vec<&str> = tokens.lines().filter_map(|l| l.split_whitespace().next()).filter(|t| !t.starts_with(['<', '['])).collect();
+    let count = |f: &dyn Fn(char) -> bool| words.iter().filter(|w| w.chars().any(f)).count();
+    // A Japanese or Chinese model has the 26 letters for "NHK": that is no shouting.
+    let only_capitals = |script: &dyn Fn(char) -> bool| {
+        count(&|c| script(c) && c.is_uppercase()) > 100 && count(&|c| script(c) && c.is_lowercase()) == 0
+    };
+    only_capitals(&latin) || only_capitals(&cyrillic)
 }
 
 /// Credits of the subtitles Whisper was trained on: it "hears" them in breath and noise.
@@ -309,6 +374,18 @@ mod tests {
         assert_eq!(hotwords(&words, &pieces(&["<UNK>", "▁и", "ван", "▁да"])), "иван да\n");
         assert_eq!(hotwords(&words, &pieces(&["ИВАН", "ДА"])), "ИВАН ДА\n");
         assert_eq!(hotwords(&words, &pieces(&["Иван", "да", "Да"])), "Иван Да\n");
+    }
+
+    #[test]
+    fn capitals_are_judged_by_alphabet() {
+        let tokens = |f: &dyn Fn(char, char) -> String| -> String {
+            ('А'..='Я').flat_map(|a| ('А'..='Е').map(move |b| (a, b))).map(|(a, b)| f(a, b) + " 1\n").collect()
+        };
+        let upper = tokens(&|a, b| format!("▁{a}{b}"));
+        assert!(shouting(&upper));
+        assert!(shouting(&(upper.clone() + "▁cũng 5\n<unk> 6\n")), "Vietnamese in the same list");
+        assert!(!shouting(&(upper + "да 7\n")));
+        assert!(!shouting("N 1\nH 2\nK 3\n時間 4\n"));
     }
 
     #[test]
