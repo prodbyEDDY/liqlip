@@ -81,6 +81,14 @@ test("advice: one best model and at most two others, each for its own reason", (
   assert.deepEqual(L.adviseModels([], "ru", PC, none), []);
 });
 
+test("the first run offers the light model, unless one is here or it does not know the language", () => {
+  const start = (lang, state = none) => L.starterModel(real, lang, PC, state).map((a) => a.model.id);
+  assert.deepEqual(start("ru"), ["tinyasr-en-ru-uk"]);
+  assert.deepEqual(start("en"), ["tinyasr-en-ru-uk"]);
+  assert.deepEqual(start("ru", (id) => (id === "parakeet-ultra" ? "ready" : "none")), ["parakeet-ultra"]);
+  assert.notDeepEqual(start("de"), ["tinyasr-en-ru-uk"]);
+});
+
 test("advice: a model already on disk goes first — nothing to download", () => {
   assert.equal(advise(real, "ru", PC, (id) => (id === "parakeet-ultra" ? "ready" : "none"))[0], "best:parakeet-ultra");
   assert.equal(advise(catalog, "ru", PC, (id) => (id === "whisper-tiny" ? "ready" : "none"))[0], "best:whisper-tiny", "even when it is not recommended");

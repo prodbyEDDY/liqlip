@@ -1465,6 +1465,7 @@ export const ru: Record<TranslationKey, string> = {
   "settings.dict.advice.gpu": "Для языка «{language}» и вашей видеокарты {name}.",
   "settings.dict.advice.cpu": "Для языка «{language}» и этого компьютера.",
   "settings.dict.advice.weak": "Для языка «{language}». Компьютер скромный, поэтому сначала лёгкие.",
+  "settings.dict.advice.start": "Для начала: лёгкая и быстрая. Другие модели есть в настройках",
   "settings.dict.advice.best": "Лучшая для вашего языка и компьютера",
   "settings.dict.advice.light": "Самая лёгкая",
   "settings.dict.advice.wide": "Для многих языков",

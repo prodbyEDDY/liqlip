@@ -608,9 +608,9 @@ mod tests {
     }
 
     #[test]
-    fn defaults_only_tidy() {
+    fn without_other_rules_it_only_tidies() {
         check(
-            &DictationSettings::default(),
+            &DictationSettings { remove_fillers: false, ..Default::default() },
             &[
                 ("", ""),
                 ("   ", ""),

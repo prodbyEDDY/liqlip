@@ -142,6 +142,14 @@ export function adviseModels(models: readonly SttModel[], language: string, pc: 
   return out;
 }
 
+/** The one model of the first run: the light one that shows words at once, if it knows the
+ *  language; a model that is here already needs no download, and other languages get the best. */
+export function starterModel(models: readonly SttModel[], language: string, pc: Machine, stateOf: (id: string) => SttModelState): Advice[] {
+  const best = adviseModels(models, language, pc, stateOf).slice(0, 1);
+  const light = models.find((m) => m.id === "tinyasr-en-ru-uk" && m.languages.includes(language));
+  return light && best[0] && stateOf(best[0].model.id) !== "ready" ? [{ role: "light", model: light }] : best;
+}
+
 /** Languages of the filter: the interface ones first, then by how many models know them. */
 export function catalogLanguages(models: readonly SttModel[]): string[] {
   const count = new Map<string, number>();

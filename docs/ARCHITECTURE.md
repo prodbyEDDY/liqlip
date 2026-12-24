@@ -1499,10 +1499,10 @@ export interface SettingsResult { settings: Settings; errors: { field: string; c
 ```
 
 Дефолты: language system · theme system · autostart **true** · position center · centerRow false ·
-monitor cursor · hoverOpen false · hints true · favoritesFirst false · clickAction paste ·
+monitor cursor · hoverOpen false · hints false · favoritesFirst false · clickAction copy ·
 closeOnCopy true · alwaysPlain false · bumpOnPaste false · rememberSearch 60s ·
 mergeSeparator newline · pasteKeys [] · hotkeys summon `"Alt + V"`, stackNext `"Alt + Shift + V"`,
-остальные `""` · retention 3m · maxEntries 5000 · maxSizeMb 1024 · все типы true ·
+остальные `""` · retention 1m · maxEntries 5000 · maxSizeMb 1024 · все типы true ·
 respectMarkers true · ignoredApps `[keepass.exe, keepassxc.exe, 1password.exe, bitwarden.exe]` ·
 secretPatterns true · newlineAfterPaste false · ocr enabled true, language auto. W5: shotRegion
 `"PrtSc"`, shotScreen `"Ctrl + PrtSc"`, остальные три `""`; `types.screenshot` true; `screenshot` —

@@ -42,9 +42,9 @@ impl Default for Settings {
                 center_row: false,
                 monitor: "cursor".into(),
                 hover_open: false,
-                hints: true,
+                hints: false,
                 favorites_first: false,
-                click_action: ClickAction::Paste,
+                click_action: ClickAction::Copy,
                 close_on_copy: true,
                 always_plain: false,
                 bump_on_paste: false,
@@ -64,7 +64,7 @@ impl Default for Settings {
                 shot_text: String::new(),
             },
             storage: StorageSettings {
-                retention: Retention::Month3,
+                retention: Retention::Month1,
                 max_entries: 5000,
                 max_size_mb: 1024,
                 types: PerKind::splat(true),
@@ -112,7 +112,8 @@ impl Default for ScreenshotSettings {
 impl Default for PolishSettings {
     fn default() -> Self {
         PolishSettings {
-            enabled: false,
+            // Nothing happens until the user saves a key of their own.
+            enabled: true,
             preset: PolishPreset::Code,
             prompt: String::new(),
             translate_to: "en".into(),
@@ -128,7 +129,8 @@ impl Default for DictationSettings {
     fn default() -> Self {
         DictationSettings {
             enabled: false,
-            triggers: vec![DictationTrigger { input: "RAlt".into(), mode: TriggerMode::Auto }],
+            // The second is for a mouse button that sends it; laptops have no number pad.
+            triggers: ["RAlt", "Ctrl + Num0"].map(|k| DictationTrigger { input: k.into(), mode: TriggerMode::Auto }).into(),
             model: String::new(),
             language: "auto".into(),
             live: DictationLive::Preview,
@@ -139,7 +141,7 @@ impl Default for DictationSettings {
             mic: String::new(),
             punctuation: true,
             capitalization: true,
-            remove_fillers: false,
+            remove_fillers: true,
             voice_commands: false,
             trailing_space: true,
             insert: DictationInsert::Auto,
@@ -964,7 +966,7 @@ mod tests {
     fn parse_file_is_the_lenient_load() {
         let raw = br#"{ "picker": { "hints": "yes", "favoritesFirst": true }, "storage": { "maxEntries": 20000 } }"#;
         let s = parse_file(raw);
-        assert!(s.picker.hints, "a broken field keeps its default");
+        assert_eq!(s.picker.hints, Settings::default().picker.hints, "a broken field keeps its default");
         assert!(s.picker.favorites_first);
         assert_eq!(s.storage.max_entries, 20_000);
         assert_eq!(s, parse_lenient(raw).0);
@@ -1113,7 +1115,7 @@ mod tests {
         a.ocr.enabled = false; // change A
         let (_, pa) = store.commit(a.clone(), |_, _, _| {});
         let mut b = a.clone();
-        b.picker.hints = false; // change B, committed after A
+        b.picker.hints = !a.picker.hints; // change B, committed after A
         let (_, pb) = store.commit(b.clone(), |_, _, _| {});
         let notify = |prev: &Settings, next: &Settings| {
             for sub in store.subscribers() {

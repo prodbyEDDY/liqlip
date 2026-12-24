@@ -379,8 +379,8 @@ Liqlip is private by default. Every protection below is on out of the box:
   never contain what you copy or dictate.
 - **When the network is used.** When you press **Check** under Settings → About to look for an update
   on GitHub, and for dictation, which is off by default. Speech is recognized
-  on your PC; downloading a speech model fetches its files. If you also turn on clean-up with
-  Claude and add your own Anthropic API key, the **text** of a dictation, your clean-up
+  on your PC; downloading a speech model fetches its files. If you save your own Anthropic API key
+  for clean-up with Claude (it can be turned off), the **text** of a dictation, your clean-up
   instructions and your vocabulary are sent to `api.anthropic.com`. Audio and clipboard history
   are never sent. The key is encrypted for your Windows account (DPAPI) and is not included in
   backups.

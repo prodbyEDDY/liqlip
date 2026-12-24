@@ -25,9 +25,9 @@ export const MOCK_DEFAULTS: Settings = {
     centerRow: false,
     monitor: "cursor",
     hoverOpen: false,
-    hints: true,
+    hints: false,
     favoritesFirst: false,
-    clickAction: "paste",
+    clickAction: "copy",
     closeOnCopy: true,
     alwaysPlain: false,
     bumpOnPaste: false,
@@ -47,7 +47,7 @@ export const MOCK_DEFAULTS: Settings = {
     shotText: "",
   },
   storage: {
-    retention: "3m",
+    retention: "1m",
     maxEntries: 5000,
     maxSizeMb: 1024,
     types: { text: true, link: true, code: true, color: true, contact: true, image: true, file: true, screenshot: true },
@@ -81,6 +81,10 @@ export const MOCK_DEFAULTS: Settings = {
       {
         "input": "RAlt",
         "mode": "auto"
+      },
+      {
+        "input": "Ctrl + Num0",
+        "mode": "auto"
       }
     ],
     "model": "",
@@ -93,7 +97,7 @@ export const MOCK_DEFAULTS: Settings = {
     "mic": "",
     "punctuation": true,
     "capitalization": true,
-    "removeFillers": false,
+    "removeFillers": true,
     "voiceCommands": false,
     "trailingSpace": true,
     "insert": "auto",
@@ -107,7 +111,7 @@ export const MOCK_DEFAULTS: Settings = {
     "replacements": [],
     "vocabulary": [],
     "polish": {
-      "enabled": false,
+      "enabled": true,
       "preset": "code",
       "prompt": "",
       "translateTo": "en",

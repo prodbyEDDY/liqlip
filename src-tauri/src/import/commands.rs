@@ -299,7 +299,7 @@ mod tests {
         let s = restored_settings(&current, raw).unwrap();
         // Broken fields → defaults.
         assert_eq!(s.general.theme, Settings::default().general.theme);
-        assert!(s.picker.hints);
+        assert_eq!(s.picker.hints, Settings::default().picker.hints);
         // Everything else is restored.
         assert_eq!(s.general.language, crate::model::Language::Ru);
         assert!(s.picker.favorites_first);

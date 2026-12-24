@@ -307,7 +307,7 @@ mod win {
     impl Engine {
         /// Build an engine for the `ocr.language` setting.
         ///
-        /// - `"auto"` → `TryCreateFromUserProfileLanguages` ("If any language from
+        /// - `"auto"` → on a Russian Windows the Russian one, else `TryCreateFromUserProfileLanguages` ("If any language from
         ///   GlobalizationPreferences.Languages can be resolved to any of the available OCR
         ///   languages returns new instance …, otherwise returns null"); null while OCR
         ///   languages exist (a profile language without its OCR pack) → the first available
@@ -329,7 +329,9 @@ mod win {
             let wanted = available.iter().find(|t| t.eq_ignore_ascii_case(setting)).cloned();
             let made = match &wanted {
                 Some(tag) => Self::from_tag(tag),
-                None => OcrEngine::TryCreateFromUserProfileLanguages().ok().or_else(|| Self::from_tag(&available[0])),
+                None => Self::russian(&available)
+                    .or_else(|| OcrEngine::TryCreateFromUserProfileLanguages().ok())
+                    .or_else(|| Self::from_tag(&available[0])),
             };
             let inner = made.ok_or(Unavailable::NoLanguages)?;
             // RecognizerLanguage: "Gets the language being used for text recognition."
@@ -347,6 +349,15 @@ mod win {
         pub(crate) fn with_max(mut self, max: u32) -> Engine {
             self.max = max;
             self
+        }
+
+        /// On a Russian Windows the profile often lists English first, and the English engine reads
+        /// Cyrillic as noise, while the Russian one reads Latin letters too.
+        fn russian(available: &[String]) -> Option<OcrEngine> {
+            if crate::i18n_native::resolve(crate::model::Language::System) != crate::i18n_native::Lang::Ru {
+                return None;
+            }
+            Self::from_tag(available.iter().find(|t| t.to_ascii_lowercase().starts_with("ru"))?)
         }
 
         fn from_tag(tag: &str) -> Option<OcrEngine> {

@@ -1466,6 +1466,7 @@ export const en = {
   "settings.dict.advice.gpu": "For this language ({language}) and your video card, {name}.",
   "settings.dict.advice.cpu": "For this language ({language}) and this computer.",
   "settings.dict.advice.weak": "For this language ({language}). The computer is modest, so light models come first.",
+  "settings.dict.advice.start": "To start with: light and quick. Other models are in the settings",
   "settings.dict.advice.best": "Best for your language and computer",
   "settings.dict.advice.light": "The lightest",
   "settings.dict.advice.wide": "For many languages",
