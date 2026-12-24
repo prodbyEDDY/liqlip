@@ -62,6 +62,7 @@ impl Default for Settings {
                 shot_window: String::new(),
                 shot_repeat: String::new(),
                 shot_text: String::new(),
+                dictation_last: default_dictation_last(),
             },
             storage: StorageSettings {
                 retention: Retention::Month1,
@@ -120,6 +121,7 @@ impl Default for PolishSettings {
             model: "claude-haiku-5-5".into(),
             timeout_sec: 8,
             min_words: 4,
+            apps: Vec::new(),
         }
     }
 }
@@ -167,6 +169,11 @@ pub(crate) fn default_shot_region() -> String {
 /// `hotkeys.shotScreen` default (W5) — also the `serde(default)` of the field in `model.rs`.
 pub(crate) fn default_shot_screen() -> String {
     "Ctrl + PrtSc".into()
+}
+
+/// `hotkeys.dictationLast` default — also the `serde(default)` of the field in `model.rs`.
+pub(crate) fn default_dictation_last() -> String {
+    "Alt + Shift + Z".into()
 }
 
 // ── State ───────────────────────────────────────────────────────────────────
@@ -518,6 +525,7 @@ pub(crate) fn validate(prev: &Settings, mut next: Settings) -> (Settings, Vec<Se
         ("hotkeys.shotWindow", &mut next.hotkeys.shot_window, &prev.hotkeys.shot_window),
         ("hotkeys.shotRepeat", &mut next.hotkeys.shot_repeat, &prev.hotkeys.shot_repeat),
         ("hotkeys.shotText", &mut next.hotkeys.shot_text, &prev.hotkeys.shot_text),
+        ("hotkeys.dictationLast", &mut next.hotkeys.dictation_last, &prev.hotkeys.dictation_last),
     ] {
         *value = value.trim().to_string();
         // "" = not set. Parsing the chord itself is the hotkey engine's job (W1-D).
@@ -661,6 +669,16 @@ fn validate_dictation(prev: &DictationSettings, next: &mut DictationSettings, er
         p.model = prev.polish.model.clone();
         invalid(errors, "dictation.polish.model");
     }
+    for a in &mut p.apps {
+        a.exe = a.exe.trim().to_string();
+    }
+    if p.apps.len() > 500
+        || p.apps.iter().any(|a| bad_name(&a.exe, MAX_PATH_CHARS))
+        || has_case_insensitive_dupes(p.apps.iter().map(|a| a.exe.as_str()))
+    {
+        p.apps = prev.polish.apps.clone();
+        invalid(errors, "dictation.polish.apps");
+    }
 }
 
 fn has_case_insensitive_dupes<'a>(items: impl Iterator<Item = &'a str>) -> bool {
@@ -679,6 +697,7 @@ pub(crate) fn revert_hotkey(next: &mut HotkeySettings, prev: &HotkeySettings, fi
         "hotkeys.shotWindow" => next.shot_window = prev.shot_window.clone(),
         "hotkeys.shotRepeat" => next.shot_repeat = prev.shot_repeat.clone(),
         "hotkeys.shotText" => next.shot_text = prev.shot_text.clone(),
+        "hotkeys.dictationLast" => next.dictation_last = prev.dictation_last.clone(),
         _ => {}
     }
 }
@@ -704,7 +723,7 @@ pub async fn settings_set(app: AppHandle, settings: Settings) -> Result<Settings
         // Hotkeys (W1-D): always consult the engine — it rebinds changed chords and also
         // reports a chord that is still not active (taken at startup), after one retry. A
         // rejected chord keeps its previous binding.
-        let hk_errors = crate::hotkeys::apply_settings(&app, &prev.hotkeys, &next.hotkeys);
+        let hk_errors = crate::hotkeys::apply_settings(&app, &crate::hotkeys::active(prev), &crate::hotkeys::active(next));
         for e in &hk_errors {
             revert_hotkey(&mut next.hotkeys, &prev.hotkeys, &e.field);
         }

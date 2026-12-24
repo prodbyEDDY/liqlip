@@ -328,7 +328,7 @@ pub(super) fn inject(hwnd: isize, chord: PasteChord) -> Result<(), Miss> {
 }
 
 /// Caret / Enter after the paste, only into the still-confirmed target.
-fn after_paste(hwnd: isize, after: AfterPaste) {
+pub(super) fn after_paste(hwnd: isize, after: AfterPaste) {
     let keys = match after {
         AfterPaste::Nothing => return,
         AfterPaste::CaretBack(0) => return,

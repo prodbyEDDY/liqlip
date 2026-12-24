@@ -87,7 +87,7 @@ test("hotkey defaults for 'Reset' equal the Rust defaults (fixture)", async () =
   const fixture = JSON.parse(await readFile(new URL("./fixtures/settings.default.json", import.meta.url), "utf8"));
   assert.deepEqual({ ...L.HOTKEY_DEFAULTS }, fixture.hotkeys);
   // W5: the five `shot*` slots get their own group in the section (W6-F), not the global list.
-  const global = Object.keys(fixture.hotkeys).filter((k) => !k.startsWith("shot"));
+  const global = Object.keys(fixture.hotkeys).filter((k) => !k.startsWith("shot") && k !== "dictationLast");
   assert.deepEqual([...L.HOTKEY_ACTIONS].sort(), global.sort());
 });
 
@@ -219,7 +219,7 @@ test("hotkey suggestions skip chords in use, the rejected one and the current va
 
 // ── W6-F: screenshots (SPEC §9.1, §9.7; ARCHITECTURE §18.10) ─────────────────
 
-const HK9 = { summon: "Alt + V", stackNext: "Alt + Shift + V", pauseToggle: "", ignoreNext: "", shotRegion: "PrtSc", shotScreen: "Ctrl + PrtSc", shotWindow: "", shotRepeat: "", shotText: "" };
+const HK9 = { summon: "Alt + V", stackNext: "Alt + Shift + V", pauseToggle: "", ignoreNext: "", shotRegion: "PrtSc", shotScreen: "Ctrl + PrtSc", shotWindow: "", shotRepeat: "", shotText: "", dictationLast: "Alt + Shift + Z" };
 
 test("screenshot hotkeys: their own group, labels from the screenshot block, duplicates across all nine", async () => {
   const fixture = JSON.parse(await readFile(new URL("./fixtures/settings.default.json", import.meta.url), "utf8"));

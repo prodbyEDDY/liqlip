@@ -7,6 +7,7 @@
 
 pub mod lock;
 mod live;
+mod kept;
 mod recent;
 mod machine;
 mod steady;
@@ -76,7 +77,10 @@ struct Take {
     /// How long after the start sound the first sample was taken.
     tone: OnceLock<Duration>,
     mic: Mutex<Mic>,
-    samples: Mutex<Vec<f32>>,
+    /// Shared, not locked while the model works: a cancelled dictation is kept at once.
+    samples: Mutex<Arc<Vec<f32>>>,
+    /// `settings` with the preset of the app the text goes to; known when the speech is over.
+    style: OnceLock<DictationSettings>,
     feed: Mutex<Option<Receiver<Vec<f32>>>>,
     live: Mutex<Option<Receiver<LiveEnd>>>,
     live_tx: Mutex<Option<Sender<LiveEnd>>>,
@@ -98,6 +102,8 @@ struct Texts {
     insert: String,
     /// The whole dictation, for the shelf and "insert again".
     whole: String,
+    /// "Press enter" was said at the end.
+    submit: bool,
     /// Being inserted: a late cloud answer changes nothing.
     frozen: bool,
 }
@@ -109,6 +115,28 @@ struct LiveEnd {
 }
 
 impl Take {
+    fn new(id: u32, settings: DictationSettings, window: isize) -> Take {
+        Take {
+            id,
+            settings,
+            pressed: Instant::now(),
+            window,
+            target: Mutex::new(None),
+            cancelled: AtomicBool::new(false),
+            ended: AtomicBool::new(false),
+            lost: AtomicBool::new(false),
+            started_at: AtomicI64::new(0),
+            tone: OnceLock::new(),
+            mic: Mutex::new(Mic::Opening),
+            samples: Mutex::default(),
+            style: OnceLock::new(),
+            feed: Mutex::new(None),
+            live: Mutex::new(None),
+            live_tx: Mutex::new(None),
+            text: Mutex::new(Texts::default()),
+        }
+    }
+
     fn gone(&self) -> bool {
         self.cancelled.load(Ordering::Acquire)
     }
@@ -119,7 +147,12 @@ impl Take {
             method: self.settings.insert,
             restore_clipboard: self.settings.restore_clipboard,
             started_in: self.window,
+            submit: false,
         }
+    }
+
+    fn style(&self) -> &DictationSettings {
+        self.style.get().unwrap_or(&self.settings)
     }
 }
 
@@ -147,6 +180,9 @@ pub fn init(app: &AppHandle) {
             if old.dictation.enabled != new.dictation.enabled {
                 if !new.dictation.enabled && HUB.get().is_some() {
                     send(&app, Event::Abort);
+                }
+                if !new.dictation.enabled {
+                    kept::clear();
                 }
                 crate::tray::refresh(&app);
                 // Turned on by a finished download after the settings window was closed.
@@ -190,6 +226,38 @@ pub fn toggle(app: &AppHandle) {
 pub fn cancel(app: &AppHandle) {
     if HUB.get().is_some() {
         send(app, Event::Cancel);
+    }
+}
+
+/// "The last dictation": a cancelled or failed one that is newer than the last inserted text is
+/// recognised and inserted, otherwise that text is inserted again. Blocking.
+pub fn last(app: &AppHandle) -> Result<(), String> {
+    if !settings::get(app).dictation.enabled {
+        return Err("invalid: dictation is off".into());
+    }
+    // While one is on its way the "last" text is still the one before it.
+    let working = HUB.get().is_some_and(|h| !h.takes.lock().is_empty());
+    let Some(cfg) = cfg(app).filter(|_| !working) else {
+        return Err("busy: a dictation is running".into());
+    };
+    match kept::length_ms() {
+        Some(ms) => {
+            send(app, Event::Redo { cfg, ms });
+            Ok(())
+        }
+        None => insert::repeat(app),
+    }
+}
+
+/// [`last`] from the hotkey and the tray: nobody reads its answer, so the HUD says what the user
+/// has to know. Blocking.
+pub fn repeat_last(app: &AppHandle) {
+    paste::dictation::wait_hotkey_up(&settings::get(app).hotkeys.dictation_last);
+    if let Err(e) = last(app) {
+        logx::warn("dictation", &format!("last: {e}"));
+        if e.starts_with("not_found") {
+            crate::picker::hud::show(app, HudKind::DictationNone, None);
+        }
     }
 }
 
@@ -335,6 +403,7 @@ impl Hub {
                 let _ = self.recording.compare_exchange(id, 0, Ordering::AcqRel, Ordering::Relaxed);
                 self.with(id, "close", close);
             }
+            Effect::Restore { id } => self.restore(id, window),
             Effect::Recognize { id } => self.with(id, "recognize", recognize),
             Effect::Polish { id } => self.with(id, "polish", polish_text),
             Effect::Insert { id } => self.with(id, "insert", insert_text),
@@ -348,10 +417,15 @@ impl Hub {
                 let was_recording = self.recording.compare_exchange(id, 0, Ordering::AcqRel, Ordering::Relaxed).is_ok();
                 self.spawn(&take, "drop", move |hub, take| {
                     let mic = std::mem::replace(&mut *take.mic.lock(), Mic::Closed);
-                    drop(mic);
+                    if let Mic::Open(rec) = mic {
+                        let mut samples = rec.stop();
+                        tone_filter(take).process(&mut samples);
+                        *take.samples.lock() = Arc::new(samples);
+                    }
                     if was_recording {
                         hub.unmute();
                     }
+                    keep_dropped(hub, take);
                 });
             }
         }
@@ -372,22 +446,10 @@ impl Hub {
         let (sound, silence_ms) = (s.sounds, s.silence_stop_sec * 1000);
         let mute_output = s.mute_audio;
         let take = Arc::new(Take {
-            id,
-            settings: s,
-            pressed: Instant::now(),
-            window,
-            target: Mutex::new(None),
-            cancelled: AtomicBool::new(false),
-            ended: AtomicBool::new(false),
-            lost: AtomicBool::new(false),
-            started_at: AtomicI64::new(0),
-            tone: OnceLock::new(),
-            mic: Mutex::new(Mic::Opening),
-            samples: Mutex::new(Vec::new()),
             feed: Mutex::new(streaming.then_some(feed_rx)),
             live: Mutex::new(streaming.then_some(live_rx)),
             live_tx: Mutex::new(streaming.then_some(live_tx)),
-            text: Mutex::new(Texts::default()),
+            ..Take::new(id, s, window)
         });
         self.takes.lock().insert(id, take.clone());
         self.recording.store(id, Ordering::Release);
@@ -402,6 +464,20 @@ impl Hub {
         }
         if mute_output {
             mute::engage(&self.app, if sound { sounds::START_TAIL } else { Duration::ZERO });
+        }
+    }
+
+    /// A session around the kept recording. Its recognition is started right after this.
+    fn restore(&'static self, id: u32, window: isize) {
+        let Some(samples) = kept::take() else { return self.post(Event::Crashed { id }) };
+        let mut settings = settings::get(&self.app).dictation;
+        settings.live = DictationLive::Off; // nothing of it is typed yet
+        let take = Take::new(id, settings, window);
+        *take.mic.lock() = Mic::Closed;
+        *take.samples.lock() = samples;
+        self.takes.lock().insert(id, Arc::new(take));
+        if !engine::is_ready(&self.app) {
+            self.post(Event::NoModel { id });
         }
     }
 
@@ -593,9 +669,12 @@ fn finish_recording(hub: &'static Hub, take: &Arc<Take>, rec: Recording) {
     tone_filter(take).process(&mut samples);
     let ms = samples.len() as u64 * 1000 / u64::from(OUT_RATE);
     let silent = audio::is_silent(&samples);
-    *take.samples.lock() = samples;
+    *take.samples.lock() = Arc::new(samples);
     take.ended.store(true, Ordering::Release);
     hub.post(Event::Recorded { id: take.id, ms, silent });
+    if take.gone() {
+        keep_dropped(hub, take);
+    }
     // Recognition is under way: the audio driver may take its time with these.
     hub.unmute();
     if take.settings.sounds && !take.gone() && hub.recording.load(Ordering::Acquire) == 0 {
@@ -704,6 +783,29 @@ fn type_piece(hub: &'static Hub, take: &Arc<Take>, pieces: &mut Pieces, update: 
 
 // ── After the recording ─────────────────────────────────────────────────────
 
+/// The speech of a session that ends without its text in the document is not lost: the words if
+/// they are known, otherwise the recording, wait for "insert the last dictation". Called by
+/// whoever comes last, the end of the session or the closing microphone.
+fn keep_dropped(hub: &Hub, take: &Take) {
+    if !settings::get(&hub.app).dictation.enabled {
+        return;
+    }
+    let samples = std::mem::take(&mut *take.samples.lock());
+    let whole = take.text.lock().whole.clone();
+    // In the `type` mode a part of it is in the document already.
+    let kept = if !whole.is_empty() {
+        insert::remember(&whole);
+        kept::clear();
+        true
+    } else {
+        take.settings.live != DictationLive::Type && !audio::is_silent(&samples) && kept::keep(samples)
+    };
+    let chord = settings::get(&hub.app).hotkeys.dictation_last;
+    if kept && !chord.is_empty() {
+        crate::picker::hud::show(&hub.app, HudKind::DictationKept, Some(chord));
+    }
+}
+
 fn recognize(hub: &'static Hub, take: &Arc<Take>) {
     let app = &hub.app;
     // Waits for the live stream to decode the rest; a dropped sender means there is none.
@@ -712,7 +814,8 @@ fn recognize(hub: &'static Hub, take: &Arc<Take>) {
         Some(LiveEnd { result: Ok(r), pieces }) => (Ok(r), pieces),
         other => {
             let pieces = other.map(|l| l.pieces).unwrap_or_default();
-            (engine::transcribe(app, &take.samples.lock()), pieces)
+            let samples = take.samples.lock().clone();
+            (engine::transcribe(app, &samples), pieces)
         }
     };
     if take.gone() {
@@ -720,30 +823,42 @@ fn recognize(hub: &'static Hub, take: &Arc<Take>) {
     }
     let result = result.map(|r| {
         logx::warn("dictation", &format!("recognised {} ms of audio in {} ms", take.samples.lock().len() / 16, r.ms));
-        let s = &take.settings;
+        let s = take.style.get_or_init(|| {
+            if take.settings.polish.apps.is_empty() {
+                return take.settings.clone();
+            }
+            let target = current_target(app).or_else(|| take.target.lock().clone());
+            polish::for_app(&take.settings, &target.map(|t| t.exe).unwrap_or_default())
+        });
         let typed = s.live == DictationLive::Type;
-        let cloud = !typed && !r.text.trim().is_empty() && polish::uses_cloud(app, &r.text, s);
-        let rest = pieces.rest(&r.text);
+        // Typed pieces are in the document before the end is known, "press enter" among them.
+        let (said, submit) = if typed { (r.text.as_str(), false) } else { polish::split_submit(&r.text, s) };
+        let said = said.to_string();
+        let cloud = !typed && !said.trim().is_empty() && polish::uses_cloud(app, &said, s);
+        let rest = pieces.rest(&said);
         let insert = pieces.join(polish::local(&rest, s).trim_start_matches(' '));
         let whole = pieces.text().trim().to_string();
         let empty = whole.is_empty();
-        *take.text.lock() = Texts { raw: r.text, insert, whole, frozen: false };
+        *take.text.lock() = Texts { raw: said, insert, whole, submit, frozen: false };
         // With the cloud the local text may be empty and the raw one not (fillers only): nothing
         // to say either way.
-        if empty {
+        if empty && !submit {
             Recognized::Empty
         } else {
             Recognized::Text { cloud }
         }
     });
-    take.samples.lock().clear();
+    if result.is_ok() {
+        // After a failure the recording is all there is.
+        *take.samples.lock() = Arc::default();
+    }
     hub.post(Event::Recognized { id: take.id, result });
 }
 
 fn polish_text(hub: &'static Hub, take: &Arc<Take>) {
     let raw = take.text.lock().raw.clone();
     let previous = hub.recent.lock().before(take.window, take.pressed);
-    let out = polish::run(&hub.app, &raw, &previous, &take.settings, &|| take.gone());
+    let out = polish::run(&hub.app, &raw, &previous, take.style(), &|| take.gone());
     if take.gone() {
         return;
     }
@@ -760,28 +875,31 @@ fn polish_text(hub: &'static Hub, take: &Arc<Take>) {
 }
 
 fn insert_text(hub: &'static Hub, take: &Arc<Take>) {
-    let (text, whole) = {
+    let (text, whole, submit) = {
         let mut t = take.text.lock();
         t.frozen = true;
-        (std::mem::take(&mut t.insert), t.whole.clone())
+        (std::mem::take(&mut t.insert), t.whole.clone(), t.submit)
     };
     // Pieces typed live need the space even when nothing is left to insert.
     let ends_open = !whole.ends_with(char::is_whitespace);
-    let text = if text.is_empty() && take.settings.trailing_space && ends_open {
+    let text = if submit {
+        text // Enter follows: no space for the next word
+    } else if text.is_empty() && take.settings.trailing_space && ends_open {
         " ".to_string()
     } else {
         insert::with_trailing_space(text, take.settings.trailing_space)
     };
     insert::remember(&whole);
+    kept::clear();
     let said = whole.clone();
-    if take.settings.history {
+    if take.settings.history && !whole.is_empty() {
         // Beside the insertion: the text is safe even if the target hangs, and nobody waits for
         // the disk.
         let app = hub.app.clone();
         let target = current_target(&app).or_else(|| take.target.lock().clone());
         std::thread::spawn(move || insert::keep(&app, &whole, target));
     }
-    let end = insert::insert(&hub.app, &take.insertion(&text), &|| take.gone());
+    let end = insert::insert(&hub.app, &Text { submit, ..take.insertion(&text) }, &|| take.gone());
     if !take.gone() && matches!(end, InsertEnd::Done) {
         // The text went into the window in front, whichever the dictation began in.
         let window = Some(foreground()).filter(|w| *w != 0).unwrap_or(take.window);
@@ -819,10 +937,10 @@ pub async fn dictation_cancel(app: AppHandle) -> Result<(), String> {
     Ok(())
 }
 
-/// Insert the last dictated text again.
+/// Insert the last dictated text again, or bring back a cancelled dictation.
 #[tauri::command]
 pub async fn dictation_repeat_last(app: AppHandle) -> Result<(), String> {
-    super::blocking(move || insert::repeat(&app)).await
+    super::blocking(move || last(&app)).await
 }
 
 /// "Try it": record without inserting.
