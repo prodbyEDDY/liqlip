@@ -17,14 +17,14 @@ mod body;
 mod commit;
 mod editor;
 mod files;
-mod frame;
-mod grab;
+pub(crate) mod frame;
+pub(crate) mod grab;
 mod pin;
 mod qao;
 mod session;
 mod sound;
 mod status;
-mod targets;
+pub(crate) mod targets;
 pub(crate) mod windows;
 
 use crate::model::{

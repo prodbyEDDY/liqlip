@@ -16,6 +16,7 @@ import { copySnippet, moveCurrent, pasteSnippet, runAction } from "./actions.sve
 import { confirmSnippetDelete } from "./overlays/layerActions";
 import { isSwallowedRepeat, isTypingKey, resolveKey, type Command } from "./keymap";
 import { isImageKind } from "$lib/ipc/types";
+import { isMainModifier } from "$lib/platform";
 
 /** Ctrl / Alt must be held this long before the digits appear (quick chords don't flash them). */
 const HINT_DELAY_MS = 120;
@@ -203,7 +204,7 @@ export function cardAnchor(id: number | null): { x: number; y: number } | undefi
 }
 
 function modifier(e: KeyboardEvent): "Control" | "Alt" | null {
-  if (e.key === "Control" || e.code.startsWith("Control")) return "Control";
+  if (isMainModifier(e)) return "Control";
   return e.key === "Alt" || e.code.startsWith("Alt") ? "Alt" : null;
 }
 

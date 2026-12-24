@@ -1,7 +1,7 @@
 [package]
 name = "liqlip"
 version = "1.2.2"
-description = "Liqlip — a keyboard-first clipboard manager for Windows."
+description = "Liqlip — a keyboard-first clipboard manager for Windows and macOS."
 authors = ["prodbyEDDY"]
 license = "GPL-3.0-or-later"
 repository = "https://github.com/prodbyEDDY/liqlip"
@@ -19,7 +19,9 @@ tauri-build = { version = "~2.6", features = [] }
 [dependencies]
 # Pinned to the 2.11 line, same as Liquid Tools (the JS side pins @tauri-apps/api ~2.11).
 # `tray-icon`: the tray; `image-png`: tray icon variants decoded from PNG bytes at runtime.
-tauri = { version = "~2.11", features = ["tray-icon", "image-png"] }
+# `macos-private-api` (transparent windows on a Mac) does nothing elsewhere; tauri-build wants it
+# here, next to `app.macOSPrivateApi` of tauri.conf.json.
+tauri = { version = "~2.11", features = ["tray-icon", "image-png", "macos-private-api"] }
 # MUST be the first plugin registered: a second launch summons the running shelf and exits.
 tauri-plugin-single-instance = "~2.4"
 tauri-plugin-autostart = "~2.5"
@@ -60,14 +62,15 @@ sherpa-onnx = { version = "=2.0.4", default-features = false, features = ["share
 # TinyASR: small streaming models, inside the app (engine/tiny.rs). Vendored: vendor/tinyasr/LIQLIP.md.
 tinyasr = { path = "vendor/tinyasr" }
 # DirectML path for NeMo / GigaAM models: ONNX Runtime loaded from resources by full path.
-ort = { version = "=2.0.0-rc.13", default-features = false, features = ["std", "load-dynamic", "directml", "api-24"] }
-# Microphone (WASAPI).
+ort = { version = "=2.0.0-rc.13", default-features = false, features = ["std", "load-dynamic", "api-24"] }
+# Microphone (WASAPI, CoreAudio).
 cpal = "0.17.3"
 # Model downloads and the optional Anthropic call (Schannel TLS).
 reqwest = { version = "0.13", default-features = false, features = ["native-tls", "blocking", "json", "system-proxy"] }
 sha2 = "0.10"
 
 [target.'cfg(windows)'.dependencies]
+ort = { version = "=2.0.0-rc.13", default-features = false, features = ["directml"] }
 # The #[implement] macro (drag-out COM objects, W1-C) emits paths to `windows_core`,
 # so it must be a direct dependency of the same minor as `windows`.
 windows-core = "0.62"
@@ -158,6 +161,24 @@ windows = { version = "0.62", features = [
     # v1.2 dictation triggers: OpenInputDesktop (a key-up lost to UAC / the lock screen).
     "Win32_System_StationsAndDesktops",
 ] }
+
+# macOS (docs/macos.md): the system frameworks through objc2, the bindings tauri itself uses.
+[target.'cfg(target_os = "macos")'.dependencies]
+libc = "0.2"
+block2 = "0.6"
+dispatch2 = "0.3"
+objc2 = "0.6"
+objc2-foundation = "0.3"
+objc2-app-kit = "0.3"
+objc2-core-foundation = "0.3"
+objc2-core-graphics = "0.3"
+objc2-core-audio = "0.3"
+# Screenshots: SCScreenshotManager (macOS 14).
+objc2-screen-capture-kit = "0.3"
+# OCR: VNRecognizeTextRequest.
+objc2-vision = "0.3"
+# The API key lives in the Keychain.
+security-framework = "3"
 
 # Speech recognition without optimisation is slower than speech.
 [profile.dev.package.tinyasr]

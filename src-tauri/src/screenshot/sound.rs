@@ -134,7 +134,9 @@ pub(crate) fn shutter() {
             crate::logx::warn("screenshot", "shutter: PlaySound refused (no audio device?)");
         }
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "macos")]
+    crate::mac::sound::play(click());
+    #[cfg(not(native))]
     let _ = click();
 }
 

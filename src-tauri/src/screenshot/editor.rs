@@ -31,7 +31,7 @@
 use super::windows::{self as w, Mon, PxRect};
 use crate::i18n_native::{self, Key, Lang};
 use crate::model::{Clip, ClipDetail, Kind, ShotEditorAction, ShotEditorCommit, ShotEditorPayload};
-use crate::store::Store;
+use crate::store::{Store, LIQ_BASE};
 use crate::{events, logx, paste, picker, settings};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
@@ -517,7 +517,7 @@ fn payload_of(app: &AppHandle, d: &ClipDetail, dirty_guard: bool) -> ShotEditorP
     ShotEditorPayload {
         clip_id: id,
         name: name_of(d, lang(app)),
-        base_url: format!("http://liq.localhost/base/{id}?v={}", VERSION.fetch_add(1, Ordering::Relaxed) + 1),
+        base_url: format!("{LIQ_BASE}/base/{id}?v={}", VERSION.fetch_add(1, Ordering::Relaxed) + 1),
         width: dim("w", d.clip.width),
         height: dim("h", d.clip.height),
         doc,

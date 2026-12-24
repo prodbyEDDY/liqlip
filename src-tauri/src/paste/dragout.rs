@@ -84,7 +84,30 @@ pub async fn drag_out(app: tauri::AppHandle, content: DragContent) -> Result<Dra
         .map_err(|e| format!("failed: {e}"))?;
         rx.await.map_err(|e| format!("failed: {e}"))?
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "macos")]
+    {
+        let prepared = tauri::async_runtime::spawn_blocking(move || crate::mac::drag::prepare(content))
+            .await
+            .map_err(|e| format!("failed: {e}"))??;
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        ACTIVE.store(true, Ordering::SeqCst);
+        // Unlike `DoDragDrop`, the session returns at once and reports its end later.
+        let started = app.run_on_main_thread(move || {
+            crate::mac::drag::start(
+                prepared,
+                Box::new(move |r| {
+                    let _ = tx.send(r);
+                }),
+            );
+        });
+        let result = match started {
+            Ok(()) => rx.await.map_err(|e| format!("failed: {e}")).and_then(|r| r),
+            Err(e) => Err(format!("failed: {e}")),
+        };
+        ACTIVE.store(false, Ordering::SeqCst);
+        result
+    }
+    #[cfg(not(native))]
     {
         let _ = (app, content);
         Err("failed: drag-out is Windows-only".into())

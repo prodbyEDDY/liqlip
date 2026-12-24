@@ -99,7 +99,7 @@
     >
       {#if hotkey}
         <ol class="steps" class:steps--row={shelf.horizontal}>
-          <li><Kbd>Ctrl C</Kbd><span>{t("picker.v12.start.copy")}</span></li>
+          <li><Kbd>{keyLabel("Ctrl C")}</Kbd><span>{t("picker.v12.start.copy")}</span></li>
           <li><Kbd>{keyLabel(menuKeys(hotkey))}</Kbd><span>{t("picker.v12.start.open")}</span></li>
           <li><Kbd>Enter</Kbd><span>{t("picker.v12.start.paste")}</span></li>
         </ol>

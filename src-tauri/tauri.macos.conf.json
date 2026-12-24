@@ -1,0 +1,40 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "app": {
+    "security": {
+      "csp": {
+        "img-src": "'self' data: liq:",
+        "connect-src": "ipc: http://ipc.localhost 'self'"
+      }
+    }
+  },
+  "bundle": {
+    "targets": [
+      "app",
+      "dmg"
+    ],
+    "shortDescription": "Keyboard-first clipboard manager for macOS",
+    "category": "Productivity",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns"
+    ],
+    "resources": {
+      "resources/stt/sherpa-onnx-c-api.dll": null,
+      "resources/stt/onnxruntime.dll": null,
+      "resources/stt/directml/": null,
+      "resources/stt/licenses/": null
+    },
+    "macOS": {
+      "minimumSystemVersion": "14.0",
+      "frameworks": [
+        "resources/stt/macos/libsherpa-onnx-c-api.dylib",
+        "resources/stt/macos/libonnxruntime.dylib"
+      ],
+      "signingIdentity": "-",
+      "hardenedRuntime": false
+    }
+  }
+}

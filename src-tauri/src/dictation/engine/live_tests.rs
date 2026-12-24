@@ -11,7 +11,9 @@ use std::time::{Duration, Instant};
 
 use super::host::{HostStream, State, Worker};
 use super::wire::LoadSpec;
-use super::{gpu, ort_nemo, vad, worker};
+use super::worker;
+#[cfg(windows)]
+use super::{gpu, ort_nemo, vad};
 use crate::model::DictationDevice;
 
 fn env(key: &str) -> Option<PathBuf> {
@@ -323,6 +325,7 @@ fn live_ten_minutes() {
 
 /// Both copies of `onnxruntime.dll` work in one process: sherpa-onnx's (1.28) next to the exe
 /// and the DirectML build (1.24) from its own folder.
+#[cfg(windows)]
 #[test]
 #[ignore = "needs the runtime files"]
 fn live_two_runtimes() {

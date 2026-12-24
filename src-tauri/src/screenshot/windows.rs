@@ -20,7 +20,9 @@ use crate::model::ThemePref;
 use crate::settings;
 use std::sync::OnceLock;
 use std::thread::ThreadId;
-use tauri::{AppHandle, PhysicalPosition, PhysicalSize, Theme, Url, WebviewWindow};
+use tauri::{AppHandle, Theme, Url, WebviewWindow};
+#[cfg(not(target_os = "macos"))]
+use tauri::{PhysicalPosition, PhysicalSize};
 
 static MAIN_THREAD: OnceLock<ThreadId> = OnceLock::new();
 
@@ -66,6 +68,8 @@ pub(crate) fn navigation_guard(app: &AppHandle) -> impl Fn(&Url) -> bool + Send 
 fn own_page(url: &Url, dev: Option<&Url>) -> bool {
     match url.scheme() {
         "http" | "https" if url.host_str() == Some("tauri.localhost") => true,
+        // The same pages on a Mac (`tauri_protocol_url`).
+        "tauri" => cfg!(target_os = "macos") && url.host_str() == Some("localhost"),
         "about" => url.path() == "blank",
         _ => cfg!(dev) && dev.is_some_and(|d| d.origin() == url.origin()),
     }
@@ -135,6 +139,14 @@ pub(crate) struct Mon {
 /// Every monitor (Tauri `available_monitors`: tao `szDevice` as the name, `rcMonitor`,
 /// `rcWork`, the effective scale). Empty when the query fails.
 pub(crate) fn monitors(app: &AppHandle) -> Vec<Mon> {
+    // tao's coordinates do not add up across screens of different scale on a Mac (mac/geo.rs).
+    #[cfg(target_os = "macos")]
+    {
+        let _ = app;
+        let mon = |s: crate::mac::geo::Screen| Mon { name: Some(s.display.uuid), rect: s.display.px, work: s.work, scale: s.display.scale };
+        crate::mac::geo::screens().into_iter().map(mon).collect()
+    }
+    #[cfg(not(target_os = "macos"))]
     app.available_monitors()
         .unwrap_or_default()
         .iter()
@@ -186,14 +198,41 @@ pub(crate) fn px(logical: f64, scale: f64) -> i32 {
 /// Position → size → position (physical px). Each call is posted to the main thread by tao;
 /// call it from the main thread when the order relative to a Win32 show matters.
 pub(crate) fn place(win: &WebviewWindow, r: PxRect) {
-    let _ = win.set_position(PhysicalPosition::new(r.x, r.y));
-    let _ = win.set_size(PhysicalSize::new(r.w.max(1) as u32, r.h.max(1) as u32));
-    let _ = win.set_position(PhysicalPosition::new(r.x, r.y));
+    #[cfg(target_os = "macos")]
+    if let Some(h) = hwnd(win) {
+        crate::mac::window::place(h, r);
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = win.set_position(PhysicalPosition::new(r.x, r.y));
+        let _ = win.set_size(PhysicalSize::new(r.w.max(1) as u32, r.h.max(1) as u32));
+        let _ = win.set_position(PhysicalPosition::new(r.x, r.y));
+    }
 }
 
-/// The window's HWND as a plain integer (0 never returned).
+/// Where a window is (physical px, outer).
+pub(crate) fn rect(win: &WebviewWindow) -> Option<PxRect> {
+    #[cfg(target_os = "macos")]
+    return crate::mac::window::rect(hwnd(win)?);
+    #[cfg(not(target_os = "macos"))]
+    {
+        let (pos, size) = (win.outer_position().ok()?, win.outer_size().ok()?);
+        Some(PxRect { x: pos.x, y: pos.y, w: size.width as i32, h: size.height as i32 })
+    }
+}
+
+/// The window's handle as a plain integer (0 never returned): the HWND, on a Mac `mac/mod.rs`.
 pub(crate) fn hwnd(win: &WebviewWindow) -> Option<isize> {
-    win.hwnd().ok().map(|h| h.0 as isize).filter(|&h| h != 0)
+    #[cfg(windows)]
+    let h = win.hwnd().ok().map(|h| h.0 as isize).filter(|&h| h != 0);
+    #[cfg(target_os = "macos")]
+    let h = crate::mac::window::handle(win);
+    #[cfg(not(native))]
+    let h = {
+        let _ = win;
+        None
+    };
+    h
 }
 
 // ── Win32 (pattern of `picker/win.rs`, which is private to the shelf) ───────
@@ -218,7 +257,12 @@ pub(crate) fn exclude_from_capture(win: &WebviewWindow) -> Result<(), String> {
         unsafe { SetWindowDisplayAffinity(HWND(h as *mut core::ffi::c_void), WDA_EXCLUDEFROMCAPTURE) }
             .map_err(|e| format!("failed: SetWindowDisplayAffinity: {e}"))
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "macos")]
+    {
+        crate::mac::window::exclude_from_capture(hwnd(win).ok_or("failed: no window")?);
+        Ok(())
+    }
+    #[cfg(not(native))]
     {
         let _ = win;
         Ok(())
@@ -300,7 +344,10 @@ mod imp {
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+use crate::mac::shell as imp;
+
+#[cfg(not(native))]
 mod imp {
     pub fn apply_toolwindow(_: isize) {}
     pub fn show_no_activate(_: isize) {}

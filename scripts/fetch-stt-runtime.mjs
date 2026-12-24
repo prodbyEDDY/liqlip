@@ -9,6 +9,12 @@
 //   silero_vad.onnx                          voice activity detector
 //   licenses/                                notices that go with the DLLs
 //
+// On a Mac (docs/macos.md) only these; a cross build takes the architecture from
+// `TAURI_ENV_ARCH`, which `tauri build --target …` sets for the hook:
+//
+//   macos/*.dylib                            the same two libraries, → Contents/Frameworks
+//   silero_vad.onnx
+//
 // Every download and every extracted file is checked against a pinned SHA-256. Runs before
 // `tauri dev` / `tauri build`; does nothing when the files are already right. `--optional`
 // (dev): without a network, warn and go on — everything but dictation works.
@@ -21,9 +27,15 @@ import { dirname, join, resolve } from "node:path";
 
 const OUT = join(resolve(import.meta.dirname, ".."), "src-tauri", "resources", "stt");
 
+const VAD = {
+  url: "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad.onnx",
+  sha256: "9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6",
+  files: [[null, "silero_vad.onnx", "9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6"]],
+};
+
 const SHERPA = "sherpa-onnx-v2.0.4-win-x64-shared-MT-Release-lib";
 /** `files`: [path in the archive (null = the download itself), destination, SHA-256]. */
-const PACKAGES = [
+const WINDOWS = [
   {
     // Must be the version of the `sherpa-onnx` crate (src-tauri/Cargo.toml).
     url: `https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.4/${SHERPA}.tar.bz2`,
@@ -49,12 +61,41 @@ const PACKAGES = [
       ["LICENSE.txt", "licenses/DirectML-LICENSE.txt", "a05138e3a085ff60a44881eedfa58dccb03ecc1d7b1f6ae888418e8c2fec4b8d"],
     ],
   },
-  {
-    url: "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad.onnx",
-    sha256: "9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6",
-    files: [[null, "silero_vad.onnx", "9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6"]],
-  },
+  VAD,
 ];
+
+/** The Mac libraries by architecture: the archive and the two files in it. */
+const MAC = {
+  arm64: {
+    sha256: "9a4eed2cc5315d1de1edd5bba8c826605f1c2e319410c50c900f1b5df172751c",
+    capi: "5668326ab575752b9a3414ac1b7a5c5be482a4ac9dc83a94d7a9badeb56e82e2",
+    ort: "3567d114f7299d559993e536d605a6f46d7bc9d2542004accc80ee9bf5457f0b",
+  },
+  x64: {
+    sha256: "eeec93f462987619adfa83799fecf81c7a919566909948f2bbfc241fba706397",
+    capi: "6dc6ffc7d72b28fdb89718be382254753721a79102c2f81b76990ae7fcd61de2",
+    ort: "2bf27180c09e6fd3f407c9ab25205ebf1ff95f2d53bfa35e35409b5849e0ac70",
+  },
+};
+
+function macPackages() {
+  const arch = { aarch64: "arm64", x86_64: "x64" }[process.env.TAURI_ENV_ARCH] ?? process.arch;
+  const { sha256, capi, ort } = MAC[arch];
+  const name = `sherpa-onnx-v2.0.4-osx-${arch}-shared-lib`;
+  return [
+    {
+      url: `https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.4/${name}.tar.bz2`,
+      sha256,
+      files: [
+        [`${name}/lib/libsherpa-onnx-c-api.dylib`, "macos/libsherpa-onnx-c-api.dylib", capi],
+        [`${name}/lib/libonnxruntime.dylib`, "macos/libonnxruntime.dylib", ort],
+      ],
+    },
+    VAD,
+  ];
+}
+
+const PACKAGES = process.platform === "darwin" ? macPackages() : WINDOWS;
 
 const sha256 = (file) => createHash("sha256").update(readFileSync(file)).digest("hex");
 const right = ([, dest, hash]) => existsSync(join(OUT, dest)) && sha256(join(OUT, dest)) === hash;

@@ -11,6 +11,8 @@
 
 pub mod commands;
 pub(crate) mod combo;
+#[cfg(target_os = "macos")]
+use crate::mac::hotkeys as native;
 #[cfg(windows)]
 mod native;
 
@@ -281,7 +283,7 @@ fn end_recording() {
     sync_hook();
 }
 
-#[cfg(windows)]
+#[cfg(native)]
 fn native_apply(
     prev: [Option<combo::Combo>; SLOTS],
     want: [Option<combo::Combo>; SLOTS],
@@ -293,7 +295,7 @@ fn native_apply(
     })
 }
 
-#[cfg(windows)]
+#[cfg(native)]
 fn native_status() -> [Option<SettingsErrorCode>; SLOTS] {
     native::request(|reply| native::Request::Status { reply }).unwrap_or_else(|e| {
         logx::warn("hotkeys", &format!("status: {e}"));
@@ -301,7 +303,7 @@ fn native_status() -> [Option<SettingsErrorCode>; SLOTS] {
     })
 }
 
-#[cfg(windows)]
+#[cfg(native)]
 fn native_suspend(suspend: bool) {
     let r = if suspend {
         native::request(|reply| native::Request::Suspend { reply })
@@ -313,23 +315,23 @@ fn native_suspend(suspend: bool) {
     }
 }
 
-#[cfg(windows)]
+#[cfg(native)]
 fn sync_hook_result() -> Result<(), String> {
     let needed = native::has_hook_bindings() || CAPTURE.lock().is_some();
     native::sync_hook(needed)
 }
 
-#[cfg(not(windows))]
+#[cfg(not(native))]
 fn native_apply(_: [Option<combo::Combo>; SLOTS], _: [Option<combo::Combo>; SLOTS]) -> [Option<SettingsErrorCode>; SLOTS] {
     [None; SLOTS]
 }
-#[cfg(not(windows))]
+#[cfg(not(native))]
 fn native_status() -> [Option<SettingsErrorCode>; SLOTS] {
     [None; SLOTS]
 }
-#[cfg(not(windows))]
+#[cfg(not(native))]
 fn native_suspend(_: bool) {}
-#[cfg(not(windows))]
+#[cfg(not(native))]
 fn sync_hook_result() -> Result<(), String> {
     Ok(())
 }

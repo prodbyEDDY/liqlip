@@ -23,9 +23,9 @@
 use super::qao::clickthrough;
 use super::windows::{self as w, Mon, PxRect};
 use crate::model::PinPayload;
-use crate::store::Store;
+use crate::store::{Store, LIQ_BASE};
 use crate::{events, logx};
-use tauri::{AppHandle, Manager, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent};
+use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent};
 
 /// At most this many pins at once (SPEC §9.5).
 pub(crate) const MAX_PINS: usize = 6;
@@ -205,7 +205,7 @@ pub(crate) fn payload(app: &AppHandle, win: &WebviewWindow) -> Result<Option<Pin
             (p.w, p.h) = (width, height);
         }
     });
-    Ok(Some(PinPayload { clip_id, image_url: format!("http://liq.localhost/media/{clip_id}?v={}", src.version), width, height }))
+    Ok(Some(PinPayload { clip_id, image_url: format!("{LIQ_BASE}/media/{clip_id}?v={}", src.version), width, height }))
 }
 
 /// `shot_pin_resize { scale }` — the picture at `scale` × 100 % (clamped to 10 %–400 %),
@@ -218,15 +218,12 @@ pub(crate) fn resize(app: &AppHandle, win: &WebviewWindow, scale: f64) -> Result
     let (pw, ph) = with(app, |st| st.pins.iter().find(|p| p.label == label).map(|p| (p.w, p.h)))
         .flatten()
         .ok_or_else(|| format!("not_found: pin window {label}"))?;
-    let (pos, size) = (win.outer_position().map_err(|e| format!("failed: {e}"))?, win.outer_size().map_err(|e| format!("failed: {e}"))?);
-    let old = PxRect { x: pos.x, y: pos.y, w: size.width as i32, h: size.height as i32 };
+    let old = w::rect(win).ok_or("failed: the pin has no rectangle")?;
     let mon_scale = win.scale_factor().unwrap_or(1.0);
     let bleed = w::px(BLEED, mon_scale);
     let cursor = w::cursor_pos().unwrap_or((old.x + old.w / 2, old.y + old.h / 2));
     let r = resize_rect(old, bleed, (pw, ph), scale.clamp(SCALE_MIN, SCALE_MAX), cursor);
-    let _ = win.set_position(PhysicalPosition::new(r.x, r.y));
-    let _ = win.set_size(PhysicalSize::new(r.w as u32, r.h as u32));
-    let _ = win.set_position(PhysicalPosition::new(r.x, r.y));
+    w::place(win, r);
     Ok(())
 }
 

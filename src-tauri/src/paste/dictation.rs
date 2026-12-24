@@ -55,9 +55,11 @@ pub(crate) fn insert(app: &AppHandle, r: &Request<'_>) -> Outcome {
     for _ in 0..3 {
         let Some(target) = destination(app, r.started_in) else { break };
         if target.info.elevated {
+            #[cfg(target_os = "macos")]
+            crate::mac::app::ask_for_trust_once();
             return Outcome::Elevated { copied: missed(true) };
         }
-        #[cfg(windows)]
+        #[cfg(native)]
         if !r.live {
             input::wait_released(&input::MODIFIERS, MODIFIERS_WAIT);
         }
@@ -89,7 +91,7 @@ enum Delivery {
 
 /// The active window if it can take text. While windows change there may be none for a moment.
 fn destination(app: &AppHandle, started_in: isize) -> Option<Target> {
-    #[cfg(windows)]
+    #[cfg(native)]
     {
         let mut fg = focus::foreground();
         for _ in 0..10 {
@@ -109,7 +111,7 @@ fn destination(app: &AppHandle, started_in: isize) -> Option<Target> {
         let t = focus::dictation_target(app, started_in)?;
         focus::bring_to_front(t.hwnd, flow::FOCUS_TIMEOUT).then_some(t)
     }
-    #[cfg(not(windows))]
+    #[cfg(not(native))]
     {
         let _ = (app, started_in);
         None
@@ -159,7 +161,7 @@ fn paste(app: &AppHandle, target: &Target, r: &Request<'_>, careful: bool) -> Op
 }
 
 fn type_text(target: &Target, r: &Request<'_>, typed_some: &mut bool) -> Delivery {
-    #[cfg(windows)]
+    #[cfg(native)]
     {
         let layout = input::foreground_layout(target.hwnd);
         for (n, batch) in input::type_batches(r.text).iter().enumerate() {
@@ -182,7 +184,7 @@ fn type_text(target: &Target, r: &Request<'_>, typed_some: &mut bool) -> Deliver
         }
         Delivery::Ok
     }
-    #[cfg(not(windows))]
+    #[cfg(not(native))]
     {
         let _ = (target, r, typed_some);
         Delivery::Missed(Miss::FocusLost)

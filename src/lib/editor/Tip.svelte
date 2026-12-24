@@ -12,6 +12,7 @@
   // Centred under / over its button, it slides back inside the window when the button sits at an
   // edge (the first tool, the last action; in the overlay — the monitor edge): nothing is cut.
   import { onMount } from "svelte";
+  import { keycaps } from "$lib/platform";
   import Kbd from "$lib/components/Kbd.svelte";
   import { TIP_DELAY } from "$lib/motion";
   import { tipShift } from "./ui";
@@ -63,7 +64,7 @@
 
 <span class="tip tip--{side}" class:tip--instant={instant} style:--tip-dx={`${dx}px`} aria-hidden="true" bind:this={el}>
   <span class="tip__label">{label}</span>
-  {#each keys as k (k)}<Kbd size="sm">{k}</Kbd>{/each}
+  {#each keycaps(keys) as k (k)}<Kbd size="sm">{k}</Kbd>{/each}
   {#if note}<span class="tip__note">{note}</span>{/if}
 </span>
 

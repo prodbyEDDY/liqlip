@@ -7,6 +7,7 @@ import type { IconName } from "$lib/icons";
 import type { TranslationKey } from "$lib/i18n/en";
 import { TRANSFORM_GROUPS, type TransformId } from "../transforms";
 import type { KeyInput } from "../keymap";
+import { globalKeycap } from "$lib/platform";
 
 export type MenuCmd =
   | "paste"
@@ -262,7 +263,7 @@ export function menuKeys(combo: string): string {
     .split("+")
     .map((k) => k.trim())
     .filter(Boolean)
-    .map((k) => (k === "Shift" ? "⇧" : k === "Super" ? "Win" : k))
+    .map((k) => (k === "Shift" ? "⇧" : globalKeycap(k)))
     .join(" ");
 }
 

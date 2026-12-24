@@ -130,9 +130,9 @@ pub fn error_text(code: DictationErrorCode) -> String {
 }
 
 fn foreground() -> isize {
-    #[cfg(windows)]
+    #[cfg(native)]
     return paste::focus::foreground();
-    #[cfg(not(windows))]
+    #[cfg(not(native))]
     0
 }
 
@@ -611,7 +611,7 @@ fn prepare(hub: &'static Hub, take: &Arc<Take>) {
         return hub.post(Event::NoModel { id: take.id });
     }
     engine::warm(app);
-    #[cfg(windows)]
+    #[cfg(native)]
     if let Some(t) = paste::focus::dictation_target(app, take.window) {
         *take.target.lock() = Some(t.info);
         // The state went out before the name of the app was known.

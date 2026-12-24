@@ -41,6 +41,7 @@ pub(crate) fn open_windows_settings(app: &AppHandle, page: WindowsSettingsPage) 
 
 fn settings_uri(page: WindowsSettingsPage, build: Option<(u32, u32)>) -> &'static str {
     match page {
+        WindowsSettingsPage::Keyboard if cfg!(target_os = "macos") => "x-apple.systempreferences:com.apple.preference.keyboard",
         WindowsSettingsPage::Keyboard if build.is_some_and(|b| b >= DEVICES_KEYBOARD) => "ms-settings:devices-keyboard",
         WindowsSettingsPage::Keyboard => "ms-settings:easeofaccess-keyboard",
     }
@@ -144,6 +145,7 @@ mod tests {
         let out = shot_errors(vec![e("hotkeys.summon"), e("hotkeys.shotRegion"), e("hotkeys.stackNext"), e("hotkeys.shotText")]);
         let fields: Vec<&str> = out.iter().map(|e| e.field.as_str()).collect();
         assert_eq!(fields, ["hotkeys.shotRegion", "hotkeys.shotText"]);
+        #[cfg(not(target_os = "macos"))]
         for (build, uri) in [
             (None, "ms-settings:easeofaccess-keyboard"),
             (Some((22631, 9999)), "ms-settings:easeofaccess-keyboard"),

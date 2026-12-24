@@ -4,6 +4,7 @@
   // of states; the current tool is inverted ink. Buttons never keep focus after a mouse click
   // (mousedown → preventDefault), so Space/Enter never "press it again" (LT defect П-25).
   import { t } from "$lib/i18n/index.svelte";
+  import { keycap } from "$lib/platform";
   import Glyph from "./glyphs/Glyph.svelte";
   import Tip from "./Tip.svelte";
   import { TOOL_META, type TipSide } from "./ui";
@@ -38,11 +39,11 @@
     {#if m.gap}<span class="tb__gap" aria-hidden="true"></span>{/if}
   {/each}
   <span class="tb__gap" aria-hidden="true"></span>
-  <button type="button" class="tb__btn" disabled={!st.canUndo} aria-label={`${t("editor.undo")} (Ctrl+Z)`} onmousedown={keep} onclick={() => st.undo()}>
+  <button type="button" class="tb__btn" disabled={!st.canUndo} aria-label={`${t("editor.undo")} (${keycap("Ctrl+Z")})`} onmousedown={keep} onclick={() => st.undo()}>
     <Glyph name="undo" />
     <Tip label={t("editor.undo")} keys={["Ctrl", "Z"]} side={tips} />
   </button>
-  <button type="button" class="tb__btn" disabled={!st.canRedo} aria-label={`${t("editor.redo")} (Ctrl+Shift+Z)`} onmousedown={keep} onclick={() => st.redo()}>
+  <button type="button" class="tb__btn" disabled={!st.canRedo} aria-label={`${t("editor.redo")} (${keycap("Ctrl+Shift+Z")})`} onmousedown={keep} onclick={() => st.redo()}>
     <Glyph name="redo" />
     <Tip label={t("editor.redo")} keys={["Ctrl", "Shift", "Z"]} side={tips} />
   </button>

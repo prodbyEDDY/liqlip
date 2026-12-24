@@ -6,6 +6,7 @@ use crate::model::SttFamily;
 use sha2::{Digest, Sha256};
 use std::io::{BufRead, BufReader, Write};
 use std::net::{TcpListener, TcpStream};
+#[cfg(windows)]
 use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -411,11 +412,13 @@ fn a_different_file_of_the_same_size_is_not_taken() {
 }
 
 /// Without `FILE_SHARE_DELETE`, as an antivirus or a memory-mapped model holds it.
+#[cfg(windows)]
 fn hold(path: &Path) -> std::fs::File {
     use std::os::windows::fs::OpenOptionsExt;
     std::fs::OpenOptions::new().read(true).share_mode(1).open(path).unwrap()
 }
 
+#[cfg(windows)]
 #[test]
 fn a_model_in_use_is_deleted_at_the_next_start() {
     let s = serve(|_, _| Act::Serve);
@@ -429,6 +432,7 @@ fn a_model_in_use_is_deleted_at_the_next_start() {
     assert!(!k.root().join("m1").exists());
 }
 
+#[cfg(windows)]
 #[test]
 fn a_file_held_for_a_moment_does_not_break_the_download() {
     let s = serve(|_, _| Act::Slow);

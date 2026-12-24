@@ -12,7 +12,7 @@
 //! runtime. Logs carry ids, durations and error codes only.
 
 pub mod commands;
-mod engine;
+pub(crate) mod engine;
 mod worker;
 
 use crate::model::{ChangeOrigin, ClipsChange, ClipsChanged, OcrProgress, OcrState};

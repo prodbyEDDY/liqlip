@@ -226,10 +226,10 @@ pub fn default_app_name(exe: &str) -> String {
     without_exe(exe.rsplit(['\\', '/']).next().unwrap_or(exe)).to_string()
 }
 
-/// `Notepad.exe` → `Notepad` (some programs describe themselves by their file name).
+/// `Notepad.exe` → `Notepad`, `Notes.app` → `Notes` (some programs describe themselves by their file name).
 pub fn without_exe(name: &str) -> &str {
     match name.len().checked_sub(4) {
-        Some(i) if i > 0 && name.is_char_boundary(i) && name[i..].eq_ignore_ascii_case(".exe") => &name[..i],
+        Some(i) if i > 0 && name.is_char_boundary(i) && [".exe", ".app"].iter().any(|e| name[i..].eq_ignore_ascii_case(e)) => &name[..i],
         _ => name,
     }
 }
