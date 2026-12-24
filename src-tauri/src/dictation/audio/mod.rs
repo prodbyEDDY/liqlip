@@ -189,6 +189,10 @@ struct OpenStream {
 }
 
 fn capture_thread(shared: &Arc<Shared>, mic: &str, ready: &mpsc::Sender<Result<Opened, DictationErrorCode>>) {
+    #[cfg(debug_assertions)]
+    if let Some(path) = std::env::var_os("LIQLIP_MIC_WAV") {
+        return play_wav(shared, std::path::Path::new(&path), ready);
+    }
     let host = cpal::default_host();
     let OpenStream { stream, opened, default } = match open(&host, mic, shared) {
         Ok(o) => o,
@@ -224,6 +228,36 @@ fn capture_thread(shared: &Arc<Shared>, mic: &str, ready: &mpsc::Sender<Result<O
         break;
     }
     drop(stream); // joins the WASAPI thread: no callback after this
+    shared.closed.store(true, Ordering::Release);
+    shared.wake_worker();
+}
+
+/// Debug builds: a 16-bit PCM mono WAV (44-byte header) plays instead of the microphone, in real
+/// time, then silence — the whole dictation can be exercised without recording anybody.
+#[cfg(debug_assertions)]
+fn play_wav(shared: &Arc<Shared>, path: &std::path::Path, ready: &mpsc::Sender<Result<Opened, DictationErrorCode>>) {
+    let Some((head, pcm)) = std::fs::read(path).ok().filter(|b| b.len() > 44).map(|mut b| {
+        let pcm = b.split_off(44);
+        (b, pcm)
+    }) else {
+        let _ = ready.send(Err(DictationErrorCode::NoMic));
+        return;
+    };
+    let rate = u32::from_le_bytes([head[24], head[25], head[26], head[27]]);
+    let ring = Arc::new(Ring::new(rate as usize * RING_SECS));
+    if ready.send(Ok(Opened { ring: ring.clone(), rate })).is_err() {
+        return;
+    }
+    let block = rate as usize / 100;
+    let mut samples = pcm.chunks_exact(2).map(|b| f32::from(i16::from_le_bytes([b[0], b[1]])) / 32768.0);
+    let start = Instant::now();
+    let mut blocks = 0u32;
+    while !shared.stop.load(Ordering::Acquire) {
+        ring.push((0..block).map(|_| samples.next().unwrap_or(0.0)));
+        shared.wake_worker();
+        blocks += 1;
+        std::thread::sleep((Duration::from_millis(10) * blocks).saturating_sub(start.elapsed()));
+    }
     shared.closed.store(true, Ordering::Release);
     shared.wake_worker();
 }
