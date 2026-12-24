@@ -316,7 +316,7 @@ export async function build({ out = join(here, "dist"), site = process.env.SITE_
 > Free, open source (GPL-3.0) voice dictation for Windows 10 and 11 that recognizes speech on the PC. An alternative to Wispr Flow, Spokenly, superwhisper and Aqua Voice. The first model, TinyASR, is a 39 MB download and uses about 90 MB of memory during live dictation. The same app has a clipboard manager and a screenshot tool.
 
 - Price: free. No paid plan, no account, no word limit.
-- Systems: Windows 10 and 11. No macOS or Linux version yet.
+- Systems: Windows 10 and 11. A macOS version (macOS 14 or later, Apple silicon and Intel) is finished and new; its first download comes with the release after 1.2.2. No Linux version.
 - Not included: transcription of files and meetings, mobile apps, cloud recognition.
 - Download: ${RELEASES}
 - Source: ${REPO}
