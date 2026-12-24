@@ -28,7 +28,7 @@ test("command errors: the dictation code is found in the detail or the code", ()
 test("catalog filters combine; the search knows languages by name", () => {
   const name = (c) => ({ ru: "русский", kk: "казахский" })[c] ?? c;
   const f = (over, state = none) => ids(L.filterModels(catalog, { ...L.NO_FILTER, ...over }, state, name));
-  assert.equal(f({}).length, 45);
+  assert.equal(f({}).length, 46);
   assert.deepEqual(f({ text: "казах" }), ["gigaam-multilingual"]);
   assert.ok(f({ text: "WHISPER turbo" }).every((id) => id.includes("turbo")));
   const ru = f({ language: "ru", streaming: true });
@@ -44,7 +44,10 @@ test("sorting is stable whatever the order of the catalog", () => {
   for (const s of L.MODEL_SORTS) assert.deepEqual(ids(L.sortModels(catalog, s)), ids(L.sortModels([...catalog].reverse(), s)), s);
   const size = L.sortModels(catalog, "size").map((m) => m.sizeBytes);
   assert.deepEqual(size, [...size].sort((a, b) => a - b));
-  assert.ok(L.sortModels(catalog, "recommended")[0].recommended);
+  const best = L.sortModels(catalog, "recommended", "ru");
+  assert.ok(best[0].recommended);
+  const rest = best.filter((m) => !m.recommended).map((m) => m.languages.includes("ru"));
+  assert.equal(rest.lastIndexOf(true) + 1, rest.filter(Boolean).length, "models that know the user's language go first");
 });
 
 test("first run: up to four, the user's language first, what is on disk before that", () => {

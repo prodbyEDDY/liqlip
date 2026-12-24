@@ -46,6 +46,7 @@ const LAYOUT = {
   Moonshine: [["encoder.ort", /^encoder_model\.ort$/], ["decoder.ort", /^decoder_model_merged\.ort$/], TRANSDUCER[3]],
   Qwen3: [["conv_frontend.onnx", /^conv_frontend\.onnx$/], TRANSDUCER[0], TRANSDUCER[1]],
   OrtNemoTdt: [],
+  TinyAsr: [],
 };
 
 async function mapLimit(items, fn) {
@@ -148,7 +149,7 @@ ${files.join("\n")}
         languages: &[${m.languages.map(str).join(", ")}],
         language_count: ${m.languageCount ?? m.languages.length},
         takes_language: ${!!m.takesLanguage},
-        streaming: ${m.arch.startsWith("Online")},
+        streaming: ${m.arch.startsWith("Online") || m.arch === "TinyAsr"},
         punctuation: ${!!m.punctuation},
         recommended: ${!!m.recommended},
         accuracy: ${m.accuracy},

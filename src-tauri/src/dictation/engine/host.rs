@@ -12,6 +12,8 @@ use std::time::{Duration, Instant};
 
 use parking_lot::{Condvar, Mutex};
 
+use super::catalog::Arch;
+use super::inside;
 use super::wire::{self, Frame, FromWorker, LoadSpec, Placement, ToWorker};
 use super::StreamUpdate;
 use crate::model::{DictationDevice, DictationErrorCode};
@@ -57,9 +59,11 @@ pub struct Worker {
     outbox: Sender<Out>,
 }
 
-enum Out {
+pub enum Out {
     Msg(ToWorker),
     Audio(u32, Vec<f32>),
+    /// Nothing more will come: a model inside the app frees its memory.
+    Quit,
 }
 
 /// How to start the process that serves a model (the tests start it differently).
@@ -78,22 +82,13 @@ pub fn launch(_spec: &LoadSpec) -> std::io::Result<Command> {
 impl Worker {
     /// Returns at once; the model loads in the background.
     pub fn start(spec: LoadSpec, launch: Launch, notify: impl Fn() + Send + Sync + 'static) -> Worker {
-        let shared = Arc::new(Shared {
-            state: Mutex::new(Inner {
-                state: State::Loading,
-                child: None,
-                ending: false,
-                load_ms: 0,
-                ended: None,
-                updates: HashMap::new(),
-                results: HashMap::new(),
-            }),
-            changed: Condvar::new(),
-            notify: Box::new(notify),
-        });
+        let shared = Arc::new(Shared::new(notify));
         let (outbox, inbox) = channel();
         let (s, first) = (shared.clone(), spec.clone());
-        std::thread::spawn(move || s.run(first, launch, inbox));
+        std::thread::spawn(move || match first.arch() {
+            Some(Arch::TinyAsr) => s.run_inside(first, inbox),
+            _ => s.run(first, launch, inbox),
+        });
         Worker { spec, started: Instant::now(), shared, outbox }
     }
 
@@ -105,6 +100,11 @@ impl Worker {
         self.shared.state.lock().load_ms
     }
 
+    /// The model has been loaded, whatever happened later.
+    pub fn was_ready(&self) -> bool {
+        self.load_ms() > 0
+    }
+
     /// When it failed or was closed.
     pub fn ended(&self) -> Option<Instant> {
         self.shared.state.lock().ended
@@ -113,6 +113,7 @@ impl Worker {
     /// Ends the process now, whatever it is doing; everybody waiting gets an error.
     pub fn close(&self) {
         self.shared.end(State::Closed);
+        self.send(Out::Quit);
     }
 
     /// Blocks until the model is loaded or cannot be.
@@ -148,6 +149,22 @@ impl Drop for Worker {
 }
 
 impl Shared {
+    fn new(notify: impl Fn() + Send + Sync + 'static) -> Shared {
+        Shared {
+            state: Mutex::new(Inner {
+                state: State::Loading,
+                child: None,
+                ending: false,
+                load_ms: 0,
+                ended: None,
+                updates: HashMap::new(),
+                results: HashMap::new(),
+            }),
+            changed: Condvar::new(),
+            notify: Box::new(notify),
+        }
+    }
+
     /// The supervisor thread: starts the process, then reads its messages until it ends.
     fn run(self: Arc<Self>, spec: LoadSpec, launch: Launch, inbox: Receiver<Out>) {
         let started = Instant::now();
@@ -204,6 +221,23 @@ impl Shared {
             log(&format!("{}: {text}", if loading { "the model did not load" } else { "the recognition process died" }));
             self.end(State::Failed(reason(text, why.is_some())));
         }
+    }
+
+    /// TinyASR: the same life without a process, on this thread. A panic costs what a crash costs.
+    fn run_inside(self: Arc<Self>, spec: LoadSpec, inbox: Receiver<Out>) {
+        let started = Instant::now();
+        self.guard(|| inside::serve(&spec, &inbox, &|m| self.receive(m, started), &|id| self.state.lock().updates.contains_key(&id)));
+    }
+
+    fn guard(self: &Arc<Self>, work: impl FnOnce() -> Result<(), String>) {
+        let why = match std::panic::catch_unwind(std::panic::AssertUnwindSafe(work)) {
+            // `Quit`: the state is `Closed` already.
+            Ok(Ok(())) => return,
+            Ok(Err(e)) => reason(&e, true),
+            Err(_) => "crashed",
+        };
+        log(&format!("TinyASR stopped: {why}"));
+        self.end(State::Failed(why));
     }
 
     fn receive(&self, m: FromWorker, started: Instant) {
@@ -279,6 +313,7 @@ fn write(mut stdin: ChildStdin, spec: LoadSpec, inbox: Receiver<Out>) {
         let ok = match m {
             Out::Msg(m) => wire::write_msg(&mut stdin, &m),
             Out::Audio(id, s) => wire::write_audio(&mut stdin, id, &s),
+            Out::Quit => return,
         };
         if ok.is_err() {
             return;
@@ -384,6 +419,44 @@ pub fn on_cpu(spec: &LoadSpec) -> LoadSpec {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_panic_inside_the_app_is_a_failed_model() {
+        let shared = Arc::new(Shared::new(|| {}));
+        shared.guard(|| panic!("index out of bounds"));
+        assert_eq!(shared.state.lock().state, State::Failed("crashed"));
+    }
+
+    #[test]
+    fn a_broken_tinyasr_model_says_why() {
+        let dir = std::env::temp_dir().join(format!("liqlip-tiny-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let start = || {
+            let spec = LoadSpec {
+                arch: "TinyAsr".into(),
+                dir: dir.clone(),
+                language: String::new(),
+                device: DictationDevice::Cpu,
+                threads: 0,
+                vocabulary: Vec::new(),
+                directml_dir: Default::default(),
+                vad: Default::default(),
+            };
+            let w = Arc::new(Worker::start(spec, |_| panic!("no process"), || {}));
+            w.wait_ready();
+            // Somebody who has a stream open is told, too.
+            let mut s = HostStream::open(w.clone(), true);
+            s.accept(&[0.0; 1600]);
+            assert_eq!(s.finish(), Err(DictationErrorCode::ModelFailed));
+            w.state()
+        };
+        assert_eq!(start(), State::Failed("missing_file"));
+        for f in ["model.tzf.gz", "silero_vad.onnx.gz"] {
+            std::fs::write(dir.join(f), b"<html>not found</html>").unwrap();
+        }
+        assert_eq!(start(), State::Failed("corrupt"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn reasons_are_short_codes() {

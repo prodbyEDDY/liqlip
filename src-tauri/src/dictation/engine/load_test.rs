@@ -50,6 +50,14 @@ fn samples(w: &Wave) -> Vec<f32> {
 fn check(e: &Entry, dir: &Path, clips: &[(&str, Wave)]) -> Result<String, String> {
     let runtime = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("resources").join("stt");
     let mut report = String::new();
+    if e.arch == Arch::TinyAsr {
+        // There are clips for a few languages only: the file must at least know all it promises.
+        let tiny = super::tiny::Tiny::load(dir, 4, &[])?;
+        report = format!("{:?}", tiny.langs());
+        if let Some(l) = e.languages.iter().find(|l| !tiny.langs().iter().any(|m| m.split(['-', '_']).next() == Some(**l))) {
+            return Err(format!("{report}\n    no {l}"));
+        }
+    }
     for device in [DictationDevice::Cpu, DictationDevice::Gpu] {
         if device == DictationDevice::Gpu && !e.arch.gpu() {
             continue;
@@ -87,7 +95,7 @@ fn check(e: &Entry, dir: &Path, clips: &[(&str, Wave)]) -> Result<String, String
             }
             heard += 1;
         }
-        if heard == 0 {
+        if heard == 0 && e.arch != Arch::TinyAsr {
             return Err(format!("{report}\n    no clip for {:?}", e.languages));
         }
     }

@@ -116,7 +116,7 @@ pub fn offline(arch: Arch, spec: &LoadSpec, threads: usize) -> Result<OfflineRec
             };
         }
         Arch::Omnilingual => m.omnilingual.model = f("model.onnx")?,
-        Arch::OnlineTransducer | Arch::OnlineNemoCtc | Arch::OnlineToneCtc | Arch::OnlineParaformer | Arch::OrtNemoTdt => {
+        Arch::OnlineTransducer | Arch::OnlineNemoCtc | Arch::OnlineToneCtc | Arch::OnlineParaformer | Arch::OrtNemoTdt | Arch::TinyAsr => {
             return Err(format!("{arch:?} is not an offline sherpa-onnx model"))
         }
     }

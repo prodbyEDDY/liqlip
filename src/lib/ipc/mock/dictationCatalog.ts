@@ -1,4 +1,4 @@
-// Mock speech-model catalog (dictation settings UI): 45 believable entries so the model list is
+// Mock speech-model catalog (dictation settings UI): 46 believable entries so the model list is
 // built and measured at its real size. Sizes, ratings and notes are for the preview only — the
 // real catalog is `src-tauri/src/dictation/engine/catalog.rs`.
 import type { SttFamily, SttModel } from "../types";
@@ -28,6 +28,7 @@ const ENTRIES: Entry[] = [
   ["parakeet-tdt-0.6b-v3", "Parakeet V3", "parakeet", EU25, 25, 670, "gpr", 5, 5, "CC-BY-4.0", "nvidia/parakeet-tdt-0.6b-v3", "Twice as small as Ultra and almost as accurate.", "Вдвое меньше Ultra и почти такая же точная."],
   ["gigaam-v3-e2e-rnnt", "GigaAM v3", "gigaam", ["ru"], 1, 262, "gpr", 5, 5, "MIT", "ai-sage/GigaAM-v3", "The most accurate for Russian, with punctuation.", "Самая точная для русского языка, со знаками препинания."],
   ["whisper-large-v3-turbo", "Whisper Large V3 Turbo", "whisper", WHISPER, 99, 1040, "gpr", 5, 3, "MIT", "openai/whisper-large-v3-turbo", "Almost any language in the world.", "Почти любой язык мира."],
+  ["tinyasr-en-ru-uk", "TinyASR Russian, English, Ukrainian", "tinyasr", ["ru", "en", "uk"], 3, 37, "spr", 4, 5, "GPL-3.0-or-later", "TelegramMessenger/TinyASR", "The lightest one: 40 MB. Words appear as you speak, with punctuation. Russian, English and Ukrainian, even in turns.", "Самая лёгкая: 40 МБ. Слова появляются на лету, со знаками препинания. Русский, английский, украинский, можно вперемешку."],
   ["parakeet-tdt-0.6b-v2", "Parakeet V2", "parakeet", ["en"], 1, 660, "gp", 5, 5, "CC-BY-4.0", "nvidia/parakeet-tdt-0.6b-v2", "English only, very accurate.", "Только английский, очень точная."],
   ["parakeet-ctc-0.6b", "Parakeet CTC 0.6B", "parakeet", ["en"], 1, 640, "g", 4, 5, "CC-BY-4.0", "nvidia/parakeet-ctc-0.6b", "A simpler decoder: a little faster, no punctuation.", "Проще устроена: чуть быстрее, без знаков препинания."],
   ["parakeet-tdt-ctc-110m", "Parakeet 110M", "parakeet", ["en"], 1, 126, "p", 3, 5, "CC-BY-4.0", "nvidia/parakeet-tdt_ctc-110m", "Tiny and quick, for older laptops.", "Маленькая и шустрая, для старых ноутбуков."],

@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The catalog: search, filters and sorting over 40–50 models. Cards subscribe to their own
+  // The catalog: search, filters and sorting over 80–90 models. Cards subscribe to their own
   // progress only (dict.svelte.ts), the list itself changes with the filters.
   import Button from "$lib/components/Button.svelte";
   import Dropdown from "$lib/components/Dropdown.svelte";
@@ -7,7 +7,7 @@
   import Ico from "$lib/components/Ico.svelte";
   import SearchField from "$lib/components/SearchField.svelte";
   import Skeleton from "$lib/components/Skeleton.svelte";
-  import { t } from "$lib/i18n/index.svelte";
+  import { getLocale, t } from "$lib/i18n/index.svelte";
   import { dictationModelsFolder } from "$lib/ipc/commands";
   import type { SttFamily } from "$lib/ipc/types";
   import Group from "../ui/Group.svelte";
@@ -21,7 +21,7 @@
   let filter = $state<ModelFilter>({ ...NO_FILTER });
   let sort = $state<ModelSort>("recommended");
 
-  const shown = $derived(sortModels(filterModels(dict.models, filter, dict.stateOf, langName), sort));
+  const shown = $derived(sortModels(filterModels(dict.models, filter, dict.stateOf, langName), sort, getLocale()));
   const used = $derived(diskUse(dict.models, dict.stateOf, dict.receivedOf));
   const filtered = $derived(filterActive(filter));
 
@@ -38,6 +38,7 @@
     fastconformer: "FastConformer",
     qwen: "Qwen",
     cohere: "Cohere",
+    tinyasr: "TinyASR",
     other: "",
   };
   const families = $derived([

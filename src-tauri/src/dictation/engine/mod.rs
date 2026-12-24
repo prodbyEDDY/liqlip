@@ -6,7 +6,8 @@
 //!                                                                      worker: vad + stream
 //!                                                                      + sherpa | ort_nemo
 //! ```
-//! One model is loaded at a time, in a process of its own (`worker` says why). A thread here
+//! One model is loaded at a time, in a process of its own (`worker` says why); TinyASR runs on
+//! a thread of the app (`inside`), behind the same `host::Worker`. A thread here
 //! owns everything that happens by itself: status events, unloading, reacting to settings.
 
 pub mod catalog;
@@ -16,11 +17,13 @@ mod features;
 pub mod files;
 mod gpu;
 mod host;
+mod inside;
 pub mod models;
 mod ort_nemo;
 mod proto;
 mod sherpa;
 mod stream;
+mod tiny;
 mod vad;
 mod wire;
 pub mod worker;
@@ -242,10 +245,11 @@ fn spec(entry: &catalog::Entry, dir: PathBuf, s: &DictationSettings, interface: 
         arch: format!("{:?}", entry.arch),
         dir,
         language: language(entry, &s.language, interface),
-        device: s.device,
+        // TinyASR has nothing to move to the video card, so nothing to reload either.
+        device: if entry.arch == Arch::TinyAsr { DictationDevice::Cpu } else { s.device },
         threads: s.threads,
         // Only the models that listen to it: a change must not reload the others.
-        vocabulary: if matches!(entry.arch, Arch::Qwen3 | Arch::Transducer) { s.vocabulary.clone() } else { Vec::new() },
+        vocabulary: if matches!(entry.arch, Arch::Qwen3 | Arch::Transducer | Arch::TinyAsr) { s.vocabulary.clone() } else { Vec::new() },
         directml_dir: res.join("directml"),
         vad: res.join("silero_vad.onnx"),
     }
@@ -255,7 +259,10 @@ fn spec(entry: &catalog::Entry, dir: PathBuf, s: &DictationSettings, interface: 
 /// language of the interface.
 fn language(entry: &catalog::Entry, setting: &str, interface: &str) -> String {
     let code = setting.split('-').next().unwrap_or_default();
-    if !entry.takes_language {
+    if entry.arch == Arch::TinyAsr && !entry.files.iter().any(|f| f.name == "tinylid.bin.gz") {
+        // Without the detector: some of these files name languages the model is not made for.
+        entry.languages[0].to_string()
+    } else if !entry.takes_language {
         String::new()
     } else if code != "auto" && !code.is_empty() {
         code.to_string()
@@ -273,7 +280,9 @@ fn ensure(app: &AppHandle) -> Result<Arc<Worker>, DictationErrorCode> {
     let (worker, old) = core(|c| {
         let spec = if c.cpu_only.as_ref() == Some(&spec) { host::on_cpu(&spec) } else { spec };
         if let Some(w) = c.worker.as_ref().filter(|w| w.spec == spec) {
-            if w.ended().is_none_or(|t| t.elapsed() < RETRY_AFTER && w.state() != State::Closed) {
+            // One that had loaded and died later starts again at once: the speech is waiting.
+            let hopeless = |t: Instant| t.elapsed() < RETRY_AFTER && w.state() != State::Closed && !w.was_ready();
+            if w.ended().is_none_or(hopeless) {
                 return (w.clone(), None);
             }
         }
@@ -492,6 +501,9 @@ mod tests {
         assert_eq!(language(&entry(Arch::Whisper, false), "ru", "en"), "", "an English-only model");
         assert_eq!(language(&entry(Arch::Canary, true), "auto", "ru"), "en", "Russian is not one of its languages");
         assert_eq!(language(&entry(Arch::Canary, true), "de", "ru"), "de");
+        assert_eq!(language(&entry(Arch::TinyAsr, false), "auto", "ru"), "de", "a model of one language");
+        let tiny = |s: &str| language(catalog::find("tinyasr-en-ru-uk").unwrap(), s, "ru");
+        assert_eq!((tiny("auto"), tiny("uk")), (String::new(), "uk".into()));
     }
 
     #[test]

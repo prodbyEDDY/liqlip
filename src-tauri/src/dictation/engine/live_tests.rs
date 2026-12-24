@@ -252,17 +252,19 @@ fn live_failures() {
     }
     let _ = std::fs::remove_dir_all(&dir);
 
-    // A whole model with the vocabulary of another one: sherpa-onnx ends the process.
-    std::fs::create_dir_all(&dir).unwrap();
-    for f in std::fs::read_dir(&case.spec.dir).unwrap().map(|e| e.unwrap()) {
-        std::fs::hard_link(f.path(), dir.join(f.file_name())).unwrap();
+    if case.spec.dir.join("tokens.txt").is_file() {
+        // A whole model with the vocabulary of another one: sherpa-onnx ends the process.
+        std::fs::create_dir_all(&dir).unwrap();
+        for f in std::fs::read_dir(&case.spec.dir).unwrap().map(|e| e.unwrap()) {
+            std::fs::hard_link(f.path(), dir.join(f.file_name())).unwrap();
+        }
+        std::fs::remove_file(dir.join("tokens.txt")).unwrap();
+        std::fs::write(dir.join("tokens.txt"), "a 0\nb 1\n<blk> 2\n").unwrap();
+        let w = Worker::start(LoadSpec { dir: dir.clone(), ..case.spec.clone() }, launch, || {});
+        println!("   foreign tokens.txt: {:?}", w.wait_ready());
+        assert!(matches!(w.state(), State::Failed(_)));
+        let _ = std::fs::remove_dir_all(&dir);
     }
-    std::fs::remove_file(dir.join("tokens.txt")).unwrap();
-    std::fs::write(dir.join("tokens.txt"), "a 0\nb 1\n<blk> 2\n").unwrap();
-    let w = Worker::start(LoadSpec { dir: dir.clone(), ..case.spec.clone() }, launch, || {});
-    println!("   foreign tokens.txt: {:?}", w.wait_ready());
-    assert!(matches!(w.state(), State::Failed(_)));
-    let _ = std::fs::remove_dir_all(&dir);
 
     let w = Arc::new(Worker::start(case.spec.clone(), launch, || {}));
     let waiting = w.clone();

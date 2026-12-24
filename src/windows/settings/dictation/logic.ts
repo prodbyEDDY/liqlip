@@ -84,11 +84,13 @@ export function filterModels(models: readonly SttModel[], f: ModelFilter, stateO
   });
 }
 
-/** Ties keep a fixed order, so cards never jump while something downloads. */
-export function sortModels(models: readonly SttModel[], sort: ModelSort): SttModel[] {
+/** Ties keep a fixed order, so cards never jump while something downloads. `language`: the
+ *  user's own; "recommended" puts the models that know it before the other ones. */
+export function sortModels(models: readonly SttModel[], sort: ModelSort, language = ""): SttModel[] {
+  const own = (m: SttModel) => Number(m.languages.includes(language));
   const byName = (a: SttModel, b: SttModel) => a.name.localeCompare(b.name, "en", { numeric: true });
   const order: Record<ModelSort, (a: SttModel, b: SttModel) => number> = {
-    recommended: (a, b) => Number(b.recommended) - Number(a.recommended) || b.accuracy + b.speed - (a.accuracy + a.speed),
+    recommended: (a, b) => Number(b.recommended) - Number(a.recommended) || own(b) - own(a) || b.accuracy + b.speed - (a.accuracy + a.speed),
     accuracy: (a, b) => b.accuracy - a.accuracy || b.speed - a.speed,
     speed: (a, b) => b.speed - a.speed || b.accuracy - a.accuracy,
     size: (a, b) => a.sizeBytes - b.sizeBytes,

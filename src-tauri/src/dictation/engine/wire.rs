@@ -60,6 +60,7 @@ pub const ARCHS: &[Arch] = &[
     Arch::OnlineToneCtc,
     Arch::OnlineParaformer,
     Arch::OrtNemoTdt,
+    Arch::TinyAsr,
 ];
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
