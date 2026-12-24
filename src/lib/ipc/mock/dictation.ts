@@ -317,6 +317,7 @@ function recognised(): { raw: string; text: string } {
 
 const POLISHED = {
   ru: {
+    code: "Давайте перенесём встречу на четверг, на три часа. Я пришлю всем новую ссылку.",
     clean: "Давайте перенесём встречу на четверг, на три часа. Я пришлю всем новую ссылку.",
     formal: "Предлагаю перенести встречу на четверг, на 15:00. Новую ссылку направлю всем участникам.",
     message: "Давайте перенесём встречу на четверг, на три 🙂 Ссылку скину!",
@@ -325,6 +326,7 @@ const POLISHED = {
     custom: "Встреча переносится на четверг, 15:00. Новую ссылку пришлю.",
   },
   en: {
+    code: "Let's move the meeting to Thursday at three. I'll send everyone the new link.",
     clean: "Let's move the meeting to Thursday at three. I'll send everyone the new link.",
     formal: "I suggest moving the meeting to Thursday at 3:00 PM. I will send the new link to all participants.",
     message: "Let's move the meeting to Thursday at three 🙂 I'll send the link!",

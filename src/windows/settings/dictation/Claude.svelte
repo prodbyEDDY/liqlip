@@ -120,7 +120,7 @@
   }
 
   // ── presets ──
-  const PRESETS: readonly PolishPreset[] = ["clean", "message", "formal", "notes", "translate", "custom"];
+  const PRESETS: readonly PolishPreset[] = ["code", "clean", "message", "formal", "notes", "translate", "custom"];
   let presetEls = $state<HTMLButtonElement[]>([]);
   function onPresetKey(e: KeyboardEvent) {
     const step = e.key === "ArrowDown" || e.key === "ArrowRight" ? 1 : e.key === "ArrowUp" || e.key === "ArrowLeft" ? -1 : 0;
@@ -495,6 +495,10 @@
   }
   .preset:focus-visible {
     outline-offset: -2px;
+  }
+  /* Seven choices in two columns: the default one leads on a line of its own. */
+  .preset:first-child {
+    grid-column: 1 / -1;
   }
   .preset__dot {
     display: inline-flex;

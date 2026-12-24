@@ -1571,6 +1571,9 @@ export interface ImportReport { imported: number; skipped: number; folders: numb
 | `open_path` | `which: 'data'\|'logs'\|'shots'` → `()` (`shots` — папка снимков: настройка, иначе `Изображения\Liqlip`; INT-5, аддитивно) | settings |
 | `pick_exe` | → `string \| null` (диалог) | settings |
 | `pick_folder` | → `string \| null` (диалог выбора папки снимков, родитель — окно настроек; INT-5, аддитивно) | settings |
+| `save_text_file` | `name: string, text: string` → `string \| null` (диалог «сохранить как», UTF-8; образцы списков диктовки, 1.2.1) | settings |
+| `update_check` | → `UpdateInfo \| null` (`null` — последняя версия; `not_found: …` — на GitHub нет `latest.json`) | update (§19, 1.2.1) |
+| `update_install` | → `()` — скачать найденное (`update:progress`) и запустить установщик; при успехе процесс завершается | update (§19, 1.2.1) |
 | `ocr_status` / `ocr_reindex` / `clip_ocr` | → `{ available, languages, pending }` / `()` / `id` → `string` | ocr (W2) |
 | `import_lt_probe` / `import_lt_run` | → `ImportProbe` / `ImportReport` | import (W2) |
 | `backup_export` / `backup_import` | → `string\|null` / `mode: 'replace'\|'merge'` → `ImportReport` (отмена диалога: экспорт → `null`, восстановление → `invalid: cancelled`; §17.6) | import (W2) |
@@ -1640,6 +1643,7 @@ export interface ImportReport { imported: number; skipped: number; folders: numb
 | `settings:navigate` | `{ section: string }` | picker (`settings_open`) → settings |
 | `hotkeys:captured` | `{ combo: string }` | hotkeys → settings |
 | `hud:show` | `{ kind: 'copied'\|'stack_empty'\|'paused'\|'elevated'\|'resumed'\|'skip_next'\|'countdown'\|'shot_failed'\|'text_copied'\|'text_empty'\|'text_unavailable'\|'save_failed'\|'copy_failed'\|'dictation_ready'; text?: string }` (`resumed`/`skip_next` — W1-D, аддитивно; `text` — подпись чипа сочетания `{keys}`, напр. «Shift+Insert», W2-F; нет — «Ctrl+V»; W5: `countdown` — `text` = оставшиеся секунды в том же чипе, `shot_failed` / `text_copied` / `text_empty` — §18.3–18.4; INT-5: `text_unavailable` — «Текст с экрана» без языковых пакетов OCR; W8-A: `save_failed` — «Сохранить как…» из шелфа не записал файл, шелф к этому моменту спрятан; v1.2: `copy_failed` — буфер не принял снимок; `dictation_ready` — диктовка включилась после скачивания при закрытых настройках, `text` = первая клавиша запуска) | picker/paste/hotkeys/screenshot → hud |
+| `update:progress` | `UpdateProgress` | update → settings (1.2.1) |
 | `ocr:progress` | `{ done: number; total: number }` | ocr → settings |
 | `import:progress` | `{ phase: string; done: number; total: number }` | import → settings |
 | `theme://changed` ⚑ | `'light'\|'dark'` | theme → все |
@@ -4326,3 +4330,17 @@ opener) из JS не вызывает ни одна страница — их з
 и CDP-скриншотами. Координатор на интеграции запускает `pnpm tauri dev` и проверяет по логам старт,
 регистрацию хоткеев и создание окон; захват, фокус, `PrtSc`, drag-out и DPI проверяет Eddy на
 установленной сборке (чек-лист в отчёте интеграции).
+
+## 19. Обновления (`update.rs`, `Settings → О Liqlip`) — 1.2.1
+
+Проверка только по кнопке, сама программа на GitHub не ходит. `tauri-plugin-updater` ~2.10 (последняя линия для Tauri 2.11), из JS он
+недоступен: в capabilities прав нет, наружу только `update_check` / `update_install`.
+
+- **Источник:** `releases/latest/download/latest.json` репозитория. Нет файла (релиз без него) → `not_found`. Ответ ждём 20 с.
+- **Подпись:** установщик подписан нашим ключом minisign; открытый — в `tauri.conf.json`, закрытый — только на ПК Eddy
+  (`~/.tauri/liqlip-updater.key`). Потерян ключ — установленные копии больше не обновить. Чужая подпись → `failed: signature`.
+- **Установка:** скачали и проверили в памяти → открытое окно редактора или идущий импорт → `busy: …` → выгрузили модель (её процесс
+  держит наши DLL) → плагин запускает NSIS `/P /R /UPDATE` и завершает процесс (`std::process::exit`, `RunEvent::Exit` не приходит).
+  Установщик показывает полоску и сам открывает новую версию. База, настройки и модели не трогаются.
+- **Релиз:** `node scripts/release.mjs notes.txt` собирает установщик с `tauri.release.conf.json` (`createUpdaterArtifacts`; в обычной
+  сборке выключено, ключ ей не нужен), рядом кладёт `.sig` и `latest.json`. Все три файла загрузить в релиз `v<версия>`.

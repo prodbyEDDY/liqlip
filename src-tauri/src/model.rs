@@ -884,6 +884,24 @@ pub struct AppMeta {
     pub log_dir: String,
 }
 
+/// `update_check` result: a newer release.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateInfo {
+    pub version: String,
+    /// What is new, plain text; `""` when the release says nothing
+    pub notes: String,
+}
+
+/// `update:progress` payload, bytes.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateProgress {
+    pub received: i64,
+    /// 0 = the server did not say
+    pub total: i64,
+}
+
 /// `ocr_status` result.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -1294,7 +1312,9 @@ pub enum DictationOverlayPosition {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum PolishPreset {
+    /// Prompts, code talk, AI: terms and product names in their real spelling
     #[default]
+    Code,
     Clean,
     Formal,
     Message,

@@ -1,5 +1,5 @@
 <script lang="ts">
-  // About Liqlip: the mark, version, what goes to the network, the log folder and the licenses — Liqlip's own and the third-party list (W2-D `public/licenses/`), shown inside
+  // About Liqlip: the mark, version, what goes to the network, updates, the log folder and the licenses — Liqlip's own and the third-party list (W2-D `public/licenses/`), shown inside
   // the window on demand (Tauri doesn't open target="_blank" links).
   import Button from "$lib/components/Button.svelte";
   import Ico from "$lib/components/Ico.svelte";
@@ -12,6 +12,7 @@
   import Row from "../ui/Row.svelte";
   import BrandMark from "../ui/BrandMark.svelte";
   import LicenseText from "../ui/LicenseText.svelte";
+  import Updates from "./Updates.svelte";
 
   // THIRD-PARTY.txt points to heroicons.txt for the icons' MIT notice: show it here too.
   const LICENSES = [
@@ -58,6 +59,7 @@
 <p class="local">{t("settings.about.local")}</p>
 
 <Group>
+  <Updates />
   <Row label={t("settings.about.logDir")} desc={t("settings.about.logDir.desc")}>
     {#snippet control()}
       <Button variant="secondary" size="sm" onclick={() => openFolder("logs")}>{t("common.open")}</Button>

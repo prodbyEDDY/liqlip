@@ -22,6 +22,7 @@ mod settings;
 mod store;
 mod theme;
 mod tray;
+mod update;
 
 use model::Bounds;
 use std::sync::mpsc;
@@ -55,6 +56,7 @@ pub fn run() {
         ))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         // W1-D: re-send layout/open to a webview that loaded after the shelf was summoned
         // (summon within the first second after launch).
         .on_page_load(|webview, payload| {
@@ -165,6 +167,9 @@ pub fn run() {
             settings::open_path,
             settings::pick_exe,
             settings::pick_folder,
+            settings::save_text_file,
+            update::update_check,
+            update::update_install,
             // store (W1-A)
             store::commands::clips_list,
             store::commands::clips_counts,

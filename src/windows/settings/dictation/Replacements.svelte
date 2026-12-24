@@ -4,11 +4,13 @@
   import { tick } from "svelte";
   import Button from "$lib/components/Button.svelte";
   import Ico from "$lib/components/Ico.svelte";
-  import { t } from "$lib/i18n/index.svelte";
+  import { getLocale, t } from "$lib/i18n/index.svelte";
+  import { formatCount } from "../logic";
   import { settings } from "../settings.svelte";
   import { toasts } from "../ui.svelte";
   import TextInput from "../ui/TextInput.svelte";
   import { saveList } from "./dict.svelte";
+  import { importText } from "./listImport";
   import { replacementIssue, type ReplacementIssue } from "./logic";
 
   const list = $derived(settings.value!.dictation.replacements);
@@ -32,6 +34,14 @@
     to = "";
     await tick();
     document.getElementById(`${uid}-from`)?.focus();
+  }
+
+  // Several lines at once are a list (lists.ts), as in "Names and terms".
+  function onPaste(e: ClipboardEvent) {
+    const text = e.clipboardData?.getData("text/plain").trim() ?? "";
+    if (!/[\n\r]/.test(text)) return;
+    e.preventDefault();
+    importText("replacements", text, (v) => formatCount(v, getLocale()));
   }
 
   async function open(index: number, field: "from" | "to") {
@@ -115,6 +125,7 @@
 
   <form
     class="row row--new"
+    onpaste={onPaste}
     onsubmit={(e) => {
       e.preventDefault();
       void add();

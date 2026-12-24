@@ -18,7 +18,7 @@ import type { DictationSettings, ResolvedTheme, Settings, SettingsError, Setting
 import { fail, mockEmit } from "./bus";
 
 export const MOCK_DEFAULTS: Settings = {
-  version: 1,
+  version: 2,
   general: { language: "system", theme: "system", autostart: true, onboardingDone: false },
   picker: {
     position: "center",
@@ -108,7 +108,7 @@ export const MOCK_DEFAULTS: Settings = {
     "vocabulary": [],
     "polish": {
       "enabled": false,
-      "preset": "clean",
+      "preset": "code",
       "prompt": "",
       "translateTo": "en",
       "model": "claude-haiku-5-5",
@@ -164,7 +164,7 @@ function load(): Settings {
           merged[k] = v ?? base;
         }
       }
-      merged.version = 1;
+      merged.version = 2;
       return merged as unknown as Settings;
     }
   } catch {
@@ -266,8 +266,8 @@ export function validate(prev: Settings, input: Settings): { next: Settings; err
   const errors: SettingsError[] = [];
   const bad = (field: string, code: SettingsError["code"] = "invalid") => errors.push({ field, code });
 
-  if (next.version !== 1) {
-    next.version = 1;
+  if (next.version !== 2) {
+    next.version = 2;
     bad("version");
   }
   next.picker.monitor = next.picker.monitor.trim();

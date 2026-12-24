@@ -155,6 +155,11 @@ pub fn stop(_app: &AppHandle) {
     unload();
 }
 
+/// Let go of the model and its process; the next dictation loads them again.
+pub fn release(_app: &AppHandle) {
+    unload();
+}
+
 fn unload() -> Option<Arc<Worker>> {
     // Closed outside the lock: closing reports the status, which takes it.
     let worker = core(|c| c.worker.take());

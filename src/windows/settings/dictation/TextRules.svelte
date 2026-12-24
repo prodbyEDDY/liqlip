@@ -8,6 +8,7 @@
   import Row from "../ui/Row.svelte";
   import { dict } from "./dict.svelte";
   import type { DictTab } from "./logic";
+  import ListFile from "./ListFile.svelte";
   import Replacements from "./Replacements.svelte";
   import Vocabulary from "./Vocabulary.svelte";
 
@@ -34,10 +35,12 @@
 </Group>
 
 <Group title={t("settings.dict.replacements")} desc={t("settings.dict.replacements.desc")}>
+  {#snippet aside()}<ListFile kind="replacements" />{/snippet}
   <Replacements />
 </Group>
 
 <Group title={t("settings.dict.vocabulary")} desc={t("settings.dict.vocabulary.desc")}>
+  {#snippet aside()}<ListFile kind="vocabulary" />{/snippet}
   <Vocabulary />
 </Group>
 

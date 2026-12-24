@@ -113,8 +113,8 @@ export const PLACES: readonly Place[] = [
     { label: "settings.dict.capitalization", tab: "text", words: "большие буквы регистр case" },
     { label: "settings.dict.removeFillers", tab: "text", words: "слова паразиты ээ мм um uh" },
     { label: "settings.dict.voiceCommands", tab: "text", words: "новая строка абзац new line paragraph" },
-    { label: "settings.dict.replacements", tab: "text", words: "автозамена словарь autocorrect" },
-    { label: "settings.dict.vocabulary", tab: "text", words: "словарь фамилии dictionary" },
+    { label: "settings.dict.replacements", tab: "text", words: "автозамена словарь импорт файл образец autocorrect import file sample" },
+    { label: "settings.dict.vocabulary", tab: "text", words: "словарь фамилии импорт файл образец dictionary import file sample" },
     { label: "settings.dict.claude.key", tab: "claude", words: "api ключ anthropic ии нейросеть ai" },
     { label: "settings.dict.claude.enabled", tab: "claude", words: "anthropic ии нейросеть улучшить ai polish" },
     { label: "settings.dict.claude.preset", tab: "claude", near: "settings.dict.claude.key", words: "стиль перевод письмо style translate" },
@@ -125,6 +125,7 @@ export const PLACES: readonly Place[] = [
     { label: "settings.hotkeys.sheets", words: "шпаргалка справка cheat sheet help" },
   ]),
   ...inSection("about", [
+    { label: "settings.update", words: "обновить версия новая update version github" },
     { label: "settings.about.logDir", words: "журнал ошибка log error debug" },
     { label: "settings.about.licenses", words: "gpl открытый код версия version open source" },
   ]),

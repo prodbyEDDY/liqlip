@@ -306,7 +306,7 @@ export interface ScreenshotSettings {
 }
 
 export interface Settings {
-  version: 1;
+  version: 2;
   general: GeneralSettings;
   picker: PickerSettings;
   hotkeys: HotkeySettings;
@@ -451,6 +451,20 @@ export interface AppMeta {
   version: string;
   dataDir: string;
   logDir: string;
+}
+
+/** `update_check` result: a newer release. */
+export interface UpdateInfo {
+  version: string;
+  /** What is new, plain text; `""` when the release says nothing */
+  notes: string;
+}
+
+/** `update:progress` payload, bytes. */
+export interface UpdateProgress {
+  received: number;
+  /** 0 = the server did not say */
+  total: number;
 }
 
 /** ocr_status result. */
@@ -706,7 +720,7 @@ export type DictationLive = "off" | "preview" | "type";
 export type DictationInsert = "auto" | "paste" | "type";
 export type DictationOverlayPosition = "bottom" | "top" | "hidden";
 /** What Claude does with the text (`custom` = only `prompt`). */
-export type PolishPreset = "clean" | "formal" | "message" | "notes" | "translate" | "custom";
+export type PolishPreset = "code" | "clean" | "formal" | "message" | "notes" | "translate" | "custom";
 
 /** One way to start dictation; several may be bound at once. */
 export interface DictationTrigger {

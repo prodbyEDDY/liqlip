@@ -14,7 +14,7 @@ use crate::model::{
     CaptureStatus, ClipsChanged, DictationLevel, DictationPartial, DictationState, HotkeysCaptured, HudShow, ImportProgress, OcrProgress,
     PickerClose, PickerLayout, PickerOpen, ResolvedTheme, Settings, SettingsNavigate, ShotAdded,
     ShotEditorPayload, ShotEnd, ShotSession, Stack,
-    SttEngineStatus, SttModelProgress, TriggerCaptured,
+    SttEngineStatus, SttModelProgress, TriggerCaptured, UpdateProgress,
 };
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, EventTarget};
@@ -46,6 +46,7 @@ pub const HOTKEYS_CAPTURED: &str = "hotkeys:captured";
 pub const HUD_SHOW: &str = "hud:show";
 pub const OCR_PROGRESS: &str = "ocr:progress";
 pub const IMPORT_PROGRESS: &str = "import:progress";
+pub const UPDATE_PROGRESS: &str = "update:progress";
 pub const THEME_CHANGED: &str = "theme://changed";
 pub const SHOT_SESSION: &str = "shot:session";
 pub const SHOT_END: &str = "shot:end";
@@ -159,6 +160,11 @@ pub fn ocr_progress(app: &AppHandle, payload: &OcrProgress) {
 /// import → settings
 pub fn import_progress(app: &AppHandle, payload: &ImportProgress) {
     to(app, SETTINGS, IMPORT_PROGRESS, payload);
+}
+
+/// update → settings
+pub fn update_progress(app: &AppHandle, payload: &UpdateProgress) {
+    to(app, SETTINGS, UPDATE_PROGRESS, payload);
 }
 
 /// theme → all ⚑

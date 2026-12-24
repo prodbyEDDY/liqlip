@@ -1,6 +1,6 @@
 [package]
 name = "liqlip"
-version = "1.2.0"
+version = "1.2.1"
 description = "Liqlip — a keyboard-first clipboard manager for Windows."
 authors = ["prodbyEDDY"]
 license = "GPL-3.0-or-later"
@@ -27,6 +27,10 @@ tauri-plugin-autostart = "~2.5"
 tauri-plugin-dialog = "~2.7"
 # open_path (data/log folders); clip_open is W1-C's choice.
 tauri-plugin-opener = "~2.5"
+# "Check for updates" in About (update.rs): GitHub Releases, signed installers. The same TLS as the
+# model downloads; no `zip`: the update is the plain NSIS installer.
+# ~2.10: the last line for Tauri 2.11.
+tauri-plugin-updater = { version = "~2.10", default-features = false, features = ["native-tls"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # Non-poisoning locks for every shared state core.

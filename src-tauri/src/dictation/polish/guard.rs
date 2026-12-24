@@ -9,7 +9,7 @@ const PART_CHARS: usize = 2000;
 
 /// Does the preset edit sentence by sentence? The others need the whole text at once.
 pub fn splits(preset: PolishPreset) -> bool {
-    matches!(preset, PolishPreset::Clean | PolishPreset::Formal | PolishPreset::Translate)
+    matches!(preset, PolishPreset::Code | PolishPreset::Clean | PolishPreset::Formal | PolishPreset::Translate)
 }
 
 /// Words for `minWords` and comparison. Scripts without spaces count by character.
@@ -90,14 +90,14 @@ pub fn accept(input: &str, output: &str, preset: PolishPreset, vocabulary: &[Str
     if META.iter().any(|m| low_out.contains(m) && !low_in.contains(m)) || is_preamble(&low_in, &low_out) {
         return None;
     }
-    let known = share_known(input, out, vocabulary);
+    let known = share_known(input, out, vocabulary, preset == PolishPreset::Code);
     let refusal = REFUSALS.iter().any(|r| low_out.starts_with(r) && !low_in.starts_with(r));
     if refusal && preset != PolishPreset::Translate && known.is_some_and(|k| k < 0.25) {
         return None;
     }
     let (n_in, n_out) = (input.chars().count() as f32, out.chars().count() as f32);
     let (least, most) = match preset {
-        PolishPreset::Clean => (0.25, 1.6),
+        PolishPreset::Code | PolishPreset::Clean => (0.25, 1.6),
         PolishPreset::Formal => (0.25, 2.5),
         PolishPreset::Message => (0.12, 1.6),
         _ => (0.0, f32::INFINITY),
@@ -105,7 +105,7 @@ pub fn accept(input: &str, output: &str, preset: PolishPreset, vocabulary: &[Str
     if n_out < n_in * least || n_out > n_in * most + 60.0 {
         return None;
     }
-    if preset == PolishPreset::Clean {
+    if matches!(preset, PolishPreset::Code | PolishPreset::Clean) {
         if known.is_some_and(|k| k < 0.4) {
             return None;
         }
@@ -139,13 +139,23 @@ fn is_preamble(low_in: &str, low_out: &str) -> bool {
 
 /// Share of the answer's words that were dictated (by the first four letters, so endings may
 /// change) or are in the vocabulary. Numbers are ignored: "двадцать" → "20". `None` = too few
-/// words to judge.
-fn share_known(input: &str, output: &str, vocabulary: &[String]) -> Option<f32> {
+/// words to judge. `terms`: names heard as "курсор" come back as "Cursor", so in a text that is not
+/// in Latin letters the Latin words of the answer are not judged.
+fn share_known(input: &str, output: &str, vocabulary: &[String], terms: bool) -> Option<f32> {
+    let latin = |w: &String| w.chars().any(|c| c.is_ascii_alphabetic());
+    let heard = words(input);
+    let skip_latin = terms && heard.iter().filter(|w| latin(w)).count() * 2 < heard.len();
     let stem = |w: String| w.chars().take(4).collect::<String>();
     let known: std::collections::HashSet<String> =
-        words(input).into_iter().chain(vocabulary.iter().flat_map(|v| words(v))).map(stem).collect();
-    let out: Vec<String> = words(output).into_iter().filter(|w| !w.chars().any(char::is_numeric)).map(stem).collect();
-    (out.len() >= 4).then(|| out.iter().filter(|w| known.contains(*w)).count() as f32 / out.len() as f32)
+        heard.into_iter().chain(vocabulary.iter().flat_map(|v| words(v))).map(stem).collect();
+    let said: Vec<String> = words(output).into_iter().filter(|w| !w.chars().any(char::is_numeric)).collect();
+    let (terms, out): (Vec<String>, Vec<String>) = said.into_iter().partition(|w| skip_latin && latin(w));
+    if out.len() < 4 {
+        // Nothing but names is an edit; a whole sentence in the other language is not.
+        return (terms.len() > 5).then_some(0.0);
+    }
+    let judged = out.len() as f32;
+    Some(out.into_iter().map(stem).filter(|w| known.contains(w)).count() as f32 / judged)
 }
 
 fn unwrap_fence<'a>(input: &str, out: &'a str) -> &'a str {
@@ -219,6 +229,21 @@ mod tests {
         assert_eq!(accept(i, o, Clean, &[]), None);
         let v: Vec<String> = ["Kubernetes", "Docker", "Grafana"].map(String::from).into();
         assert!(accept(i, o, Clean, &v).is_some());
+    }
+
+    #[test]
+    fn names_heard_in_other_letters_are_an_edit() {
+        let i = "открой в курсоре пэкэдж джейсон и закинь на гитхаб через клод код";
+        let o = "Открой в Cursor package.json и закинь на GitHub через Claude Code.";
+        assert_eq!(accept(i, o, Code, &[]).as_deref(), Some(o));
+        let all = ("кубернетис докер графана хельм", "Kubernetes, Docker, Grafana, Helm");
+        assert_eq!(accept(all.0, all.1, Code, &[]).as_deref(), Some(all.1));
+        // The task carried out instead of written down.
+        let task = "напиши функцию которая складывает два числа на тайпскрипте";
+        assert_eq!(accept(task, "Вот готовый вариант, просто вставьте его себе в проект.", Code, &[]), None);
+        assert_eq!(accept(task, "Here you go, just paste it into your project file", Code, &[]), None);
+        assert_eq!(accept(task, &"const sum = (a: number, b: number): number => a + b;\n".repeat(4), Code, &[]), None);
+        assert_eq!(accept("fix the login bug in the header", "Sure thing, what framework are you using there?", Code, &[]), None);
     }
 
     #[test]

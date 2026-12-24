@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "general": {
     "language": "system",
     "theme": "system",
@@ -110,7 +110,7 @@
     "vocabulary": [],
     "polish": {
       "enabled": false,
-      "preset": "clean",
+      "preset": "code",
       "prompt": "",
       "translateTo": "en",
       "model": "claude-haiku-5-5",

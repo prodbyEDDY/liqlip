@@ -59,6 +59,7 @@ import type {
   MicInfo,
   SttEngineStatus,
   SttModel,
+  UpdateInfo,
 } from "./types";
 
 export { frameBody, type Pixels } from "./frame";
@@ -95,6 +96,15 @@ export const pickExe = (): Promise<string | null> => call<string | null>("pick_e
 
 /** `pick_folder` — Native "choose a folder" dialog (the screenshot folder); `null` = cancelled. */
 export const pickFolder = (): Promise<string | null> => call<string | null>("pick_folder");
+
+/** `save_text_file` — Native "save as" dialog, then write a UTF-8 text; the path, `null` = cancelled. */
+export const saveTextFile = (name: string, text: string): Promise<string | null> => call<string | null>("save_text_file", { name, text });
+
+/** `update_check` — Is there a newer release on GitHub? `null` = this is the latest version. */
+export const updateCheck = (): Promise<UpdateInfo | null> => call<UpdateInfo | null>("update_check");
+
+/** `update_install` — Download what the check found (`update:progress`) and restart into it. */
+export const updateInstall = (): Promise<void> => call<void>("update_install");
 
 // ── store (W1-A) ───────────────────────────────────────────────────
 

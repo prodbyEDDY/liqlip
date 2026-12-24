@@ -22,7 +22,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use tauri::{AppHandle, Manager};
 
-pub const CURRENT_VERSION: u32 = 1;
+pub const CURRENT_VERSION: u32 = 2;
 const FILE: &str = "settings.json";
 
 impl Default for Settings {
@@ -113,7 +113,7 @@ impl Default for PolishSettings {
     fn default() -> Self {
         PolishSettings {
             enabled: false,
-            preset: PolishPreset::Clean,
+            preset: PolishPreset::Code,
             prompt: String::new(),
             translate_to: "en".into(),
             model: "claude-haiku-5-5".into(),
@@ -357,12 +357,18 @@ pub fn apply_startup(app: &AppHandle) {
 // ── Load: migration + field-level leniency ──────────────────────────────────
 
 /// Bring a parsed file up to [`CURRENT_VERSION`]. v1 is the first version: a missing
-/// `version` means v1; a NEWER file (downgrade) is read leniently as v1 and logged.
+/// `version` means v1; a NEWER file (downgrade) is read leniently and logged. v2 (1.2.1): the
+/// `code` preset became the default of the Claude step; `clean`, the default before it, moves on.
 fn migrate(mut file: Value) -> Value {
     let version = file.get("version").and_then(Value::as_u64).unwrap_or(1);
-    // Future: `if version < 2 { …rewrite v1 → v2… }` — one step per version.
+    // One step per version.
+    if version < 2 {
+        if let Some(preset) = file.pointer_mut("/dictation/polish/preset").filter(|p| **p == "clean") {
+            *preset = Value::from("code");
+        }
+    }
     if version > u64::from(CURRENT_VERSION) {
-        logx::warn("settings", &format!("settings.json v{version} is newer than this build; reading as v1"));
+        logx::warn("settings", &format!("settings.json v{version} is newer than this build; reading as v{CURRENT_VERSION}"));
     }
     if let Value::Object(map) = &mut file {
         map.insert("version".into(), Value::from(CURRENT_VERSION));
@@ -784,6 +790,35 @@ pub async fn pick_exe(app: AppHandle) -> Result<Option<String>, String> {
     }
 }
 
+/// Native "save as" dialog for a small text (the sample lists of dictation), written as UTF-8.
+/// The path; `null` = cancelled.
+#[tauri::command]
+pub async fn save_text_file(app: AppHandle, name: String, text: String) -> Result<Option<String>, String> {
+    use tauri_plugin_dialog::DialogExt;
+    let lang = i18n_native::resolve(get(&app).general.language);
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    let mut dialog = app
+        .dialog()
+        .file()
+        .set_title(i18n_native::tr(lang, i18n_native::Key::SaveTextTitle))
+        .add_filter(i18n_native::tr(lang, i18n_native::Key::SaveTextFilter), &["txt"])
+        .set_file_name(name);
+    if let Some(win) = app.get_webview_window(events::SETTINGS) {
+        dialog = dialog.set_parent(&win);
+    }
+    dialog.save_file(move |picked| {
+        let _ = tx.send(picked);
+    });
+    let Some(file) = rx.await.map_err(|_| "failed: dialog closed".to_string())? else { return Ok(None) };
+    let path = file.into_path().map_err(|e| format!("invalid: {e}"))?;
+    let shown = path.to_string_lossy().into_owned();
+    tauri::async_runtime::spawn_blocking(move || std::fs::write(path, text))
+        .await
+        .map_err(|e| format!("failed: {e}"))?
+        .map_err(|e| format!("failed: {e}"))?;
+    Ok(Some(shown))
+}
+
 /// Native "choose a folder" dialog — the screenshot folder (INT-5, W6-F's snippet). Starts in
 /// the current folder when it exists; parented to the settings window. `null` = cancelled.
 /// tauri-plugin-dialog 2.7.1: `FileDialogBuilder::{set_title, set_directory, set_parent,
@@ -914,6 +949,15 @@ mod tests {
         assert_eq!(s.storage.max_entries, 5000); // negative → default
         assert_eq!(s.storage.retention, Retention::Year1);
         assert_eq!(s.version, CURRENT_VERSION);
+    }
+
+    #[test]
+    fn v2_moves_the_old_default_preset_to_code() {
+        let preset = |raw: &str| parse_file(raw.as_bytes()).dictation.polish.preset;
+        assert_eq!(preset(r#"{"version":1,"dictation":{"polish":{"preset":"clean"}}}"#), PolishPreset::Code);
+        assert_eq!(preset(r#"{"version":1,"dictation":{"polish":{"preset":"notes"}}}"#), PolishPreset::Notes);
+        assert_eq!(preset(r#"{"version":2,"dictation":{"polish":{"preset":"clean"}}}"#), PolishPreset::Clean, "chosen since");
+        assert_eq!(preset(r#"{"version":1}"#), PolishPreset::Code);
     }
 
     #[test]

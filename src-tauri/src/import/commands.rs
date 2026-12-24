@@ -27,6 +27,11 @@ impl Busy {
     }
 }
 
+/// An import, a backup or a restore is running (an update must not cut it off).
+pub fn busy() -> bool {
+    BUSY.load(Ordering::Acquire)
+}
+
 impl Drop for Busy {
     fn drop(&mut self) {
         BUSY.store(false, Ordering::Release);

@@ -27,6 +27,7 @@ import type {
   SttEngineStatus,
   SttModelProgress,
   TriggerCaptured,
+  UpdateProgress,
 } from "./types";
 
 export type Unlisten = () => void;
@@ -45,6 +46,7 @@ export const EVENTS = {
   hudShow: "hud:show",
   ocrProgress: "ocr:progress",
   importProgress: "import:progress",
+  updateProgress: "update:progress",
   themeChanged: "theme://changed",
   shotSession: "shot:session",
   shotEnd: "shot:end",
@@ -90,6 +92,8 @@ export const onHudShow = (cb: (p: HudShow) => void) => on(EVENTS.hudShow, cb);
 export const onOcrProgress = (cb: (p: OcrProgress) => void) => on(EVENTS.ocrProgress, cb);
 /** import → settings */
 export const onImportProgress = (cb: (p: ImportProgress) => void) => on(EVENTS.importProgress, cb);
+/** update → settings */
+export const onUpdateProgress = (cb: (p: UpdateProgress) => void) => on(EVENTS.updateProgress, cb);
 /** theme → all windows (the resolved theme) */
 export const onThemeChanged = (cb: (p: ResolvedTheme) => void) => on(EVENTS.themeChanged, cb);
 

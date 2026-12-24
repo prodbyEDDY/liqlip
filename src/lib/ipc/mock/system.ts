@@ -31,11 +31,15 @@ import type {
   Settings,
   SettingsNavigate,
   TargetInfo,
+  UpdateInfo,
+  UpdateProgress,
 } from "../types";
 import { isImageKind } from "../types";
 import { fail, flags, mockEmit, mockListen, now } from "./bus";
 import { db, type Args } from "./clips";
 import { currentSettings } from "./settings";
+
+const updateMode = (): string | null => (typeof location === "undefined" ? null : new URLSearchParams(location.search).get("mock-update"));
 
 // ── capture state ────────────────────────────────────────────────────────────
 
@@ -407,6 +411,25 @@ export const systemHandlers: Record<string, (args: Args) => unknown> = {
     dataDir: "C:\\Users\\me\\AppData\\Roaming\\com.liqlip.app",
     logDir: "C:\\Users\\me\\AppData\\Roaming\\com.liqlip.app\\logs",
   }),
+  save_text_file: ({ name, text }) => {
+    console.info(`[mock] ${String(name)}\n${String(text)}`);
+    return `C:\\Users\\me\\Documents\\${String(name)}`;
+  },
+  // `?mock-update=new` — there is a newer release; `none` — nothing published; else the latest
+  update_check: async (): Promise<UpdateInfo | null> => {
+    await new Promise((r) => setTimeout(r, 500));
+    const mode = updateMode();
+    if (flags.error) throw fail("failed", "mock-error");
+    if (mode === "none") throw fail("not_found", "no update information");
+    return mode === "new" ? { version: "9.9.9", notes: "• Dictation starts faster\n• Lists can be imported from a file" } : null;
+  },
+  update_install: async () => {
+    const total = 26_000_000;
+    for (let i = 0; i <= 20; i++) {
+      mockEmit<UpdateProgress>("update:progress", { received: (total / 20) * i, total });
+      await new Promise((r) => setTimeout(r, 100));
+    }
+  },
   open_path: ({ which }) => {
     if (which !== "data" && which !== "logs" && which !== "shots") throw fail("invalid", `which ${String(which)}`);
   },

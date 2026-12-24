@@ -152,7 +152,9 @@ Off by default. Turn it on in the onboarding or in Settings → Dictation and pi
   for your language and PC.
 - **Fast on a CPU**, faster on a graphics card: Parakeet and GigaAM can run on any DirectX 12 GPU.
 - **Clean text.** Filler words, spoken punctuation, your own vocabulary and replacements, all local.
-  Optionally, Claude can tidy the text up with your own Anthropic key.
+  Save a sample file, let an AI chat fill it with your terms, and import the list.
+- **Claude, if you want it**, with your own Anthropic key: tidies the text up. The default mode is made
+  for developers and restores product names and terms.
 - What you dictate is kept in the same history, so nothing is lost if you click away.
 
 <picture>
@@ -375,7 +377,8 @@ Liqlip is private by default. Every protection below is on out of the box:
   them to show them.
 - **Local only.** History lives in a SQLite database in `%APPDATA%\com.liqlip.app`. Its logs
   never contain what you copy or dictate.
-- **When the network is used.** Only for dictation, which is off by default. Speech is recognized
+- **When the network is used.** When you press **Check** under Settings → About to look for an update
+  on GitHub, and for dictation, which is off by default. Speech is recognized
   on your PC; downloading a speech model fetches its files. If you also turn on clean-up with
   Claude and add your own Anthropic API key, the **text** of a dictation, your clean-up
   instructions and your vocabulary are sent to `api.anthropic.com`. Audio and clipboard history
@@ -384,7 +387,7 @@ Liqlip is private by default. Every protection below is on out of the box:
 
 ## Install
 
-1. Download `Liqlip_1.2.0_x64-setup.exe` from
+1. Download `Liqlip_1.2.1_x64-setup.exe` from
    [Releases](https://github.com/prodbyEDDY/liqlip/releases/latest).
 2. Run it. No administrator rights are needed: it installs per user into `%LOCALAPPDATA%\Liqlip`.
    The installer isn't code-signed, so SmartScreen may warn you. Choose **More info → Run
@@ -392,7 +395,8 @@ Liqlip is private by default. Every protection below is on out of the box:
 3. Press `Alt + V`. The first launch opens a short onboarding: the clipboard, screenshots and,
    if you want it, dictation.
 
-Liqlip starts with Windows; you can turn that off in Settings → General. WebView2 is part of
+Liqlip starts with Windows; you can turn that off in Settings → General. To update, press **Check**
+in Settings → About (from version 1.2.1; an older one is updated by installing over it). WebView2 is part of
 Windows 10 and 11. If it's missing, the installer downloads it.
 
 **Uninstall:** Settings → Apps → Installed apps → Liqlip. Tick **Delete the application data**
@@ -478,8 +482,8 @@ Developer docs are in [`docs/`](docs/), written in Russian:
 
 ## Known limitations
 
-- **No auto-update and no code signing yet.** To update, install a newer version over the old
-  one; your history is kept.
+- **No code signing yet**, so SmartScreen may warn about the first install. Updates inside the app
+  carry our own signature and are checked against it.
 - **OCR quality depends on the Windows language pack.** In *System* mode, Windows may pick a
   non-English engine that misreads Latin text. For English screenshots, choose English in
   Settings → Screenshots → Text in images.
