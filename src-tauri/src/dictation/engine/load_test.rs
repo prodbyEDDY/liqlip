@@ -122,10 +122,8 @@ fn recognize(e: &Entry, model: &Model, lang: &str, wave: &Wave) -> String {
         Model::Online(r) => {
             let s = r.create_stream();
             let silence = vec![0.0; wave.sample_rate() as usize];
-            // T-one drops the first word without a little silence before it.
-            if e.arch == Arch::OnlineToneCtc {
-                s.accept_waveform(wave.sample_rate(), &silence[..silence.len() / 3]);
-            }
+            // Without silence around the speech some models lose the first or the last word.
+            s.accept_waveform(wave.sample_rate(), &silence[..silence.len() / 2]);
             for chunk in wave.samples().chunks(1600) {
                 s.accept_waveform(wave.sample_rate(), chunk);
                 while r.is_ready(&s) {
@@ -157,8 +155,9 @@ fn check(e: &Entry, dir: &Path, clips: &[(&str, Wave)]) -> Result<String, String
         let started = Instant::now();
         let text = recognize(e, &model, lang, wave);
         report += &format!("\n    {lang} ×{:.1}: {}", seconds / started.elapsed().as_secs_f64(), text.trim());
-        if text.trim().chars().count() < 5 {
-            return Err(format!("{report}\n    nothing heard in {lang}"));
+        // Qwen3 layouts can answer with the language tag alone.
+        if text.trim().chars().count() < 5 || text.starts_with("language ") {
+            return Err(format!("{report}\n    no speech in the {lang} answer"));
         }
         heard += 1;
     }
