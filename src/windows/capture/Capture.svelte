@@ -29,19 +29,10 @@
   import { errorMessage } from "$lib/ipc/errors";
   import { onShotEnd, onShotSession } from "$lib/ipc/events";
   import type { AnnotDoc, Rect, ShotAction, ShotSession, ShotStage } from "$lib/ipc/types";
-  // The ONE place the overlay imports the editor (W6-C, ARCHITECTURE §18.6).
-  import {
-    createEditorState,
-    Editor,
-    emptyDoc,
-    frameDoc,
-    PropsBar,
-    secondaryPress,
-    Toolbar,
-    type EditorApi,
-    type EditorIntent,
-    type EditorState,
-  } from "$lib/editor";
+  // Pure doc helper (tiny, no canvas/UI); the editor itself loads lazily when a capture session
+  // opens (so the pre-created `capture.html` skips ~100 KB of editor JS+CSS at app startup).
+  import { emptyDoc } from "$lib/editor/doc";
+  import type { EditorApi, EditorIntent, EditorState } from "$lib/editor";
   import { targetAt } from "./captureTargets";
   import { dockPanel, hintSide } from "./dock";
   import {
@@ -82,6 +73,18 @@
   const COLOR_MS = 2000;
   /** A tooltip row needs this much room below / above the panel (view px). */
   const TIP_ROOM = 44;
+
+  type EditorModule = typeof import("$lib/editor");
+  let editorMod = $state.raw<EditorModule | null>(null);
+  let editorPromise: Promise<EditorModule> | null = null;
+  function ensureEditor(): Promise<EditorModule> {
+    if (editorMod) return Promise.resolve(editorMod);
+    editorPromise ??= import("$lib/editor").then((m) => {
+      editorMod = m;
+      return m;
+    });
+    return editorPromise;
+  }
 
   // ── session ──
   let session = $state.raw<ShotSession | null>(null);
@@ -245,6 +248,16 @@
     reportStage(id, want);
   });
 
+  // Fallback when stage 2 is entered via Ctrl-flip in quick mode before the editor chunk loaded.
+  $effect(() => {
+    const sid = host.sessionId;
+    if (inFrame && sid !== null && !editorState) {
+      void ensureEditor().then((m) => {
+        if (host.sessionId === sid && !editorState) editorState = m.createEditorState();
+      });
+    }
+  });
+
   function dropBitmap(): void {
     bitmap?.close();
     bitmap = null;
@@ -299,8 +312,14 @@
       host = begin(s);
       magnifier = s.magnifier;
       zoom = LOUPE_DEFAULT_ZOOM;
-      editorState = createEditorState();
+      editorState = editorMod ? editorMod.createEditorState() : null;
       editor = undefined;
+      if (s.mode !== "text" && !s.quick) {
+        const sid = s.id;
+        void ensureEditor().then((m) => {
+          if (host.sessionId === sid && !editorState) editorState = m.createEditorState();
+        });
+      }
       ocrOff = false;
       void ocrStatus()
         .then((st) => (ocrOff = !st.available))
@@ -416,7 +435,12 @@
       // the frame-relative document goes with every picture action (W8-A: also without objects —
       // its `unit` is the monitor scale the editor window draws with later); text reads the screen
       const base = editor?.doc() ?? editorDoc ?? emptyDoc(frameSize.w, frameSize.h, session.monitor.scale);
-      const doc = action === "text" ? null : frameDoc(base, rect);
+      const doc =
+        action === "text"
+          ? null
+          : base.objects.length && editorMod
+            ? editorMod.frameDoc(base, rect)
+            : emptyDoc(rect.w, rect.h, base.unit);
       let header = commitHeader(id, rect, action, doc, null);
       let rgba: Uint8Array | null = null;
       // the drawing goes as the flattened crop (§18.4)
@@ -579,7 +603,7 @@
     // A right press while a host gesture holds the left button arrives as a pointermove with
     // `button === 2` — Pointer Events send no second pointerdown for a chorded press (W7-R3, as in
     // the editor): it cancels the gesture (SPEC §9.2 "a right click cancels the gesture").
-    if (gesture && secondaryPress(e)) return cancelGesture();
+    if (gesture && (e.button === 2 && (e.buttons & 2) !== 0)) return cancelGesture();
     // An editor gesture whose release never reached this window (let go over another monitor)
     // would keep the panel see-through and click-through: no button held = it is over (W7-R4).
     if (editorGesture && (e.buttons & 1) === 0) editorGesture = false;
@@ -836,10 +860,11 @@
     <!-- keyed: on another monitor the old picture must go at once, not when the new one has loaded -->
     {#key session.monitor.frameUrl}<img class="frame" crossorigin="anonymous" src={session.monitor.frameUrl} alt="" draggable="false" onload={onFrameLoad} onerror={onFrameError} />{/key}
 
-    {#if inFrame && bitmap && editorState && editorDoc}
+    {#if inFrame && bitmap && editorMod && editorState && editorDoc}
+      {@const EditorComp = editorMod.Editor}
       {#key host.sessionId}
         <div class="editor-host" onpointerdowncapture={onEditorDown} role="presentation">
-          <Editor bind:this={editor} state={editorState} base={bitmap} doc={editorDoc} mode="overlay" clip={host.frame} onintent={onIntent} />
+          <EditorComp bind:this={editor} state={editorState} base={bitmap} doc={editorDoc} mode="overlay" clip={host.frame} onintent={onIntent} />
         </div>
       {/key}
     {/if}
@@ -876,10 +901,16 @@
     {#if inFrame && frameView && !drawing}
       <FrameChrome frame={frameView} {view} size={session.dimensions && host.frame ? sizeText(host.frame) : null} avoid={panelRect} {busy} gesture={anyGesture} onhandle={onHandle} onchip={onChip} />
       {#snippet tools()}
-        {#if editorState}<Toolbar state={editorState} {tips} />{/if}
+        {#if editorMod && editorState}
+          {@const ToolbarComp = editorMod.Toolbar}
+          <ToolbarComp state={editorState} {tips} />
+        {/if}
       {/snippet}
       {#snippet props()}
-        {#if editorState}<PropsBar state={editorState} {tips} />{/if}
+        {#if editorMod && editorState}
+          {@const PropsBarComp = editorMod.PropsBar}
+          <PropsBarComp state={editorState} {tips} />
+        {/if}
       {/snippet}
       <Panel
         tools={bitmap ? tools : null}

@@ -198,7 +198,7 @@ function boxPassV(src: Float32Array, dst: Float32Array, sums: Float32Array, W: n
 
 /** Run 3× H+V box passes over packed-RGB buffer `a` (mutated) and cut out `r` as opaque RGBA. */
 function blurRgbBuffer(a: Float32Array, W: number, H: number, r: Rect, radius: number): Uint8ClampedArray {
-  let b = new Float32Array(a.length);
+  let b: Float32Array = new Float32Array(a.length);
   const sums = new Float32Array(W * 3);
   const rad = Math.max(1, Math.round(radius / 2));
   for (let pass = 0; pass < 3; pass++) {

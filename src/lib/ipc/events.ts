@@ -61,7 +61,7 @@ export const EVENTS = {
 export type EventName = (typeof EVENTS)[keyof typeof EVENTS];
 
 export async function on<T>(event: EventName, cb: (payload: T) => void): Promise<Unlisten> {
-  if (isTauri()) return listen<T>(event, (e) => cb(e.payload));
+  if (__TAURI_BUILD__ || isTauri()) return listen<T>(event, (e) => cb(e.payload));
   const { mockListen } = await import("./mock/bus");
   return mockListen<T>(event, cb);
 }
