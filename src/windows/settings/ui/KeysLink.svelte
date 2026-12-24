@@ -3,6 +3,7 @@
   // Keys page. Chords are edited in one place only; here a conflict is only announced.
   import Kbd from "$lib/components/Kbd.svelte";
   import { t, type TranslationKey } from "$lib/i18n/index.svelte";
+  import { globalKeycap } from "$lib/platform";
   import { comboKeys, type HotkeyAction } from "../logic";
   import { settings } from "../settings.svelte";
   import { shotStatusStore } from "../shotStatus.svelte";
@@ -19,7 +20,7 @@
   let { group, actions = [], chords: given }: Props = $props();
 
   const chords = $derived(
-    given ?? actions.map((a) => comboKeys(settings.value?.hotkeys[a] ?? "").map((k) => (k === "Super" ? "Win" : k))).filter((c) => c.length > 0),
+    given ?? actions.map((a) => comboKeys(settings.value?.hotkeys[a] ?? "").map(globalKeycap)).filter((c) => c.length > 0),
   );
   const conflict = $derived(actions.some((a) => settings.error(`hotkeys.${a}`) || (settings.value?.hotkeys[a] && shotStatusStore.hotkeyErrors.some((e) => e.field === `hotkeys.${a}`))));
 
