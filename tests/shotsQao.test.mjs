@@ -397,3 +397,22 @@ test("closing the last card under the pointer forgets the hover: the next card e
   h.advance(3000);
   assert.deepEqual(h.keys(), ["clip:3"]);
 });
+
+test("Shift + ×: every card closes at once, one still working stays with its answer", async () => {
+  const ocr = deferred();
+  const h = harness({ clipOcr: () => ocr.promise });
+  h.qao.add(added(1));
+  h.qao.add(added(2));
+  h.qao.add(added(3));
+  void h.qao.act("clip:2", "text");
+  h.qao.dismissAll();
+  assert.deepEqual(h.keys(), ["clip:2"]);
+  h.advance(SHRINK_MS + 100);
+  assert.deepEqual(h.last("layout"), ["layout", stackHeight(1)]);
+  ocr.resolve("text");
+  await h.qao.settled();
+  h.qao.dismissAll();
+  h.advance(SHRINK_MS + 100);
+  assert.deepEqual(h.keys(), []);
+  assert.equal(h.names().at(-1), "hide");
+});

@@ -100,6 +100,8 @@ export interface KeyRow {
   keys: string[];
   label: TranslationKey;
   window?: boolean;
+  /** only at the capture frame (in the window the wheel scrolls) */
+  overlay?: boolean;
 }
 
 export const KEY_GROUPS: readonly { title: TranslationKey; rows: readonly KeyRow[] }[] = [
@@ -114,6 +116,7 @@ export const KEY_GROUPS: readonly { title: TranslationKey; rows: readonly KeyRow
       { keys: ["F"], label: "editor.keys.fill" },
       { keys: ["1…5"], label: "editor.keys.size" },
       { keys: ["[", "]"], label: "editor.keys.sizeStep" },
+      { keys: ["⊙"], label: "editor.v13.keys.wheel", overlay: true },
       { keys: ["Shift", "1…8"], label: "editor.keys.color" },
     ],
   },

@@ -1492,7 +1492,7 @@ export const ru: Record<TranslationKey, string> = {
   "onboarding.clipboard.desc": "Тексты, ссылки, картинки и файлы сохраняются, и одно сочетание возвращает их обратно.",
   "onboarding.clipboard.how1": "Копируйте как обычно, через Ctrl + C.",
   "onboarding.clipboard.how2": "Нажмите {keys} там, куда хотите вставить.",
-  "onboarding.clipboard.how2.tray": "Откройте Liqlip значком в трее.",
+  "onboarding.clipboard.how2.tray": "Нажмите правой кнопкой на значок Liqlip в трее и выберите «История буфера обмена».",
   "onboarding.clipboard.how3": "Выберите карточку или начните печатать для поиска и нажмите Enter.",
   "onboarding.clipboard.private": "История остаётся на этом компьютере. Пароли из менеджеров паролей и номера карт не сохраняются.",
   "onboarding.dict.background": "Можно заканчивать: диктовка включится сама, как только модель скачается.",
@@ -1611,4 +1611,15 @@ export const ru: Record<TranslationKey, string> = {
   "editor.actions.more": "Другие действия",
   "editor.v12.done.hint": "Сохранить правки и закрыть",
   // <<< screenshot editor round v1.2
+
+  // >>> screenshot round v1.3: capture.v13.*, editor.v13.*, shots.v13.*
+  "capture.v13.size.hint": "Щёлкните, чтобы задать точный размер",
+  "capture.v13.size.title": "Точный размер",
+  "capture.v13.size.width": "Ширина, px",
+  "capture.v13.size.height": "Высота, px",
+  "capture.v13.size.ratio": "Пропорции",
+  "editor.v13.keys.wheel": "Колесо: толщина",
+  "shots.v13.folder": "В папке",
+  "shots.v13.closeAll": "Закрыть · Shift — все",
+  // <<< screenshot round v1.3
 };

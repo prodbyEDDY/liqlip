@@ -17,18 +17,23 @@
   //     Ctrl+C/S/Shift+S/P; arrows move the frame, Alt+arrows resize it (Shift — 10 px; INT-5:
   //     Ctrl+Alt+arrows rotate the screen on some Intel drivers). Until something is drawn a drag
   //     outside picks a new area with any tool, and Esc goes back to stage 1.
+  //     A click on the size chip — the exact size and the proportions; the wheel — thickness.
+  //     An area being drawn and an edge being dragged catch on visible window borders (magnet.ts).
   //   committing — `shot_commit` with the framed body (§18.4); an error keeps the overlay.
   //
   // Text sessions (OCR) stop after stage 1; "capture on release" (`session.quick`) skips stage 2.
   // Browser preview on the mock: /capture.html (?mock-shot=text, ?mock-shot-quick=1, ?mock-scale=1.5).
-  import { onMount } from "svelte";
+  import { onMount, untrack } from "svelte";
+  import { quintOut } from "svelte/easing";
+  import { Tween } from "svelte/motion";
   import { isBrowserShortcut } from "$lib/browserKeys";
   import { refuseDrop } from "$lib/dropGuard";
   import { t } from "$lib/i18n/index.svelte";
+  import { duration, motionDuration } from "$lib/motion";
   import { ocrStatus, settingsGet, shotCancel, shotCommit, shotSession, shotStage, textCopy } from "$lib/ipc/commands";
   import { errorMessage } from "$lib/ipc/errors";
   import { onShotEnd, onShotSession } from "$lib/ipc/events";
-  import type { AnnotDoc, Rect, ShotAction, ShotSession, ShotStage } from "$lib/ipc/types";
+  import type { AnnotDoc, Rect, ShotAction, ShotSession, ShotStage, Size } from "$lib/ipc/types";
   // The ONE place the overlay imports the editor (W6-C, ARCHITECTURE §18.6).
   import {
     Cheatsheet,
@@ -45,6 +50,7 @@
   import { dockPanel, hintSide } from "./dock";
   import {
     arrowDelta,
+    clamp,
     clampPoint,
     contains,
     framePoint,
@@ -58,12 +64,14 @@
     rectToView,
     regionFrom,
     resizeWith,
+    sameRect,
     snapRect,
     toView,
     viewScale,
     type Handle,
     type Point,
   } from "./geometry";
+  import { magnet, magnetHandle, MAGNET, type Caught, type Edge } from "./magnet";
   import { hexOf, LOUPE_DEFAULT_ZOOM, zoomBy } from "./loupe";
   import { begin, choose, COMMIT_TIMEOUT_MS, CONFIRM_MS, commitFailed, commitHeader, commitTimedOut, escapeLadder, IDLE, reportedStage, reselect, sessionChange, startCommit, type HostState } from "./machine";
   import FrameChrome from "./FrameChrome.svelte";
@@ -75,10 +83,12 @@
 
   /** Dim around the target: stage 1 (SPEC §9.2 "~20 %") and around the stage-2 frame. */
   const DIM_SELECT = 0.2;
-  const DIM_FRAME = 0.3;
+  const DIM_FRAME = 0.42;
   /** Error notices stay this long. */
   const ERROR_MS = 6000;
   const COLOR_MS = 2000;
+  /** Wheel travel for one step of thickness (a mouse notch is 100–120). */
+  const WHEEL_NOTCH = 80;
   /** A tooltip row needs this much room below / above the panel (view px). */
   const TIP_ROOM = 44;
 
@@ -110,7 +120,7 @@
   type Gesture =
     | { kind: "press"; id: number; down: Point; anchor: Point }
     | { kind: "region"; id: number; anchor: Point; last: Point }
-    | { kind: "move"; id: number; down: Point; start: Rect }
+    | { kind: "move"; id: number; down: Point; start: Rect; chip: boolean }
     | { kind: "resize"; id: number; down: Point; start: Rect; handle: Handle };
   let gesture = $state.raw<Gesture | null>(null);
   /** Enter … Enter: an area from the keyboard (its anchor). */
@@ -122,7 +132,11 @@
   let shiftHeld = $state(false);
   let altHeld = $state(false);
   let ctrlHeld = $state(false);
-  let spaceHeld = false;
+  let spaceHeld = $state(false);
+  /** The last input was a key: what answers a key is never animated (design-system §6). */
+  let byKey = $state(false);
+  /** The exact-size popover of the frame's chip. */
+  let sizing = $state(false);
   /** The right button went down on stage 1 (its release cancels). */
   let rightDown = false;
   /** A pointer gesture inside the editor is running (the panel turns see-through under it). */
@@ -145,9 +159,29 @@
   const at = $derived(cursorView ?? (cursor && toView({ x: cursor.x + 0.5, y: cursor.y + 0.5 }, k)));
   const center = $derived({ x: Math.floor(frameSize.w / 2), y: Math.floor(frameSize.h / 2) });
 
+  const reach = $derived(MAGNET * k.kx);
+  /** What the dragged corner / edge has caught on. Not with Shift, Alt or Space: there the cursor
+   *  sets a shape or a place, not an edge; Ctrl lets a frame handle pass freely. */
+  function catchAt(p: Point): Caught {
+    return session && !shiftHeld && !altHeld && !spaceHeld ? magnet(session.windows, p, reach, frameSize) : { point: p, x: null, y: null };
+  }
+  const drawnTo = $derived(gesture?.kind === "region" && cursor ? catchAt(cursor) : null);
+  let resizedTo = $state.raw<Caught | null>(null);
+  /** The borders caught right now, as lines on the screen (view px). */
+  const guides = $derived.by(() => {
+    const c = drawnTo ?? (gesture?.kind === "resize" ? resizedTo : null);
+    const line = (e: Edge | null, vertical: boolean) => {
+      if (!e) return [];
+      const a = toView(vertical ? { x: e.at, y: e.from } : { x: e.from, y: e.at }, k);
+      const b = toView(vertical ? { x: e.at, y: e.to } : { x: e.to, y: e.at }, k);
+      return [{ vertical, x: a.x, y: a.y, len: vertical ? b.y - a.y : b.x - a.x }];
+    };
+    return c ? [...line(c.x, true), ...line(c.y, false)] : [];
+  });
+
   /** The area being drawn — a mouse drag (stage 1, or a new area outside the stage-2 frame) or the keyboard. */
   const drawing = $derived.by((): Rect | null => {
-    if (gesture?.kind === "region" && cursor) return regionFrom(gesture.anchor, cursor, { square: shiftHeld, fromCenter: altHeld }, frameSize);
+    if (gesture?.kind === "region" && drawnTo) return regionFrom(gesture.anchor, drawnTo.point, { square: shiftHeld, fromCenter: altHeld }, frameSize);
     if (kbAnchor && cursor) return regionFrom(kbAnchor, cursor, { square: false, fromCenter: false }, frameSize);
     return null;
   });
@@ -159,9 +193,20 @@
   }
   const hover = $derived(selecting && cursor && !drawing ? targetRect(cursor) : null);
 
+  // The highlight glides from window to window instead of jumping; from the keyboard, on the first
+  // window and once something is chosen or drawn it is where it belongs at once.
+  const glide = new Tween<Rect | null>(null, { easing: quintOut, interpolate: (a, b) => (f) => (a && b && f < 1 ? { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f, w: a.w + (b.w - a.w) * f, h: a.h + (b.h - a.h) * f } : b) });
+  $effect.pre(() => {
+    const to = hover && rectToView(hover, k);
+    untrack(() => {
+      if (sameRect(glide.target, to)) return;
+      void glide.set(to, { duration: byKey || !glide.target || !to ? 0 : motionDuration(duration.exit) });
+    });
+  });
+
   /** The clear hole: the area being drawn, the chosen target while it commits, the hovered target, the frame. */
   const holeFrame = $derived(drawing ?? (busy && host.frame ? host.frame : selecting ? hover : inFrame ? host.frame : null));
-  const hole = $derived(holeFrame ? rectToView(holeFrame, k) : null);
+  const hole = $derived(holeFrame && holeFrame === hover && glide.current ? glide.current : holeFrame ? rectToView(holeFrame, k) : null);
   const frameView = $derived(host.frame ? rectToView(host.frame, k) : null);
   const drawingView = $derived(drawing ? rectToView(drawing, k) : null);
 
@@ -182,7 +227,8 @@
   const loupeOn = $derived(magnifier && !!bitmap && !!cursor && !!at && !busy && (selecting || gesture?.kind === "region" || gesture?.kind === "resize"));
   const loupePixel = $derived.by((): Point | null => {
     if (!cursor) return null;
-    const c = { x: Math.min(cursor.x, frameSize.w - 1), y: Math.min(cursor.y, frameSize.h - 1) };
+    const tip = drawnTo?.point ?? cursor;
+    const c = { x: Math.min(tip.x, frameSize.w - 1), y: Math.min(tip.y, frameSize.h - 1) };
     return gesture?.kind === "resize" && host.frame ? handlePixel(host.frame, gesture.handle, c) : c;
   });
   /** The colour under the cursor — while nothing is being drawn. */
@@ -269,6 +315,7 @@
     gesture = null;
     kbAnchor = null;
     editorGesture = false;
+    sizing = false;
     clearNotice();
   }
 
@@ -399,6 +446,7 @@
     const mine = ++attempt;
     host = next;
     gesture = null;
+    sizing = false;
     clearNotice();
     // W8-A: no answer in 15 s (a hung clipboard or disk) → back to the stage, Esc / Cancel work again
     const timer = setTimeout(() => {
@@ -455,6 +503,10 @@
 
   /** Esc: the host's gesture → the editor's steps → close (asking first when something is drawn). */
   function escape(): void {
+    if (sizing) {
+      sizing = false;
+      return;
+    }
     const now = Date.now();
     const hostGesture = gesture !== null || kbAnchor !== null;
     const st = editorState;
@@ -501,11 +553,17 @@
   // ── pointer ──
 
   function track(e: PointerEvent): void {
+    byKey = false;
     cursorView = { x: e.clientX, y: e.clientY };
     cursor = framePoint(cursorView, k, frameSize);
     shiftHeld = e.shiftKey;
     altHeld = e.altKey;
     ctrlHeld = e.ctrlKey;
+  }
+
+  /** The start of a possible new area: its first corner catches on a border too. */
+  function press(e: PointerEvent): void {
+    grab(e, { kind: "press", id: e.pointerId, down: cursorView!, anchor: catchAt(cursor!).point });
   }
 
   /** Host gestures capture on the root, so they survive the shade boxes changing under them. */
@@ -531,7 +589,7 @@
     rightDown = false;
     track(e);
     kbAnchor = null;
-    grab(e, { kind: "press", id: e.pointerId, down: cursorView!, anchor: cursor! });
+    press(e);
   }
 
   /** May a drag outside the frame start a new area? Without a drawing tool, or while nothing is
@@ -545,11 +603,12 @@
       return;
     }
     if (e.button !== 0) return;
+    sizing = false;
     track(e);
     const hit = hitFrame(cursorView!, frameView, view);
     if (hit.kind === "handle") onHandle(hit.handle, e);
-    else if (hit.kind === "band") onChip(e);
-    else if (hit.kind === "outside" && canRedraw()) grab(e, { kind: "press", id: e.pointerId, down: cursorView!, anchor: cursor! });
+    else if (hit.kind === "band") onMove(e, false);
+    else if (hit.kind === "outside" && canRedraw()) press(e);
   }
 
   function onOutsideMove(e: PointerEvent): void {
@@ -561,13 +620,16 @@
   function onHandle(handle: Handle, e: PointerEvent): void {
     if (host.stage !== "frame" || !host.frame || e.button !== 0) return;
     track(e);
+    sizing = false;
+    resizedTo = null;
     grab(e, { kind: "resize", id: e.pointerId, down: cursorView!, start: host.frame, handle });
   }
 
-  function onChip(e: PointerEvent): void {
+  /** The band around the frame or its chip (`chip`: a press without a drag opens the exact size). */
+  function onMove(e: PointerEvent, chip: boolean): void {
     if (host.stage !== "frame" || !host.frame || e.button !== 0) return;
     track(e);
-    grab(e, { kind: "move", id: e.pointerId, down: cursorView!, start: host.frame });
+    grab(e, { kind: "move", id: e.pointerId, down: cursorView!, start: host.frame, chip });
   }
 
   function onPointerMove(e: PointerEvent): void {
@@ -596,8 +658,19 @@
 
   /** The frame follows a move or a resize; again when Shift or Alt changes on the way. */
   function followFrame(g: Extract<Gesture, { kind: "move" | "resize" }>, to: Point): void {
-    const dx = Math.round((to.x - g.down.x) * k.kx);
-    const dy = Math.round((to.y - g.down.y) * k.ky);
+    let dx = Math.round((to.x - g.down.x) * k.kx);
+    let dy = Math.round((to.y - g.down.y) * k.ky);
+    // the chip is also a button: a hand's tremble is not a move
+    if (g.kind === "move" && g.chip && sameRect(host.frame, g.start) && !isDrag(g.down, to)) return;
+    if (g.kind === "resize") {
+      const from = { x: g.start.x + (g.handle.includes("e") ? g.start.w : 0), y: g.start.y + (g.handle.includes("s") ? g.start.h : 0) };
+      const free = ctrlHeld || shiftHeld || altHeld || !session;
+      resizedTo = free ? null : magnetHandle(session!.windows, g.handle, { x: from.x + dx, y: from.y + dy }, framePoint(to, k, frameSize), reach, frameSize);
+      if (resizedTo) {
+        dx = resizedTo.point.x - from.x;
+        dy = resizedTo.point.y - from.y;
+      }
+    }
     const frame = g.kind === "move" ? moveRect(g.start, dx, dy, frameSize) : resizeWith(g.start, g.handle, dx, dy, { ratio: shiftHeld, fromCenter: altHeld }, frameSize);
     host = { ...host, frame };
   }
@@ -614,8 +687,11 @@
       gesture = null;
       if (host.stage === "select") pick(targetRect(cursor ?? g.anchor), ctrlHeld); // a click: the window under it
     } else if (g.kind === "region") {
-      pick(regionFrom(g.anchor, cursor ?? g.last, { square: shiftHeld, fromCenter: altHeld }, frameSize), ctrlHeld);
-    } else gesture = null;
+      pick(regionFrom(g.anchor, drawnTo?.point ?? cursor ?? g.last, { square: shiftHeld, fromCenter: altHeld }, frameSize), ctrlHeld);
+    } else {
+      if (g.kind === "move" && g.chip && sameRect(host.frame, g.start) && !isDrag(g.down, cursorView ?? g.down)) sizing = !sizing;
+      gesture = null;
+    }
   }
 
   function onPointerUp(e: PointerEvent): void {
@@ -636,13 +712,34 @@
   }
 
   function onEditorDown(e: PointerEvent): void {
+    sizing = false;
     if (e.button === 0) editorGesture = true;
   }
 
   function onWheel(e: WheelEvent): void {
-    if (!loupeOn || e.deltaY === 0) return;
+    if (e.deltaY === 0) return;
+    if (loupeOn) {
+      e.preventDefault();
+      zoom = zoomBy(zoom, e.deltaY < 0 ? 1 : -1);
+    } else if (inFrame && !busy && !anyGesture) wheelSize(e);
+  }
+
+  /** The wheel at the frame — the thickness of the tool, and of what was just drawn (rule 4). One
+   *  notch of a mouse is one step; a touchpad adds its small moves up. */
+  let wheelSum = 0;
+  let wheelAt = 0;
+  function wheelSize(e: WheelEvent): void {
+    const st = editorState;
+    if (!st?.style || st.cheatsheet || st.colorOpen || !st.props.includes("size")) return;
     e.preventDefault();
-    zoom = zoomBy(zoom, e.deltaY < 0 ? 1 : -1);
+    if (e.timeStamp - wheelAt > 250 || Math.sign(e.deltaY) !== Math.sign(wheelSum)) wheelSum = 0;
+    wheelAt = e.timeStamp;
+    wheelSum += e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY;
+    if (Math.abs(wheelSum) < WHEEL_NOTCH) return;
+    const steps = Math.trunc(wheelSum / WHEEL_NOTCH); // a fast spin arrives as one big move
+    const size = clamp(st.style.size - steps, 1, 5) as Size;
+    wheelSum = 0;
+    if (size !== st.style.size) st.setProp("size", size);
   }
 
   // ── keys (KeyboardEvent.code — the Russian layout too) ──
@@ -774,6 +871,7 @@
   }
 
   function onKeydown(e: KeyboardEvent): void {
+    byKey = true;
     if (e.key === "Control") ctrlHeld = true;
     if (e.key === "Shift") shiftHeld = true;
     if (e.key === "Alt") {
@@ -828,7 +926,7 @@
 />
 
 {#if session}
-  <div bind:this={root} class="capture" style="cursor:{rootCursor}" onwheel={onWheel} role="application" aria-label={t("capture.label")} aria-busy={busy}>
+  <div bind:this={root} class="capture" class:capture--still={byKey} style="cursor:{rootCursor}" onwheel={onWheel} role="application" aria-label={t("capture.label")} aria-busy={busy}>
     <!-- keyed: on another monitor the old picture must go at once, not when the new one has loaded -->
     {#key session.monitor.frameUrl}<img class="frame" crossorigin="anonymous" src={session.monitor.frameUrl} alt="" draggable="false" onload={onFrameLoad} onerror={onFrameError} />{/key}
 
@@ -855,6 +953,10 @@
       <div class="surface" class:surface--busy={busy} onpointerdown={onSelectDown} role="presentation"></div>
     {/if}
 
+    {#each guides as g (g.vertical)}
+      <div class="guide" class:guide--v={g.vertical} style="left:{g.x}px; top:{g.y}px; {g.vertical ? 'height' : 'width'}:{g.len}px" aria-hidden="true"></div>
+    {/each}
+
     {#if sizeTag}
       <div class="size" class:size--inside={sizeTag.inside} style="left:{Math.max(8, Math.min(sizeTag.box.x, vw - 140))}px; top:{sizeTag.box.y}px">
         {sizeTag.text}
@@ -870,7 +972,7 @@
     {/if}
 
     {#if inFrame && frameView && !drawing}
-      <FrameChrome frame={frameView} {view} size={session.dimensions && host.frame ? sizeText(host.frame) : null} avoid={panelRect} {busy} gesture={anyGesture} onhandle={onHandle} onchip={onChip} />
+      <FrameChrome frame={frameView} {view} size={session.dimensions && host.frame ? sizeText(host.frame) : null} {sizing} rect={host.frame!} bounds={frameSize} avoid={panelRect} {busy} gesture={anyGesture} onhandle={onHandle} onchip={(e) => onMove(e, true)} onsize={(r) => (host = { ...host, frame: r })} onsizeclose={() => (sizing = false)} />
       <Panel
         editor={bitmap ? editorState : null}
         x={docked.x}
@@ -933,6 +1035,23 @@
   }
   .surface--busy {
     cursor: wait;
+  }
+  .capture--still :global(:is(.shade path, .panel)) {
+    transition: none;
+  }
+  /* the window border an edge has caught on: a hairline that reads on any picture */
+  .guide {
+    position: fixed;
+    z-index: 5;
+    height: 1px;
+    margin-top: -0.5px;
+    background: var(--color-white);
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--color-black) 45%, transparent);
+    pointer-events: none;
+  }
+  .guide--v {
+    width: 1px;
+    margin: 0 0 0 -0.5px;
   }
   /* live W × H (Settings → "Show sizes"): above the drawn area's corner, inside the hovered window's */
   .size {

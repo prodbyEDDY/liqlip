@@ -48,6 +48,7 @@ pub enum Key {
     /// Tooltip part while "skip the next copy" is armed (FIX-05)
     TrayTooltipSkipNext,
     TrayOpen,
+    TrayClipboard,
     TrayPause,
     TrayPause5m,
     TrayPause30m,
@@ -115,6 +116,8 @@ pub fn tr(lang: Lang, key: Key) -> &'static str {
         (Lang::Ru, TrayTooltipSkipNext) => "Следующее копирование не сохранится",
         (Lang::En, TrayOpen) => "Open Liqlip",
         (Lang::Ru, TrayOpen) => "Открыть Liqlip",
+        (Lang::En, TrayClipboard) => "Clipboard history",
+        (Lang::Ru, TrayClipboard) => "История буфера обмена",
         (Lang::En, TrayPause) => "Pause recording",
         (Lang::Ru, TrayPause) => "Пауза записи",
         (Lang::En, TrayPause5m) => "For 5 minutes",
@@ -221,7 +224,7 @@ mod tests {
         // `tr` is an exhaustive match, so this mainly guards against empty strings.
         use Key::*;
         let keys = [
-            TrayTooltip, TrayTooltipPaused, TrayTooltipPausedUntil, TrayTooltipSkipNext, TrayOpen, TrayPause, TrayPause5m, TrayPause30m,
+            TrayTooltip, TrayTooltipPaused, TrayTooltipPausedUntil, TrayTooltipSkipNext, TrayOpen, TrayClipboard, TrayPause, TrayPause5m, TrayPause30m,
             TrayPause1h, TrayPauseUntilResume, TrayResume, TrayIgnoreNext, TrayDeleteRecent,
             TrayDelete5m, TrayDelete15m, TrayDelete30m, TrayDelete1h, TrayDelete24h, TrayStack,
             TraySettings, TrayQuit, SettingsWindowTitle, ConfirmDeleteRecentTitle,
