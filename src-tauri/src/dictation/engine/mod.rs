@@ -137,6 +137,16 @@ pub fn warm(app: &AppHandle) {
     });
 }
 
+/// Keeps the loaded model in memory while it lives.
+pub struct Held {
+    _worker: Arc<Worker>,
+}
+
+/// Blocking: loads the model if needed.
+pub fn hold(app: &AppHandle) -> Result<Held, DictationErrorCode> {
+    ready(app).map(|w| Held { _worker: w })
+}
+
 /// Blocking: loads the model if needed, then recognises 16 kHz mono audio.
 pub fn transcribe(app: &AppHandle, samples: &[f32]) -> Result<SttResult, DictationErrorCode> {
     let mut s = Stream { app: app.clone(), host: HostStream::open(ready(app)?, false) };

@@ -1009,6 +1009,8 @@ pub enum HudKind {
     /// v1.2 (additive): dictation got its model and is on; `text` = the first trigger. Shown when
     /// the settings window, which says the same, is closed by then.
     DictationReady,
+    /// a file was transcribed while the settings window was closed
+    TranscriptReady,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -1611,6 +1613,56 @@ pub struct ApiKeyStatus {
     pub hint: String,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TranscriptState {
+    Queued,
+    Running,
+    Done,
+    Error,
+}
+
+/// Why a file has no text, or not all of it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TranscriptError {
+    /// the file cannot be opened
+    Unreadable,
+    /// nothing here decodes it
+    Unsupported,
+    /// a video without sound
+    NoAudio,
+    /// the file broke off; with `state = done` the text up to there is kept
+    Damaged,
+    NoSpeech,
+    NoModel,
+    ModelFailed,
+}
+
+/// Up to 20 seconds of speech.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TranscriptSegment {
+    pub start_ms: i64,
+    pub end_ms: i64,
+    pub text: String,
+}
+
+/// `transcribe:changed` payload: one file of the queue, whole.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Transcript {
+    pub id: u32,
+    pub name: String,
+    pub state: TranscriptState,
+    /// how much of the file is behind
+    pub done_ms: i64,
+    /// 0 = not known
+    pub duration_ms: i64,
+    pub error: Option<TranscriptError>,
+    pub segments: Vec<TranscriptSegment>,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1740,6 +1792,7 @@ mod tests {
         round_trip(&HudKind::SaveFailed, json!("save_failed"));
         round_trip(&HudKind::CopyFailed, json!("copy_failed"));
         round_trip(&HudKind::DictationReady, json!("dictation_ready"));
+        round_trip(&HudKind::TranscriptReady, json!("transcript_ready"));
         round_trip(&PathKind::Shots, json!("shots"));
         round_trip(&WindowsSettingsPage::Keyboard, json!("keyboard"));
         round_trip(&ShotAfterCapture::None, json!("none"));

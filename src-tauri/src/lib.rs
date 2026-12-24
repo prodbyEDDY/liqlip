@@ -21,6 +21,7 @@ mod screenshot;
 mod settings;
 mod store;
 mod theme;
+mod transcribe;
 mod tray;
 mod update;
 
@@ -288,6 +289,11 @@ pub fn run() {
             dictation::polish::dictation_key_clear,
             dictation::polish::dictation_key_test,
             dictation::polish::dictation_polish_test,
+            // transcribing files
+            transcribe::transcribe_pick,
+            transcribe::transcribe_list,
+            transcribe::transcribe_retry,
+            transcribe::transcribe_remove,
         ])
         .build(tauri::generate_context!())
         .expect("error while building Liqlip");
@@ -493,6 +499,7 @@ pub(crate) fn build_settings_window(app: &AppHandle, initial_section: Option<&st
     if let Some(b) = current.window.settings_bounds {
         restore_settings_bounds(&settings_win, b);
     }
+    transcribe::accept_drops(app, &settings_win);
     if let Ok(h) = settings_win.hwnd() {
         picker::register_settings_hwnd(h.0 as isize);
     }

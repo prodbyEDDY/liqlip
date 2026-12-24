@@ -36,6 +36,7 @@
   import Models from "./dictation/Models.svelte";
   import TextRules from "./dictation/TextRules.svelte";
   import Claude from "./dictation/Claude.svelte";
+  import Transcribe from "./transcribe/Transcribe.svelte";
   import Hotkeys from "./sections/Hotkeys.svelte";
   import About from "./sections/About.svelte";
 
@@ -52,6 +53,7 @@
     models: Models,
     rules: TextRules,
     claude: Claude,
+    transcribe: Transcribe,
     about: About,
   };
 

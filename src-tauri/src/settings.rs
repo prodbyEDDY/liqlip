@@ -792,18 +792,20 @@ pub async fn pick_exe(app: AppHandle) -> Result<Option<String>, String> {
     }
 }
 
-/// Native "save as" dialog for a small text (the sample lists of dictation), written as UTF-8.
+/// Native "save as" dialog for a text (sample lists, transcripts), written as UTF-8. The extension
+/// of `name` is the type of the file.
 /// The path; `null` = cancelled.
 #[tauri::command]
 pub async fn save_text_file(app: AppHandle, name: String, text: String) -> Result<Option<String>, String> {
     use tauri_plugin_dialog::DialogExt;
     let lang = i18n_native::resolve(get(&app).general.language);
     let (tx, rx) = tokio::sync::oneshot::channel();
+    let ext = if name.ends_with(".srt") { "srt" } else { "txt" };
     let mut dialog = app
         .dialog()
         .file()
         .set_title(i18n_native::tr(lang, i18n_native::Key::SaveTextTitle))
-        .add_filter(i18n_native::tr(lang, i18n_native::Key::SaveTextFilter), &["txt"])
+        .add_filter(i18n_native::tr(lang, i18n_native::Key::SaveTextFilter), &[ext])
         .set_file_name(name);
     if let Some(win) = app.get_webview_window(events::SETTINGS) {
         dialog = dialog.set_parent(&win);

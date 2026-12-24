@@ -162,6 +162,17 @@ Off by default. Turn it on in the onboarding or in Settings → Dictation and pi
   <img src="docs/media/dictation-light.png" width="760" alt="Dictation settings: the list of speech models with sizes and Download buttons">
 </picture>
 
+### Transcribe files
+
+Settings → Transcribe files turns the speech in audio and video into text, on your PC, with the model
+you use for dictation.
+
+- **Drop in what you have:** MP4, MOV, MKV, WebM, MP3, M4A, OGG, FLAC, WAV and more, several at a
+  time. Formats such as WMA and AVI are read with the codecs of Windows.
+- **Take it away** as plain text, with or without timecodes, or as SRT subtitles.
+- Works in the background and steps aside while you dictate. The file never leaves the PC, and the
+  text is kept only until you quit, unless you save it.
+
 ### Screenshots
 
 **Capture**
@@ -447,6 +458,7 @@ src-tauri/src/
   ocr/         Windows.Media.Ocr background queue
   import/      Liquid Tools import, .liqlip backups
   dictation/   microphone, speech engines and the model catalog, triggers, text rules, insertion
+  transcribe/  text of audio and video files: decoding, cutting, the queue
   screenshot/  screen freeze, window tree, capture sessions, commit, files, and the
                thumbnail, editor and pin windows
 src/
@@ -475,6 +487,7 @@ Developer docs are in [`docs/`](docs/), written in Russian:
 - [ARCHITECTURE](docs/ARCHITECTURE.md): windows, SQLite schema, the capture, paste, hotkey and
   screenshot pipelines, and the IPC contract.
 - [Dictation](docs/dictation.md): models, engines, triggers and insertion.
+- [Transcribing files](docs/transcribe.md): decoding, the queue and the page.
 - [Design system](docs/design-system.md).
 - [ROADMAP](docs/ROADMAP.md).
 

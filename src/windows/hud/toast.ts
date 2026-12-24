@@ -11,7 +11,7 @@ export const VISIBLE_MS = 1400;
  *  chip (W6-F, `countdownDigit`). `text_unavailable` — INT-5: "Copy text from screen" without
  *  an OCR language pack. `save_failed` — W8-A: "Save as…" from the shelf failed (the shelf is
  *  hidden by then). `copy_failed` — v1.2: the clipboard refused a shot (another app holds it). */
-export const HUD_KINDS: readonly HudKind[] = ["copied", "elevated", "stack_empty", "paused", "resumed", "skip_next", "countdown", "shot_failed", "text_copied", "text_empty", "text_unavailable", "save_failed", "copy_failed", "dictation_ready"];
+export const HUD_KINDS: readonly HudKind[] = ["copied", "elevated", "stack_empty", "paused", "resumed", "skip_next", "countdown", "shot_failed", "text_copied", "text_empty", "text_unavailable", "save_failed", "copy_failed", "dictation_ready", "transcript_ready"];
 
 /** i18n key per kind (`hud.*`). */
 export const KIND_KEY = {
@@ -29,6 +29,7 @@ export const KIND_KEY = {
   save_failed: "hud.saveFailed",
   copy_failed: "capture.v12.copyFailed",
   dictation_ready: "hud.dictationReady",
+  transcript_ready: "hud.transcriptReady",
 } as const satisfies Record<HudKind, string>;
 
 /** Icon per kind (`src/lib/icons.ts`). */
@@ -47,6 +48,7 @@ export const KIND_ICON = {
   save_failed: "warning",
   copy_failed: "warning",
   dictation_ready: "mic",
+  transcript_ready: "document",
 } as const satisfies Record<HudKind, string>;
 
 export type Segment = { kind: "text"; text: string } | { kind: "keys" };

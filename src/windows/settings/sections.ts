@@ -19,6 +19,7 @@ export type SectionKey =
   | "models"
   | "rules"
   | "claude"
+  | "transcribe"
   | "about";
 
 export interface SectionItem {
@@ -52,6 +53,7 @@ export const SECTION_CLUSTERS: readonly { title?: TranslationKey; items: readonl
       { key: "models", parent: "dictation" },
       { key: "rules", parent: "dictation" },
       { key: "claude", parent: "dictation" },
+      { key: "transcribe", icon: "video" },
     ],
   },
   { items: [{ key: "about", icon: "info" }] },
@@ -65,6 +67,7 @@ export const parentOf = (key: SectionKey): SectionKey | null => ITEMS.find((s) =
 export const LEADS: Partial<Record<SectionKey, TranslationKey>> = {
   privacy: "settings.about.local",
   folders: "settings.picker.folders.desc",
+  transcribe: "settings.transcribe.lead",
 };
 
 /** `settings:navigate { section: "onboarding" }` (first launch) shows the onboarding. */

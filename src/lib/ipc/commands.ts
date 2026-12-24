@@ -59,6 +59,7 @@ import type {
   MicInfo,
   SttEngineStatus,
   SttModel,
+  Transcript,
   UpdateInfo,
 } from "./types";
 
@@ -563,3 +564,21 @@ export const dictationKeyTest = (): Promise<void> =>
 /** `dictation_polish_test` — Run the polish step on a sample. */
 export const dictationPolishTest = (text: string): Promise<string> =>
   call<string>("dictation_polish_test", { text });
+
+// ── transcribing files ──────────────────────────────────────────────────────
+
+/** `transcribe_pick` — Native dialog for audio and video; the files go into the queue. */
+export const transcribePick = (): Promise<void> =>
+  call<void>("transcribe_pick");
+
+/** `transcribe_list` — Every file of this run of the app. */
+export const transcribeList = (): Promise<Transcript[]> =>
+  call<Transcript[]>("transcribe_list");
+
+/** `transcribe_retry` — Once more from the beginning. */
+export const transcribeRetry = (id: number): Promise<void> =>
+  call<void>("transcribe_retry", { id });
+
+/** `transcribe_remove` — Forget a file; one at work stops. */
+export const transcribeRemove = (id: number): Promise<void> =>
+  call<void>("transcribe_remove", { id });

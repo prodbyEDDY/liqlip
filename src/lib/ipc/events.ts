@@ -26,6 +26,7 @@ import type {
   DictationState,
   SttEngineStatus,
   SttModelProgress,
+  Transcript,
   TriggerCaptured,
   UpdateProgress,
 } from "./types";
@@ -58,6 +59,7 @@ export const EVENTS = {
   dictationModel: "dictation:model",
   dictationEngine: "dictation:engine",
   dictationTriggerCaptured: "dictation:trigger_captured",
+  transcribeChanged: "transcribe:changed",
 } as const;
 
 export type EventName = (typeof EVENTS)[keyof typeof EVENTS];
@@ -115,3 +117,5 @@ export const onDictationPartial = (cb: (p: DictationPartial) => void) => on(EVEN
 export const onDictationModel = (cb: (p: SttModelProgress) => void) => on(EVENTS.dictationModel, cb);
 export const onDictationEngine = (cb: (p: SttEngineStatus) => void) => on(EVENTS.dictationEngine, cb);
 export const onDictationTriggerCaptured = (cb: (p: TriggerCaptured) => void) => on(EVENTS.dictationTriggerCaptured, cb);
+/** transcribe → settings: a file was added, went on or ended */
+export const onTranscribeChanged = (cb: (p: Transcript) => void) => on(EVENTS.transcribeChanged, cb);

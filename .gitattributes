@@ -5,3 +5,13 @@
 *.webp binary
 *.woff2 binary
 *.db binary
+*.mp3 binary
+*.m4a binary
+*.mp4 binary
+*.mkv binary
+*.webm binary
+*.ogg binary
+*.flac binary
+*.wav binary
+*.wma binary
+*.avi binary

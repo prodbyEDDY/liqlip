@@ -137,6 +137,9 @@ export const PLACES: readonly Place[] = [
     { label: "settings.dict.claude.enabled", words: "anthropic ии нейросеть улучшить ai polish" },
     { label: "settings.dict.claude.preset", near: "settings.dict.claude.key", words: "стиль перевод письмо style translate" },
   ]),
+  ...inSection("transcribe", [
+    { label: "settings.section.transcribe", words: "транскрибация транскрипция расшифровать аудио видео файл запись звук субтитры srt голосовое подкаст лекция mp3 mp4 речь в текст transcription audio video subtitles voice message speech to text" },
+  ]),
   ...inSection("about", [
     { label: "settings.section.about", words: "версия version" },
     { label: "settings.update", words: "обновления обновить версия новая update version github обновление проверить check" },
