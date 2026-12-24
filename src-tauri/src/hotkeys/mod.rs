@@ -44,6 +44,8 @@ pub enum HotkeyAction {
     ShotText,
     /// `dictation::session::repeat_last`
     DictationLast,
+    /// `paste::direct::paste_plain`
+    PastePlain,
 }
 
 /// Slot order = `combo::FIELDS` order.
@@ -58,6 +60,7 @@ pub(crate) const ACTIONS: [HotkeyAction; SLOTS] = [
     HotkeyAction::ShotRepeat,
     HotkeyAction::ShotText,
     HotkeyAction::DictationLast,
+    HotkeyAction::PastePlain,
 ];
 
 /// The hotkeys to bind: a chord of a function that is switched off belongs to other apps.
@@ -180,6 +183,11 @@ fn run_action(app: &AppHandle, action: HotkeyAction) {
         },
         // Blocking: this is the action's own thread.
         HotkeyAction::DictationLast => crate::dictation::session::repeat_last(app),
+        HotkeyAction::PastePlain => {
+            if let Err(e) = paste::direct::paste_plain(app) {
+                logx::warn("hotkeys", &format!("paste plain: {e}"));
+            }
+        }
         // The screenshot module's command entry (it returns at once: the capture runs on its
         // own thread). This is the action's own thread, not an async-runtime worker, so
         // `block_on` is allowed here.
@@ -429,5 +437,6 @@ mod tests {
         assert_eq!(&modes[4..9], [Some(ShotMode::Region), Some(ShotMode::Screen), Some(ShotMode::Window), Some(ShotMode::Repeat), Some(ShotMode::Text)]);
         assert_eq!((ACTIONS[9], combo::FIELDS[9]), (HotkeyAction::DictationLast, "hotkeys.dictationLast"));
         assert_eq!(combo::FIELDS[4], "hotkeys.shotRegion");
+        assert_eq!((ACTIONS[10], combo::FIELDS[10]), (HotkeyAction::PastePlain, "hotkeys.pastePlain"));
     }
 }

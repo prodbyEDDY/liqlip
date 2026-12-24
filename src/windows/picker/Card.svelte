@@ -44,6 +44,7 @@
       const uses = clip.copyCount + clip.useCount;
       return t(`picker.use.times.${pluralCategory(uses, getLocale())}` as TranslationKey, { n: uses });
     }
+    if (snippet) return snippet.keyword;
     if (clip?.kind !== "file") return null;
     const n = clip.fileCount ?? 1;
     return n > 1 ? t(`picker.ql.files.${pluralCategory(n, getLocale())}` as TranslationKey, { n }) : fileFormat(clip);

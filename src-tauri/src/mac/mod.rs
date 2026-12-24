@@ -11,6 +11,7 @@
 
 pub mod app;
 pub mod capture;
+pub mod expand;
 pub mod focus;
 pub mod geo;
 pub mod grab;

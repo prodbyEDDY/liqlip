@@ -243,6 +243,8 @@ export interface HotkeySettings {
   /** insert the last dictation again, or bring back a cancelled one — "Alt + Shift + Z"; bound
    *  only while dictation is on */
   dictationLast: string;
+  /** paste the clipboard without formatting, in any window — default "" */
+  pastePlain: string;
 }
 
 export interface StorageSettings {
@@ -357,6 +359,20 @@ export interface TextPasteRequest {
   plain: boolean;
   caretBack?: number;
   keepOpen?: boolean;
+}
+
+/** `snippet:expand`: a snippet's keyword was typed in some window; answer with `snippet_expand`
+ *  and the same `token`. */
+export interface SnippetExpand {
+  token: number;
+  snippet: Snippet;
+}
+
+export interface SnippetExpandRequest {
+  token: number;
+  text: string;
+  /** ← presses after the insertion (`{cursor}`) */
+  caretBack?: number;
 }
 
 export type PasteResult = "pasted" | "copied" | "failed";

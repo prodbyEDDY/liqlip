@@ -19,7 +19,7 @@ const fails = (id, input, opts) => {
 
 test("every listed transform runs on empty input without throwing", () => {
   const ids = TRANSFORM_GROUPS.flat();
-  assert.equal(ids.length, 17);
+  assert.equal(ids.length, 24);
   for (const id of ids) {
     const r = applyTransform(id, "", { parseHtml: () => node(1, "BODY", []) });
     if (id === "jsonFormat" || id === "jsonMinify") assert.equal(r.ok, false, id);
@@ -162,4 +162,26 @@ test("slug: Cyrillic transliteration, accents, separators", () => {
   assert.equal(slugify("Їжак і Ґанок"), "yizhak-i-ganok");
   assert.equal(slugify("  ---  "), "");
   assert.equal(run("slug", "Хорошая цена_100%"), "khoroshaya-tsena-100");
+});
+
+test("layout and transliteration", () => {
+  assert.equal(run("fixLayout", "Ghbdtn? rfr ltkf&"), "Привет, как дела?");
+  assert.deepEqual(fails("fixLayout", "привет world"), { code: "layout" });
+  assert.deepEqual(fails("fixLayout", "123"), { code: "layout" });
+  assert.equal(run("translit", "Щука, ЩИ и Я. Объём 5 m"), "Shchuka, SHCHI i Ya. Obyom 5 m");
+});
+
+test("squeeze: odd and repeated spaces, invisible characters, blank lines; emoji stay whole", () => {
+  assert.equal(run("squeeze", "  a\u00a0\u00a0b\t c \u200b\r\n\r\n\r\n\r\nd\u00ade\r\n"), "a b c\r\n\r\nde");
+  assert.equal(run("squeeze", "👨\u200d👩\u200d👧"), "👨\u200d👩\u200d👧");
+});
+
+test("lists: numbers, bullets, quoted; an old mark is replaced, blank lines and the indent stay", () => {
+  assert.equal(run("numberLines", "- a\n\n  • b\r\n"), "1. a\r\n\r\n  2. b\r\n");
+  assert.equal(run("bulletLines", "1. a\n2) b\n3.5 c"), "• a\n• b\n• 3.5 c");
+  assert.equal(run("quoteList", " a \n\nO'Neil\n"), "'a', 'O''Neil'");
+});
+
+test("cleanLinks works on every link of a text", () => {
+  assert.equal(run("cleanLinks", "x https://a.dev/?utm_id=1&b=2 y"), "x https://a.dev/?b=2 y");
 });

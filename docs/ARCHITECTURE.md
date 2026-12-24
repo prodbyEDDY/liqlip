@@ -59,7 +59,8 @@ liqlip/
                                 seed · clips (store+paste+stack+симулятор захвата) · settings · system ·
                                 shots (скриншоты, W5)
       motion/ · theme.svelte.ts · appearance.ts · hotkey.ts · hotkeyCapture.ts · scrollFade.ts (затухание краёв
-                                прокрутки, W3-D) · snippets/expand.ts (развёртка плейсхолдеров) ·
+                                прокрутки, W3-D) · snippets/ (expand.ts — развёртка
+                                плейсхолдеров; keyword.ts, KeywordField.svelte — ключевое слово, §6.10) ·
                                 browserKeys.ts (клавиши браузера WebView2, которые глотает каждое окно, W4)
     windows/
       picker/                   шелф (Picker.svelte + компоненты, cards/, layout.ts, query.ts, transforms.ts …)
@@ -74,6 +75,7 @@ liqlip/
       model.rs                  ← КОНТРАКТ: общие serde-типы (§9)
       settings.rs               загрузка/сохранение/валидация Settings + рассылка изменений
       store/                    SQLite: схема, фид, поиск, папки, избранное, сниппеты, ретенция, медиа, undo
+      expand/                   сниппеты по ключевому слову: автомат, хук клавиатуры, ответ шелфа (§6.10)
       capture/                  монитор буфера: listener, снимок форматов, приватность, классификация, владелец, иконки
       paste/                    запись в буфер, фокус, SendInput, UIPI, drag-out, очередь вставки
       picker/                   окно шелфа: докинг, вызов, наведение, выходы; HUD
@@ -1121,6 +1123,40 @@ v1.2), снимается, и берётся следующий — раньше
 - Внутри окна-цели фокус возвращается в тот элемент, который приложение само восстанавливает при
   активации (как при Alt+Tab).
 
+### 6.10. Сниппет по ключевому слову (`expand/`) и вставка без форматирования (`paste/direct.rs`)
+
+**Что видит человек.** Печатает `!sig` в любом окне, слово превращается в текст сниппета. Отдельно: глобальное
+сочетание `hotkeys.pastePlain` вставляет текст буфера без форматирования, не открывая шелф.
+
+**Какое слово годится** (`engine::usable` ≡ `src/lib/snippets/keyword.ts`): 2–32 символа, без пробелов, первым идёт
+знак, а не буква или цифра. Обычные слова поэтому не разворачиваются. Регистр не важен. Слово срабатывает в начале
+ввода, после пробела, открывающей скобки или кавычки, поэтому путь и адрес его не запускают. Сработало сразу по
+последнему символу, без пробела или Enter. Если одно слово начинается с другого, короткое всегда опередит: редактор
+такое не сохраняет (`clash`).
+
+**Раскладка.** Клавиша читается в текущей раскладке и ещё максимум в трёх установленных. Совпадение в чужой раскладке
+засчитывается, только если первый *набранный* символ тоже знак: `!` стоит на одной клавише в RU и EN, и слово с `!`
+работает в обеих, а `;` в русской раскладке это буква «ж».
+
+**Перехват** (`native.rs`). Свой поток с `WH_KEYBOARD_LL`, который существует, только пока есть хотя бы одно
+ключевое слово. Хук ничего не глотает и не делает работы: символ через `ToUnicodeEx` (бит 2 флагов: состояние
+клавиатуры не меняется, Windows 10 1607+) уходит в чистый автомат `engine.rs`. Память автомата — длина самого длинного
+слова плюс один символ; она никуда не пишется и сбрасывается на Enter, Tab, стрелках, сочетаниях, смене окна и клике
+(хук мыши ставится, только пока слово набрано частично). Свои окна Liqlip и запись сочетания пропускаются.
+
+**Путь.** Совпадение → рабочий поток → `snippet:expand {token, snippet}` шелфу → он разворачивает подстановки тем же
+кодом, что и обычную вставку → `snippet_expand` → `claim()`: токен последний, прошло не больше 1,5 с и после слова
+ничего не напечатано → `direct::replace`: Backspace по числу символов, вставка через буфер с возвратом его
+содержимого, ← для `{cursor}`. Любой отказ оставляет слово как набрано, ничего не стирая.
+
+**Куда не вставляем** (`direct::accepts`): окна с повышенными правами и приложения из `privacy.ignoredApps`
+(менеджеры паролей).
+
+**`paste_plain`** кладёт в буфер только текст, вставляет и возвращает прежнее содержимое со всеми форматами. Если
+текста в буфере нет (картинка, файлы), посылается обычная вставка.
+
+**Не проверено нативно:** хук, стирание и вставка в реальных приложениях; удалённый рабочий стол и IME.
+
 ## 7. Окно шелфа (`picker/`)
 
 > Замер: 2026-11-26 (W1-D: реализовано целиком; `cargo test` — 47 тестов чистой логики модулей
@@ -1313,8 +1349,9 @@ Esc-перехвата, кнопок мыши, «голых» модификат
 
 ```rust
 enum HotkeyAction { Summon, StackNext, PauseToggle, IgnoreNext,                  // слоты = поля hotkeys.* по порядку
-                    ShotRegion, ShotScreen, ShotWindow, ShotRepeat, ShotText }   // W6-A
-// combo::SLOTS = 10 (десятый — hotkeys.dictationLast), Slots<T> = [T; SLOTS], combo::FIELDS — "hotkeys.summon" … "hotkeys.shotText"
+                    ShotRegion, ShotScreen, ShotWindow, ShotRepeat, ShotText,    // W6-A
+                    DictationLast, PastePlain }                                      // §6.10
+// combo::SLOTS = 11, Slots<T> = [T; SLOTS], combo::FIELDS — "hotkeys.summon" … "hotkeys.pastePlain"
 ```
 
 - **Нотация** `"Alt + V"` (модификаторы Ctrl · Alt · Shift · Super, затем одна клавиша) ⇄ VK-коды
@@ -1447,6 +1484,8 @@ export interface Folder { id: number; name: string; position: number; count: num
 export interface Snippet { id: number; name: string; body: string; keyword: string | null;
   position: number; createdAt: number; updatedAt: number; useCount: number }
 export interface SnippetInput { id?: number; name: string; body: string; keyword?: string | null }
+export interface SnippetExpand { token: number; snippet: Snippet }                              // snippet:expand (§6.10)
+export interface SnippetExpandRequest { token: number; text: string; caretBack?: number }       // snippet_expand
 ```
 
 ### 9.3. Запросы ленты
@@ -1486,7 +1525,8 @@ export interface Settings {
   };
   hotkeys: { summon: string; stackNext: string; pauseToggle: string; ignoreNext: string;   // "" = не задан
              shotRegion: string; shotScreen: string; shotWindow: string; shotRepeat: string; shotText: string; // W5
-             dictationLast: string }; // «вставить последнюю диктовку»; привязано, только пока диктовка включена
+             dictationLast: string; // «вставить последнюю диктовку»; привязано, только пока диктовка включена
+             pastePlain: string };           // вставить буфер без форматирования (§6.10)
   storage: { retention: '1d' | '1w' | '1m' | '3m' | '6m' | '1y' | 'forever';
              maxEntries: number; maxSizeMb: number;          // 0 = без ограничения
              types: Record<Kind, boolean> };                 // + screenshot (W5)
@@ -1505,7 +1545,7 @@ closeOnCopy true · alwaysPlain false · bumpOnPaste false · rememberSearch 60s
 mergeSeparator newline · pasteKeys [] · hotkeys summon `"Alt + V"`, stackNext `"Alt + Shift + V"`,
 остальные `""` · retention 1m · maxEntries 5000 · maxSizeMb 1024 · все типы true ·
 respectMarkers true · ignoredApps `[keepass.exe, keepassxc.exe, 1password.exe, bitwarden.exe]` ·
-secretPatterns true · newlineAfterPaste false · ocr enabled true, language auto. W5: shotRegion
+secretPatterns true · newlineAfterPaste false · ocr enabled true, language auto. pastePlain `""`. W5: shotRegion
 `"PrtSc"`, shotScreen `"Ctrl + PrtSc"`, остальные три `""`; `types.screenshot` true; `screenshot` —
 §9.10.
 
@@ -1547,6 +1587,7 @@ export interface ImportReport { imported: number; skipped: number; folders: numb
 | `snippets_list` | `text` → `Snippet[]` | store |
 | `snippet_save` / `snippet_delete` / `snippet_mark_used` | `SnippetInput`→`Snippet` / `id` / `id` | store |
 | `snippet_move` | `id, beforeId: number\|null` → `()` (ручной порядок сниппетов, как `folder_move`; W2-B, аддитивно) | store |
+| `snippet_expand` | `req: SnippetExpandRequest` → `PasteOutcome` (ответ шелфа на `snippet:expand`: стереть ключевое слово и вставить текст, §6.10; `invalid:` — опоздал или после слова уже печатали) | expand |
 | `apps_list` | → `AppInfo[]` (источники с числом записей) | store |
 | `storage_stats` | → `StorageStats` | store |
 | `clip_paste` | `PasteRequest` → `PasteOutcome` | paste |
@@ -1640,6 +1681,7 @@ export interface ImportReport { imported: number; skipped: number; folders: numb
 | `picker:layout` | `{ position; centerRow; width; height; bleed }` | picker → picker |
 | `capture:status` | `CaptureStatus` | capture → picker, settings |
 | `stack:changed` | `Stack` | paste → picker |
+| `snippet:expand` | `SnippetExpand` | expand → picker (развернуть подстановки и ответить `snippet_expand`) |
 | `settings:changed` ⚑ | `Settings` | settings → все |
 | `settings:navigate` | `{ section: string }` | picker (`settings_open`) → settings |
 | `hotkeys:captured` | `{ combo: string }` | hotkeys → settings |

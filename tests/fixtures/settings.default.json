@@ -31,7 +31,8 @@
     "shotWindow": "",
     "shotRepeat": "",
     "shotText": "",
-    "dictationLast": "Alt + Shift + Z"
+    "dictationLast": "Alt + Shift + Z",
+    "pastePlain": ""
   },
   "storage": {
     "retention": "1m",

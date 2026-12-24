@@ -23,7 +23,7 @@
 | Вставка | `SendInput` `Ctrl+V` | `CGEventPost` `⌘V` |
 | Нельзя вставить | окно администратора | нет разрешения «Универсальный доступ» |
 | Глобальные сочетания | `RegisterHotKey` | Carbon `RegisterEventHotKey` |
-| Клавиша диктовки | низкоуровневые хуки | `CGEventTap` |
+| Клавиша диктовки, сниппеты по слову | низкоуровневые хуки | `CGEventTap` |
 | Снимок экрана | GDI | ScreenCaptureKit |
 | Текст с картинки | `Windows.Media.Ocr` | Vision |
 | Ключ Claude | DPAPI | Связка ключей |

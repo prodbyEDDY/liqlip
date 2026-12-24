@@ -1,0 +1,52 @@
+---
+title: Liqlip features: dictation, clipboard history, screenshots
+description: What Liqlip does on Windows: live dictation on your PC, more than 80 speech models, clipboard history with search, and screenshots you can annotate. All free.
+name: Features
+h1: What Liqlip does
+---
+
+Liqlip is one Windows app with voice dictation, clipboard history and screenshots. Everything runs on your PC, without an account and for free.
+
+## Dictation
+
+- **Words as you speak.** Streaming models show the text live in a small capsule that never takes the focus or catches a click.
+- **Typed at the cursor.** The text goes into the app you are in, and your clipboard comes back as it was.
+- **Two languages in turns.** Say one phrase in Russian and the next in English. The language is picked for every phrase.
+- **More than 80 models.** TinyASR, Parakeet, GigaAM, Whisper, SenseVoice. Download the one that suits you from the app.
+- **Your own words.** A vocabulary and replacements for names and terms. Filler words are removed, spoken punctuation is understood.
+- **Any key.** The right Alt or Ctrl, F13 to F24, a side mouse button or a chord. Hold it, or tap to start and stop.
+- **Claude, if you want it.** With your own Anthropic key it tidies the text up. Off until you add a key, and only the text is sent, never audio.
+
+## Clipboard
+
+- **Everything.** Text, links, code, colors, images and files.
+- **Search.** By app, type and date, and by the text inside images.
+- **Order.** Favorites, folders, snippets and a paste stack.
+- **No passwords.** Liqlip skips what password managers mark as secret.
+
+## Screenshots
+
+- **A window, an area or the whole screen.** A magnifier shows every pixel.
+- **Annotations.** Arrows, text, counters, blur and spotlight. They stay editable after you save.
+- **Above all windows.** Pin a shot to the screen, or copy the text out of it.
+- **No cloud.** Nothing is uploaded anywhere.
+
+## Privacy
+
+- **No account.** No sign-up, no trial, no telemetry.
+- **The network, when you ask.** To download a model you picked, to check for an update when you press the button, or to tidy text up with Claude if you turned that on.
+- **Open code.** Every line is on [GitHub](https://github.com/prodbyEDDY/liqlip) under GPL-3.0, from the microphone to the paste.
+
+## Questions
+
+### Do I need a graphics card?
+
+No. TinyASR uses about 0.6 of one processor core while you talk. Larger models such as Parakeet can use any DirectX 12 card.
+
+### Why does Windows warn me about the installer?
+
+It isn't code-signed yet, so SmartScreen may show a warning. Choose More info, then Run anyway. You can also build Liqlip from source.
+
+### Can Liqlip transcribe recordings and meetings?
+
+No. It is made for quick voice typing. For files and calls, OpenWhispr or Spokenly is a better pick.

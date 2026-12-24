@@ -50,10 +50,27 @@ impl Store {
             p.push(Value::Text(t.clone()));
             p.push(Value::Text(t));
         }
-        let sql = format!("SELECT {SNIPPET_COLS} FROM snippets s WHERE {} ORDER BY s.position, s.id", w.join(" AND "));
+        // The keyword as typed: signs are not search terms, so it is looked for as a whole.
+        p.push(Value::Text(text.trim().to_string()));
+        let sql = format!(
+            "SELECT {SNIPPET_COLS} FROM snippets s WHERE ({}) OR (s.keyword IS NOT NULL AND liq_icontains(s.keyword, ?)) ORDER BY s.position, s.id",
+            w.join(" AND ")
+        );
         let conn = self.lock();
         let mut st = conn.prepare(&sql).map_err(db_err)?;
         let rows = st.query_map(params_from_iter(p.iter()), row_to_snippet).map_err(db_err)?;
+        rows.collect::<Result<_, _>>().map_err(db_err)
+    }
+
+    pub(crate) fn snippet_get(&self, id: i64) -> Result<Snippet, String> {
+        snippet_by_id(&self.lock(), id)
+    }
+
+    /// Snippets that expand as you type: `(id, keyword)`.
+    pub(crate) fn snippet_keywords(&self) -> Result<Vec<(i64, String)>, String> {
+        let conn = self.lock();
+        let mut st = conn.prepare("SELECT id, keyword FROM snippets WHERE keyword IS NOT NULL ORDER BY position, id").map_err(db_err)?;
+        let rows = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?))).map_err(db_err)?;
         rows.collect::<Result<_, _>>().map_err(db_err)
     }
 
@@ -194,6 +211,14 @@ mod tests {
         let upd = t.snippet_save(&input(Some(sig.id), "Sig", "Cheers", Some(""))).unwrap();
         assert_eq!((upd.name.as_str(), upd.body.as_str(), upd.keyword, upd.updated_at, upd.created_at), ("Sig", "Cheers", None, 6_000, 5_000));
         assert!(t.snippets_list("regards").unwrap().is_empty(), "FTS follows updates");
+        // By keyword, signs included.
+        let kw = t.snippet_save(&input(None, "Phone", "+7 900", Some("!tel"))).unwrap();
+        for q in ["!tel", "!TE", " tel "] {
+            assert_eq!(t.snippets_list(q).unwrap().iter().map(|s| s.id).collect::<Vec<_>>(), vec![kw.id], "{q}");
+        }
+        assert_eq!(t.snippet_keywords().unwrap(), vec![(kw.id, "!tel".to_string())]);
+        assert_eq!(t.snippet_get(kw.id).unwrap().body, "+7 900");
+        t.snippet_delete(kw.id).unwrap();
         // Use counter, delete.
         t.snippet_mark_used(addr.id).unwrap();
         assert_eq!(t.snippets_list("").unwrap()[1].use_count, 1);

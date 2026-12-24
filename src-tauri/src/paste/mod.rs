@@ -5,11 +5,13 @@
 //! byte formats), `input` (SendInput), `compose` (records → clipboard content), `flow`
 //! (ordered paste steps), `stack` (paste stack), `open` (open / open with / reveal),
 //! `dragout` (OLE drag), `commands` (§9.6); `dictation` (a dictated text into the active window)
-//! and `keep` (the clipboard saved around it) — v1.2, docs/dictation.md §3.
+//! and `keep` (the clipboard saved around it) — v1.2, docs/dictation.md §3; `direct` (a snippet in
+//! place of its keyword, the clipboard without formatting) — §6.10.
 
 pub mod commands;
 mod compose;
 pub(crate) mod dictation;
+pub(crate) mod direct;
 pub mod dragout;
 mod flow;
 pub mod focus;

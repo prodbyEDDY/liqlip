@@ -26,6 +26,7 @@
 
 use crate::model::{PasteChord, PasteKey};
 
+pub const VK_BACK: u16 = 0x08;
 pub const VK_RETURN: u16 = 0x0D;
 pub const VK_SHIFT: u16 = 0x10;
 pub const VK_CONTROL: u16 = 0x11;

@@ -46,6 +46,7 @@ import type {
   ShotStage,
   ShotStatus,
   Snippet,
+  SnippetExpandRequest,
   SnippetInput,
   Stack,
   StorageStats,
@@ -203,6 +204,10 @@ export const snippetMarkUsed = (id: number): Promise<void> =>
 /** `snippet_move` — Manual snippet order (W2-B); `beforeId: null` = move to the end. */
 export const snippetMove = (id: number, beforeId: number | null): Promise<void> =>
   call<void>("snippet_move", { id, beforeId });
+
+/** `snippet_expand` — Replace the keyword just typed with the snippet's text (answer to `snippet:expand`). */
+export const snippetExpand = (req: SnippetExpandRequest): Promise<PasteOutcome> =>
+  call<PasteOutcome>("snippet_expand", { req });
 
 /** `apps_list` — Source applications with record counts. */
 export const appsList = (): Promise<AppInfo[]> =>

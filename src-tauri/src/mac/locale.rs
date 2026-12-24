@@ -131,3 +131,51 @@ pub fn key_typing(c: char) -> Option<u16> {
     *LAST.lock() = Some((Instant::now(), c, key));
     key
 }
+
+/// A keyboard layout to read keys in, usable off the main thread.
+#[derive(Clone)]
+pub struct Layout(CFRetained<CFData>);
+// SAFETY: an immutable CFData.
+unsafe impl Send for Layout {}
+
+impl PartialEq for Layout {
+    fn eq(&self, other: &Layout) -> bool {
+        *self.0 == *other.0
+    }
+}
+
+/// The layout data of an input source; an input method (Chinese, Japanese…) has none.
+fn layout_of(source: *const c_void) -> Option<Layout> {
+    // SAFETY: a valid source; its property is retained before the source goes.
+    unsafe {
+        let data = TISGetInputSourceProperty(source, kTISPropertyUnicodeKeyLayoutData) as *const CFType;
+        data.as_ref()?.downcast_ref::<CFData>().map(|d| Layout(CFRetained::retain(NonNull::from(d))))
+    }
+}
+
+/// The user's layouts, `max` at most, and whether the source in use composes its text (its keys are
+/// not the text). Main thread.
+pub fn layouts(_: objc2::MainThreadMarker, max: usize) -> (Vec<Layout>, bool) {
+    // SAFETY: main thread; results are owned and released.
+    unsafe {
+        let composes = owned(TISCopyCurrentKeyboardInputSource()).is_some_and(|s| layout_of(&*s as *const CFType as *const c_void).is_none());
+        let list = TISCreateInputSourceList(std::ptr::null(), 0).map(|p| CFRetained::from_raw(p));
+        let all = list.map(|l| (0..l.count()).filter_map(|i| layout_of(l.value_at_index(i))).take(max).collect());
+        (all.unwrap_or_default(), composes)
+    }
+}
+
+impl Layout {
+    /// The character of a key; `modifiers` in UCKeyTranslate's form (Shift 2, Caps Lock 4, Option 8).
+    pub fn char_of(&self, code: u16, modifiers: u32) -> Option<char> {
+        let (mut dead, mut len, mut out) = (0u32, 0usize, [0u16; 4]);
+        // SAFETY: valid layout data and buffers. 0 = kUCKeyActionDown, 1 = kUCKeyTranslateNoDeadKeysMask.
+        let r = unsafe {
+            UCKeyTranslate(self.0.byte_ptr() as *const c_void, code, 0, modifiers, u32::from(LMGetKbdType()), 1, &mut dead, out.len(), &mut len, out.as_mut_ptr())
+        };
+        if r != 0 || len != 1 {
+            return None;
+        }
+        char::from_u32(u32::from(out[0])).filter(|c| !c.is_control())
+    }
+}
