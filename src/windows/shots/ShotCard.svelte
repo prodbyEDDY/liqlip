@@ -1,12 +1,12 @@
 <script lang="ts">
   // One QAO card (SPEC §9.4): a raised squircle r16 with a 4 px frame around the picture well
   // (r12 — concentric). The picture is the click target (→ editor) and the drag source (> 6 px →
-  // PNG file into any app). On hover: the tools capsule in the middle (ink, 40 px, 32 px circles
-  // inset 4 — the toast geometry) — Copy · Edit · Pin · Save | Show in folder · Text · Delete —
-  // and × in the top-left corner (24 px, inset 4: 12 + 4 = 16). A shot kept out of history
+  // PNG file into any app). On hover: the tools capsule in the middle (raised, 40 px, 32 px circles
+  // inset 4 — the buttons of the editor's bar) — Copy · Edit · Pin · Save | Show in folder · Text ·
+  // Delete — and × in the top-left corner (24 px, inset 4: 12 + 4 = 16). A shot kept out of history
   // (`clip: null`) shows its temp file (`liq://temp/<name>`) and only Copy · Save as… · ×
-  // (INT-5); it can't be edited, pinned or dragged. The timer strip, the toasts and
-  // the save notice live INSIDE the card, never over a neighbour (LT defect П-16). The window is
+  // (INT-5); it can't be edited, pinned or dragged. The timer is a hairline in the card's own
+  // frame, never over the picture; the toasts and the save notice live INSIDE the card, never over a neighbour (LT defect П-16). The window is
   // never activated, so there are no keys; every button has an `aria-label`.
   import Ico from "$lib/components/Ico.svelte";
   import type { IconName } from "$lib/icons";
@@ -149,7 +149,7 @@
     {/if}
   </button>
 
-  <span class="veil" aria-hidden="true"></span>
+  <span class="veil squircle" aria-hidden="true"></span>
 
   {#if tools.length}
     <div class="tools">
@@ -306,7 +306,7 @@
     opacity: 0.5;
   }
 
-  /* Tools: an ink capsule (40 px, padding 4, 32 px circles — the toast geometry), centred. */
+  /* Tools: a raised capsule (40 px, padding 4, 32 px circles), centred. */
   .tools,
   .close,
   .caption {
@@ -340,8 +340,8 @@
     height: 40px;
     padding: 4px;
     border-radius: 999px;
-    background: var(--color-ink);
-    box-shadow: var(--shadow-on-lift);
+    background: var(--color-raised);
+    box-shadow: var(--shadow-over);
     transform: translate(-50%, -50%);
   }
   /* With the save notice at the bottom the tools move into the free space above it. */
@@ -358,7 +358,7 @@
     border: 0;
     border-radius: 999px;
     background: transparent;
-    color: color-mix(in srgb, var(--color-paper) 78%, transparent);
+    color: var(--color-ink-2);
     transition: var(--tr-control);
   }
   .tool {
@@ -368,13 +368,12 @@
   .tool--delete {
     margin-left: 6px; /* destructive action set apart by space (no dividers) */
   }
-  .tool:hover:not(:disabled),
-  .close:hover {
-    background: color-mix(in srgb, var(--color-paper) 18%, transparent);
-    color: var(--color-paper);
+  .tool:hover:not(:disabled) {
+    background: var(--color-track);
+    color: var(--color-ink);
   }
-  .tool:active:not(:disabled),
-  .close:active {
+  .tool:active:not(:disabled) {
+    background: var(--color-hover);
     --press: 0.95;
   }
   .tool:disabled {
@@ -383,15 +382,14 @@
   }
   .tool[aria-busy="true"] {
     opacity: 1;
-    color: var(--color-paper);
+    color: var(--color-ink);
   }
   .tool:focus-visible,
   .close:focus-visible {
-    outline-color: var(--color-paper);
     outline-offset: -2px;
   }
 
-  /* × — an ink circle 24 px in the top-left corner, inset 4 (12 + 4 = 16: concentric). */
+  /* × — a raised circle 24 px in the top-left corner, inset 4 (12 + 4 = 16: concentric). */
   .close {
     position: absolute;
     top: var(--pad-card);
@@ -399,25 +397,25 @@
     z-index: 2;
     width: calc(2 * var(--r-card-in));
     height: calc(2 * var(--r-card-in));
-    background: var(--color-ink);
-    box-shadow: var(--shadow-on-lift);
+    background: var(--color-raised);
+    box-shadow: var(--shadow-over);
   }
   .close:hover {
-    background: var(--color-ink-hover);
+    background: color-mix(in srgb, var(--color-ink) 8%, var(--color-raised));
+    color: var(--color-ink);
+  }
+  .close:active {
+    --press: 0.95;
   }
 
-  /* Timer: a 3 px strip on its own raised capsule plate (9 px, padding 3) along the bottom of the
-     well — its own surface, so it reads on any shot, light or dark, in both themes. */
+  /* Timer: a 2 px line in the middle of the card's bottom frame (4 px) — on the card's own
+     surface, so it reads in both themes and never covers the shot. */
   .timer {
     position: absolute;
-    right: 12px;
-    bottom: 8px;
-    left: 12px;
-    height: 9px;
-    padding: 3px;
-    border-radius: 999px;
-    background: var(--color-raised);
-    box-shadow: var(--shadow-on-lift);
+    right: var(--r-card);
+    bottom: 1px;
+    left: var(--r-card);
+    height: 2px;
     pointer-events: none;
   }
   .timer__track {
@@ -431,7 +429,7 @@
     display: block;
     height: 100%;
     border-radius: 999px;
-    background: var(--color-ink);
+    background: var(--color-ink-3);
     transform-origin: left center;
     transition: transform var(--dur-live) linear; /* = the tick in Shots.svelte */
   }
@@ -440,7 +438,7 @@
   .caption {
     position: absolute;
     right: 12px;
-    bottom: 22px;
+    bottom: 12px;
     left: 12px;
     z-index: 1;
     display: flex;
@@ -453,7 +451,7 @@
     padding: 0 10px;
     border-radius: 999px;
     background: var(--color-raised);
-    box-shadow: var(--shadow-on-lift);
+    box-shadow: var(--shadow-over);
     color: var(--color-ink);
     font-size: var(--text-secondary);
     font-weight: 500;
@@ -462,11 +460,11 @@
     white-space: nowrap;
   }
 
-  /* Toast — a 32 px capsule inside the card, above the timer strip. */
+  /* Toast — a 32 px capsule inside the card. */
   .toast-dock {
     position: absolute;
     right: 12px;
-    bottom: 22px;
+    bottom: 12px;
     left: 12px;
     z-index: 3;
     display: flex;
@@ -483,7 +481,7 @@
     padding: 0 14px 0 10px;
     border-radius: 999px;
     background: var(--color-raised);
-    box-shadow: var(--shadow-pop);
+    box-shadow: var(--shadow-over);
     color: var(--color-ink);
     font-size: var(--text-secondary);
     font-weight: 600;

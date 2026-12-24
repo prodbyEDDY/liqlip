@@ -29,10 +29,18 @@
   import { errorMessage } from "$lib/ipc/errors";
   import { onShotEnd, onShotSession } from "$lib/ipc/events";
   import type { AnnotDoc, Rect, ShotAction, ShotSession, ShotStage } from "$lib/ipc/types";
-  // Pure doc helper (tiny, no canvas/UI); the editor itself loads lazily when a capture session
-  // opens (so the pre-created `capture.html` skips ~100 KB of editor JS+CSS at app startup).
-  import { emptyDoc } from "$lib/editor/doc";
-  import type { EditorApi, EditorIntent, EditorState } from "$lib/editor";
+  // The ONE place the overlay imports the editor (W6-C, ARCHITECTURE §18.6).
+  import {
+    Cheatsheet,
+    createEditorState,
+    Editor,
+    emptyDoc,
+    frameDoc,
+    secondaryPress,
+    type EditorApi,
+    type EditorIntent,
+    type EditorState,
+  } from "$lib/editor";
   import { targetAt } from "./captureTargets";
   import { dockPanel, hintSide } from "./dock";
   import {
@@ -73,18 +81,6 @@
   const COLOR_MS = 2000;
   /** A tooltip row needs this much room below / above the panel (view px). */
   const TIP_ROOM = 44;
-
-  type EditorModule = typeof import("$lib/editor");
-  let editorMod = $state.raw<EditorModule | null>(null);
-  let editorPromise: Promise<EditorModule> | null = null;
-  function ensureEditor(): Promise<EditorModule> {
-    if (editorMod) return Promise.resolve(editorMod);
-    editorPromise ??= import("$lib/editor").then((m) => {
-      editorMod = m;
-      return m;
-    });
-    return editorPromise;
-  }
 
   // ── session ──
   let session = $state.raw<ShotSession | null>(null);
@@ -174,15 +170,12 @@
   const anyGesture = $derived(gesture !== null || editorGesture);
   /** Dragging a handle, the panel trails the edge under the magnifier: it steps back too. */
   const panelGhost = $derived(gesture?.kind === "resize" || (anyGesture && !!at && !!panelRect && contains(panelRect, at)));
-  /** Tooltips of the editor's bars open away from the frame (below a panel under it, above
-   *  otherwise) and flip when the monitor edge leaves no room. */
-  const tips = $derived.by((): "below" | "above" => {
-    if (!panelRect) return "below";
-    const want = docked.side === "below" ? "below" : "above";
-    if (want === "below" && panelRect.y + panelRect.h + TIP_ROOM > vh) return "above";
-    if (want === "above" && panelRect.y < TIP_ROOM) return "below";
-    return want;
-  });
+  /** The hints of the panel's rows open away from it — the first row up, the second down — so
+   *  they never cover its buttons; at a monitor edge without room, the other way. */
+  const tips = $derived.by((): ["below" | "above", "below" | "above"] => [
+    panelRect && panelRect.y < TIP_ROOM ? "below" : "above",
+    panelRect && panelRect.y + panelRect.h + TIP_ROOM > vh ? "above" : "below",
+  ]);
 
   const sizeText = (r: Rect) => `${r.w} × ${r.h}`;
   /** Precision matters while an area is picked or an edge is dragged (also in stage 2). */
@@ -196,8 +189,8 @@
   const loupeColor = $derived(loupeOn && !drawing && gesture?.kind !== "resize" && loupePixel ? colorAt(loupePixel) : null);
   const loupeCaption = $derived.by(() => {
     if (!loupePixel || gesture?.kind === "resize") return ""; // the frame's own chip says the size
-    if (drawing && session?.dimensions) return sizeText(drawing);
-    return `${loupeColor ? `${loupeColor}  ` : ""}${loupePixel.x}, ${loupePixel.y}`;
+    if (drawing) return session?.dimensions ? sizeText(drawing) : "";
+    return loupeColor ?? "";
   });
   /** The live size: of the hovered window inside its corner, of the area being drawn above it (the
    *  magnifier's caption says it when it is on). */
@@ -246,16 +239,6 @@
     if (reported?.id === id && reported.stage === want) return;
     reported = { id, stage: want };
     reportStage(id, want);
-  });
-
-  // Fallback when stage 2 is entered via Ctrl-flip in quick mode before the editor chunk loaded.
-  $effect(() => {
-    const sid = host.sessionId;
-    if (inFrame && sid !== null && !editorState) {
-      void ensureEditor().then((m) => {
-        if (host.sessionId === sid && !editorState) editorState = m.createEditorState();
-      });
-    }
   });
 
   function dropBitmap(): void {
@@ -312,14 +295,8 @@
       host = begin(s);
       magnifier = s.magnifier;
       zoom = LOUPE_DEFAULT_ZOOM;
-      editorState = editorMod ? editorMod.createEditorState() : null;
+      editorState = createEditorState();
       editor = undefined;
-      if (s.mode !== "text" && !s.quick) {
-        const sid = s.id;
-        void ensureEditor().then((m) => {
-          if (host.sessionId === sid && !editorState) editorState = m.createEditorState();
-        });
-      }
       ocrOff = false;
       void ocrStatus()
         .then((st) => (ocrOff = !st.available))
@@ -435,12 +412,7 @@
       // the frame-relative document goes with every picture action (W8-A: also without objects —
       // its `unit` is the monitor scale the editor window draws with later); text reads the screen
       const base = editor?.doc() ?? editorDoc ?? emptyDoc(frameSize.w, frameSize.h, session.monitor.scale);
-      const doc =
-        action === "text"
-          ? null
-          : base.objects.length && editorMod
-            ? editorMod.frameDoc(base, rect)
-            : emptyDoc(rect.w, rect.h, base.unit);
+      const doc = action === "text" ? null : frameDoc(base, rect);
       let header = commitHeader(id, rect, action, doc, null);
       let rgba: Uint8Array | null = null;
       // the drawing goes as the flattened crop (§18.4)
@@ -603,7 +575,7 @@
     // A right press while a host gesture holds the left button arrives as a pointermove with
     // `button === 2` — Pointer Events send no second pointerdown for a chorded press (W7-R3, as in
     // the editor): it cancels the gesture (SPEC §9.2 "a right click cancels the gesture").
-    if (gesture && (e.button === 2 && (e.buttons & 2) !== 0)) return cancelGesture();
+    if (gesture && secondaryPress(e)) return cancelGesture();
     // An editor gesture whose release never reached this window (let go over another monitor)
     // would keep the panel see-through and click-through: no button held = it is over (W7-R4).
     if (editorGesture && (e.buttons & 1) === 0) editorGesture = false;
@@ -860,11 +832,10 @@
     <!-- keyed: on another monitor the old picture must go at once, not when the new one has loaded -->
     {#key session.monitor.frameUrl}<img class="frame" crossorigin="anonymous" src={session.monitor.frameUrl} alt="" draggable="false" onload={onFrameLoad} onerror={onFrameError} />{/key}
 
-    {#if inFrame && bitmap && editorMod && editorState && editorDoc}
-      {@const EditorComp = editorMod.Editor}
+    {#if inFrame && bitmap && editorState && editorDoc}
       {#key host.sessionId}
         <div class="editor-host" onpointerdowncapture={onEditorDown} role="presentation">
-          <EditorComp bind:this={editor} state={editorState} base={bitmap} doc={editorDoc} mode="overlay" clip={host.frame} onintent={onIntent} />
+          <Editor bind:this={editor} state={editorState} base={bitmap} doc={editorDoc} mode="overlay" clip={host.frame} onintent={onIntent} />
         </div>
       {/key}
     {/if}
@@ -900,21 +871,8 @@
 
     {#if inFrame && frameView && !drawing}
       <FrameChrome frame={frameView} {view} size={session.dimensions && host.frame ? sizeText(host.frame) : null} avoid={panelRect} {busy} gesture={anyGesture} onhandle={onHandle} onchip={onChip} />
-      {#snippet tools()}
-        {#if editorMod && editorState}
-          {@const ToolbarComp = editorMod.Toolbar}
-          <ToolbarComp state={editorState} {tips} />
-        {/if}
-      {/snippet}
-      {#snippet props()}
-        {#if editorMod && editorState}
-          {@const PropsBarComp = editorMod.PropsBar}
-          <PropsBarComp state={editorState} {tips} />
-        {/if}
-      {/snippet}
       <Panel
-        tools={bitmap ? tools : null}
-        props={bitmap ? props : null}
+        editor={bitmap ? editorState : null}
         x={docked.x}
         y={docked.y}
         {tips}
@@ -930,8 +888,10 @@
       />
     {/if}
 
+    {#if inFrame && editorState?.cheatsheet}<Cheatsheet state={editorState} />{/if}
+
     {#if notice}
-      <Notice {notice} onclose={clearNotice} />
+      <Notice {notice} onclose={clearNotice} onconfirm={() => void cancelSession()} />
     {/if}
   </div>
 {/if}
@@ -984,7 +944,7 @@
     padding: 0 10px;
     border-radius: 999px;
     background: var(--color-raised);
-    box-shadow: var(--shadow-pop);
+    box-shadow: var(--shadow-over);
     color: var(--color-ink);
     font-family: var(--font-mono);
     font-size: var(--text-meta);

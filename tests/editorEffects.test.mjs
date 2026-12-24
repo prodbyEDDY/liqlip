@@ -194,3 +194,32 @@ test("a blur being reshaped previews with the canvas filter; at rest (and in the
   delete globalThis.OffscreenCanvas;
   delete globalThis.ImageData;
 });
+
+test("contrast: every annotation has an edge — white around dark colours, dark around light ones", async () => {
+  const R = await importTs("src/lib/editor/render.ts");
+  for (const c of ["#ff3b30", "#ff9500", "#34c759", "#007aff", "#af52de", "#000000"]) assert.match(R.edgeInk(c), /^rgba\(255/, c);
+  for (const c of ["#ffcc00", "#ffffff"]) assert.match(R.edgeInk(c), /^rgba\(17/, c);
+  const widths = [2, 3, 5, 8, 12].map((w) => R.edgeWidth(w, 1));
+  assert.ok(widths.every((w, i) => w >= 1 && w <= 2 && (!i || w >= widths[i - 1])), `${widths}`);
+  assert.equal(R.edgeWidth(10, 2), 2 * R.edgeWidth(5, 1), "scaled by the unit");
+});
+
+test("the marker adds light over a dark picture and darkens a light one", async () => {
+  let tone = 0;
+  globalThis.OffscreenCanvas = class {
+    getContext() {
+      return { drawImage() {}, getImageData: (x, y, w, h) => ({ data: new Uint8ClampedArray(w * h * 4).fill(tone).map((v, i) => (i % 4 === 3 ? 255 : v)) }) };
+    }
+  };
+  const R = await importTs("src/lib/editor/render.ts");
+  const doc = { v: 1, w: 200, h: 100, unit: 1, crop: null, objects: [{ id: "m", kind: "marker", color: "#ffcc00", points: [[20, 50], [80, 50]], size: 3 }] };
+  const mode = (t) => {
+    tone = t;
+    const log = [];
+    R.drawDoc(recorder(log), doc, { measure: () => 1, base: { width: 200, height: 100 }, effects: new R.EffectCache(), images: new R.ImageCache(), skip: null, area: { x: 0, y: 0, w: 200, h: 100 } });
+    return log.find((c) => c[0] === "=globalCompositeOperation")[1];
+  };
+  assert.equal(mode(20), "screen");
+  assert.equal(mode(240), "multiply");
+  delete globalThis.OffscreenCanvas;
+});

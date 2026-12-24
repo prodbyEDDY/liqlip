@@ -2,7 +2,7 @@
 //
 // HOW A HOST EMBEDS THE EDITOR
 // ─────────────────────────────
-//   import { Editor, Toolbar, PropsBar, createEditorState, emptyDoc } from "$lib/editor";
+//   import { Editor, EditorBar, Cheatsheet, createEditorState, emptyDoc } from "$lib/editor";
 //
 //   const ed = createEditorState();                  // one store per editor
 //   let api: Editor;                                  // bind:this → EditorApi below
@@ -13,7 +13,8 @@
 //     <Editor bind:this={api} {base} {doc} mode="overlay" clip={frame} state={ed}
 //             onchange={(d) => …} onintent={(i) => …} />
 //   </div>
-//   <Toolbar state={ed} tips="above" />  <PropsBar state={ed} />    <!-- placed by the host -->
+//   <EditorBar state={ed} main={…} more={…} onaction={(id) => …} />    <!-- placed by the host -->
+//   {#if ed.cheatsheet}<Cheatsheet state={ed} />{/if}   <!-- overlay only: above the host's chrome -->
 //
 //   Keys — ONE window keydown listener in the host:
 //     if (api.handleKey(e)) return;        // eaten by the editor (it already preventDefault-ed)
@@ -46,8 +47,8 @@
 // Store (`createEditorState()`): tool, busy, typing, canUndo/canRedo, dirty, zoom, cheatsheet,
 //   setTool(), setProp(), undo(), redo(), viewAction('fit'|'actual'|'in'|'out') (window mode).
 export { default as Editor } from "./Editor.svelte";
-export { default as Toolbar } from "./Toolbar.svelte";
-export { default as PropsBar } from "./PropsBar.svelte";
+export { default as EditorBar } from "./EditorBar.svelte";
+export { default as Cheatsheet } from "./Cheatsheet.svelte";
 export { createEditorState, EditorState } from "./state.svelte";
 export { emptyDoc, loadDoc, cropDoc, TOOLS, type ToolId, type EdDoc, type EdObject } from "./doc";
 export { resetDefaults } from "./defaults";

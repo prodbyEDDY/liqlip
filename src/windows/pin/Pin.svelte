@@ -493,7 +493,7 @@
     height: 160px;
   }
 
-  /* × — an ink circle 24 px in the top-right corner, inset 4 (12 + 4 = 16), on hover only. */
+  /* × — a raised circle 24 px in the top-right corner, inset 4 (12 + 4 = 16), on hover only. */
   .close {
     position: absolute;
     top: 4px;
@@ -506,9 +506,9 @@
     padding: 0;
     border: 0;
     border-radius: 999px;
-    background: var(--color-ink);
-    color: color-mix(in srgb, var(--color-paper) 78%, transparent);
-    box-shadow: var(--shadow-on-lift);
+    background: var(--color-raised);
+    color: var(--color-ink-2);
+    box-shadow: var(--shadow-over);
     opacity: 0;
     transition: var(--tr-control);
   }
@@ -517,14 +517,13 @@
     opacity: 1;
   }
   .close:hover {
-    background: var(--color-ink-hover);
-    color: var(--color-paper);
+    background: color-mix(in srgb, var(--color-ink) 8%, var(--color-raised));
+    color: var(--color-ink);
   }
   .close:active {
     --press: 0.95;
   }
   .close:focus-visible {
-    outline-color: var(--color-paper);
     outline-offset: -2px;
   }
 
@@ -536,7 +535,7 @@
     padding: 6px 12px;
     border-radius: 999px;
     background: var(--color-raised);
-    box-shadow: var(--shadow-pop);
+    box-shadow: var(--shadow-over);
     color: var(--color-ink);
     font-size: var(--text-secondary);
     font-variant-numeric: tabular-nums;
@@ -565,7 +564,7 @@
     padding: 0 14px 0 10px;
     border-radius: 999px;
     background: var(--color-raised);
-    box-shadow: var(--shadow-pop);
+    box-shadow: var(--shadow-over);
     color: var(--color-ink);
     font-size: var(--text-secondary);
     font-weight: 600;
@@ -632,7 +631,7 @@
     z-index: 10;
     display: flex;
     background: var(--color-raised);
-    box-shadow: var(--shadow-pop);
+    box-shadow: var(--shadow-over);
     color: var(--color-ink);
     transition:
       opacity var(--dur-pop) var(--ease-out),

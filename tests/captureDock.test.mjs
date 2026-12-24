@@ -55,13 +55,13 @@ test("panel: no room for the full gap — still outside, closer, never over the 
   // 1280 × 720 at 150 %: view 853 × 480, the one-column panel 538 × 144, a medium frame
   const v = { w: 853, h: 480 };
   const tall = { w: 538, h: 144 };
-  const frame = { x: 132, y: 115, w: 535, h: 196 };
+  const frame = { x: 132, y: 115, w: 535, h: 202 };
   const p = d.dockPanel(frame, tall, v);
   assert.equal(p.side, "below");
   assert.equal(p.y, v.h - d.EDGE - tall.h);
-  assert.ok(p.y >= frame.y + frame.h + d.TIGHT_GAP, "leaves the inner half of the bottom handles free");
+  assert.ok(p.y >= frame.y + frame.h + d.TIGHT_GAP, "clear of the drawn handles");
   // the same frame near the bottom of the monitor: above, pressed to the top edge
-  const low = { x: 132, y: 170, w: 535, h: 230 };
+  const low = { x: 132, y: 165, w: 535, h: 235 };
   const q = d.dockPanel(low, tall, v);
   assert.equal(q.side, "above");
   assert.equal(q.y, d.EDGE);

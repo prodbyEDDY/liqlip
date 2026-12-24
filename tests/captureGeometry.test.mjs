@@ -72,29 +72,46 @@ test("Ctrl+arrows move the frame by 1 / 10, Alt+arrows resize it from the right/
   assert.equal(g.arrowDelta("KeyA"), null);
 });
 
-test("handles sit 12 px OUTSIDE the frame edge; at a monitor edge they are pulled back on screen", () => {
+test("handles are grabbed by strips OUTSIDE the frame; at a monitor edge they step 8 px inside", () => {
   const view = { w: 1000, h: 600 };
-  const c = g.handleCenters({ x: 100, y: 100, w: 200, h: 100 }, view);
-  assert.deepEqual(c.nw, { x: 88, y: 88 });
-  assert.deepEqual(c.se, { x: 312, y: 212 });
-  assert.deepEqual(c.n, { x: 200, y: 88 });
-  assert.deepEqual(c.w, { x: 88, y: 150 });
-  const full = g.handleCenters({ x: 0, y: 0, w: 1000, h: 600 }, view);
-  assert.deepEqual(full.nw, { x: g.HANDLE_R, y: g.HANDLE_R });
-  assert.deepEqual(full.se, { x: 1000 - g.HANDLE_R, y: 600 - g.HANDLE_R });
+  const r = { x: 100, y: 100, w: 200, h: 100 };
+  const inside = (b) => b.x < r.x + r.w && r.x < b.x + b.w && b.y < r.y + r.h && r.y < b.y + b.h;
+  const zones = g.handleZones(r, view);
+  assert.equal(zones.length, 4 * 2 + 4, "an L for a corner, a strip for a side");
+  for (const z of zones) assert.ok(!inside(z.box), `${z.handle} reaches into the frame`);
+  assert.deepEqual(zones.find((z) => z.handle === "n").box, { x: 200 - g.SIDE_ARM, y: 100 - g.REACH, w: 2 * g.SIDE_ARM, h: g.REACH });
+  // every strip is at least 28 px long and 14 px deep: a target one can hit without aiming
+  for (const z of zones) assert.ok(Math.max(z.box.w, z.box.h) >= 28 && Math.min(z.box.w, z.box.h) >= g.REACH, z.handle);
+  // a frame filling the monitor: nothing off screen, 8 px inside at most
+  for (const { box } of g.handleZones({ x: 0, y: 0, w: 1000, h: 600 }, view)) {
+    assert.ok(box.x >= 0 && box.y >= 0 && box.x + box.w <= 1000 && box.y + box.h <= 600);
+    assert.equal(Math.min(box.w, box.h), g.EDGE_REACH);
+  }
+});
+
+test("the drawn brackets hug the frame outside and stay on the monitor", () => {
+  const view = { w: 1000, h: 600 };
+  const o = g.BAR_OFFSET;
+  const path = g.handlePath({ x: 100, y: 100, w: 200, h: 100 }, view);
+  assert.ok(path.startsWith(`M${100 - o} ${100 - o + g.BAR_ARM}V${100 - o}H${100 - o + g.BAR_ARM}`), path);
+  assert.equal(path.split("M").length - 1, 8);
+  assert.equal(g.handlePath({ x: 100, y: 100, w: 40, h: 30 }, view).split("M").length - 1, 4, "a small frame: corners only");
+  const nums = g.handlePath({ x: 0, y: 0, w: 1000, h: 600 }, view).match(/-?[\d.]+/g).map(Number);
+  assert.ok(Math.min(...nums) >= 0 && Math.max(...nums) <= 1000);
 });
 
 test("hitFrame: handles first, the inside goes to the editor, a 10 px band moves, the rest is outside", () => {
   const view = { w: 1000, h: 600 };
   const r = { x: 100, y: 100, w: 200, h: 100 };
   assert.deepEqual(g.hitFrame({ x: 88, y: 88 }, r, view), { kind: "handle", handle: "nw" });
+  assert.deepEqual(g.hitFrame({ x: 97, y: 115 }, r, view), { kind: "handle", handle: "nw" }, "the corner's arm along the side");
   assert.deepEqual(g.hitFrame({ x: 200, y: 92 }, r, view), { kind: "handle", handle: "n" });
   assert.deepEqual(g.hitFrame({ x: 101, y: 101 }, r, view), { kind: "inside" }, "drawing at the very corner is the editor's");
   assert.deepEqual(g.hitFrame({ x: 150, y: 95 }, r, view), { kind: "band" });
-  assert.deepEqual(g.hitFrame({ x: 305, y: 120 }, r, view), { kind: "band" });
+  assert.deepEqual(g.hitFrame({ x: 305, y: 125 }, r, view), { kind: "band" });
   assert.deepEqual(g.hitFrame({ x: 305, y: 150 }, r, view), { kind: "handle", handle: "e" }, "the side handle sits on the band");
   assert.deepEqual(g.hitFrame({ x: 150, y: 50 }, r, view), { kind: "outside" });
-  // a frame filling the monitor: corner handles sit just inside and still win
+  // a frame filling the monitor: the handles sit just inside and still win
   assert.deepEqual(g.hitFrame({ x: 6, y: 6 }, { x: 0, y: 0, w: 1000, h: 600 }, view), { kind: "handle", handle: "nw" });
   assert.deepEqual(g.hitFrame({ x: 500, y: 300 }, { x: 0, y: 0, w: 1000, h: 600 }, view), { kind: "inside" });
 });

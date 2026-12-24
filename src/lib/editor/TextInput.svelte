@@ -10,7 +10,7 @@
   import { t } from "$lib/i18n/index.svelte";
   import { TEXT_FONT, TEXT_WEIGHT, type TextObj } from "./doc";
   import { TEXT_LINE_HEIGHT, contrastInk, type MeasureText } from "./textLayout";
-  import { textFieldLayout } from "./render";
+  import { BADGE_RADIUS, edgeInk, LIFT, textEdge, textFieldLayout } from "./render";
   import { toScreen, type View } from "./view";
   import { textKey } from "./interaction";
   import type { EditorState } from "./state.svelte";
@@ -31,8 +31,13 @@
   const px = $derived(geo.shape.fontSize * z);
   const badge = $derived(obj.style === "badge");
   const ink = $derived(badge ? contrastInk(obj.color) : obj.color);
+  /** the contrast edge and the shadow, as the canvas draws them (`render.ts`) */
+  const edge = $derived(textEdge(geo.shape.fontSize, unit) * z);
+  const shadow = $derived(`0 ${LIFT.y * unit * z}px ${LIFT.blur * unit * z}px ${LIFT.color}`);
   // auto-width text grows with what is typed (+ room for the caret); a block keeps its width
-  const width = $derived((obj.width === null ? geo.layout.w + geo.shape.fontSize * 0.6 : geo.layout.w) * z);
+  /** an empty field shows what belongs here ("Text") — it needs that word's width */
+  const ghost = $derived(obj.text ? 0 : measure(t("editor.text.field"), geo.shape.fontSize, TEXT_FONT) + geo.layout.pad.x * 2);
+  const width = $derived((obj.width === null ? Math.max(geo.layout.w, ghost) + geo.shape.fontSize * 0.6 : geo.layout.w) * z);
   const height = $derived(Math.max(geo.layout.h, geo.shape.fontSize * TEXT_LINE_HEIGHT + geo.layout.pad.y * 2) * z);
 
   onMount(() => {
@@ -86,6 +91,7 @@
   class:ti--badge={badge}
   value={obj.text}
   rows="1"
+  placeholder={t("editor.text.field")}
   spellcheck="false"
   autocomplete="off"
   aria-label={t("editor.text.field")}
@@ -98,7 +104,10 @@
   style:color={ink}
   style:caret-color={ink}
   style:--plate={obj.color}
-  style:border-radius={badge ? `${geo.shape.fontSize * 0.35 * z}px` : "2px"}
+  style:border-radius={badge ? `${geo.shape.fontSize * BADGE_RADIUS * z}px` : "2px"}
+  style:-webkit-text-stroke={badge ? undefined : `${edge * 2}px ${edgeInk(obj.color)}`}
+  style:text-shadow={badge ? undefined : shadow}
+  style:box-shadow={badge ? `0 0 0 ${edge}px ${edgeInk(obj.color)}, ${shadow}` : undefined}
   oninput={(e) => st.dispatch({ type: "text", value: (e.currentTarget as HTMLTextAreaElement).value })}
   onkeydown={onKeydown}
   onpointerdown={(e) => e.stopPropagation()}
@@ -120,6 +129,11 @@
     box-shadow: 0 0 0 1px rgb(255 255 255 / 0.6);
     user-select: text;
     -webkit-user-select: text;
+    paint-order: stroke fill; /* the contrast edge lies under the letters */
+  }
+  .ti::placeholder {
+    color: inherit;
+    opacity: 0.5;
   }
   .ti--block {
     white-space: pre-wrap;

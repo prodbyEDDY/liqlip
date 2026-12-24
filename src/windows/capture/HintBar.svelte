@@ -1,9 +1,10 @@
 <script lang="ts">
-  // Stage-1 hints with keys (SPEC §9.2). Picking: what a click and a drag do, then F · R · C · Ctrl ·
-  // Esc. Drawing an area: the modifiers that work right now. The rarer keys (magnifier, area from
-  // the keyboard) are in the cheat sheet in Settings. `side` — the host keeps the bar off the
-  // cursor and off the area (`hintSide`); `null` hides it. Never takes the pointer. On a narrow
-  // monitor the row wraps onto a second line, centred (W7-R4).
+  // Stage-1 hints with keys (SPEC §9.2). Picking: one sentence — what a click and a drag do — and
+  // the keys a newcomer needs (the whole screen, the last area, a way out). The rest shows up where
+  // it matters: C beside the colour in the magnifier, the modifiers while an area is being drawn,
+  // everything in the cheat sheet in Settings. `side` — the host keeps the bar off the cursor and
+  // off the area (`hintSide`); `null` hides it. Never takes the pointer. On a narrow monitor the
+  // row wraps onto a second line, centred (W7-R4).
   import Kbd from "$lib/components/Kbd.svelte";
   import { t } from "$lib/i18n/index.svelte";
 
@@ -25,8 +26,7 @@
       return [["Shift", t("capture.v12.hint.square")], ["Alt", t("capture.v12.hint.center")], ["Space", t("capture.v12.hint.move")], ...ctrl, esc];
     }
     if (mode === "keyboard") return [["←↑→↓", t("capture.v12.hint.size")], ["↵", t("capture.v12.hint.take")], esc];
-    const color: Hint[] = text ? [] : [["C", t("capture.v12.hint.color")]];
-    return [["F", t("capture.hint.screen")], ...(last ? ([["R", t("capture.hint.last")]] as Hint[]) : []), ...color, ...ctrl, esc];
+    return [["F", t("capture.hint.screen")], ...(last ? ([["R", t("capture.hint.last")]] as Hint[]) : []), ...(quick ? ctrl : []), esc];
   });
 </script>
 
@@ -47,15 +47,15 @@
     flex-wrap: wrap;
     align-items: center;
     justify-content: center;
-    gap: 6px 14px;
+    gap: 6px 16px;
     width: max-content;
     max-width: calc(100vw - 32px);
-    min-height: 40px;
+    min-height: 44px;
     box-sizing: border-box;
-    padding: 4px 12px;
+    padding: 4px 14px;
     border-radius: 999px;
     background: var(--color-raised);
-    box-shadow: var(--shadow-pop);
+    box-shadow: var(--shadow-over);
     color: var(--color-ink);
     font-size: var(--text-secondary);
     transform: translateX(-50%);
@@ -71,7 +71,8 @@
     opacity: 0;
   }
   .hints__lead {
-    padding-left: 4px;
+    padding: 0 4px;
+    font-size: var(--text-row);
     font-weight: 600;
   }
   .hint {
