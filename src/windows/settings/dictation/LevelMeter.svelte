@@ -70,6 +70,6 @@
   }
   .meter--on i {
     background: var(--color-ink);
-    transition: transform 60ms linear;
+    transition: transform var(--dur-live) linear;
   }
 </style>

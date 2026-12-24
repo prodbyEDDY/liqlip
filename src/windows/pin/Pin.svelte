@@ -16,6 +16,7 @@
   import Ico from "$lib/components/Ico.svelte";
   import { refuseDrop } from "$lib/dropGuard";
   import type { IconName } from "$lib/icons";
+  import { drift } from "$lib/motion";
   import { t, type TranslationKey } from "$lib/i18n/index.svelte";
   import { clipCopy, shotEdit, shotPinClose, shotPinGet, shotPinResize, shotSaveAs } from "$lib/ipc/commands";
   import { onClipsChanged } from "$lib/ipc/events";
@@ -278,7 +279,8 @@
   }
 
   // ── context menu ──────────────────────────────────────────────────────────
-  let menu = $state<{ x: number; y: number; mode: MenuMode } | null>(null);
+  /** `from` — the pointer: the menu grows out of it. */
+  let menu = $state<{ x: number; y: number; mode: MenuMode; from: { x: number; y: number } } | null>(null);
   let active = $state(0);
   let menuEl = $state<HTMLDivElement | null>(null);
 
@@ -288,11 +290,12 @@
     const view = { w: window.innerWidth, h: window.innerHeight };
     const mode = menuMode(view);
     active = 0;
-    menu = { ...placeMenu({ x: e.clientX, y: e.clientY }, MENU_SIZE[mode], view), mode };
+    const from = { x: e.clientX, y: e.clientY };
+    menu = { ...placeMenu(from, MENU_SIZE[mode], view), mode, from };
     await tick();
     // Place again with the measured size (labels differ by language).
-    const r = menuEl?.getBoundingClientRect();
-    if (menu && r) menu = { ...placeMenu({ x: e.clientX, y: e.clientY }, { w: r.width, h: r.height }, view), mode };
+    // Layout size: the menu is growing right now.
+    if (menu && menuEl) menu = { ...placeMenu({ x: e.clientX, y: e.clientY }, { w: menuEl.offsetWidth, h: menuEl.offsetHeight }, view), mode, from };
   }
 
   function onKeydown(e: KeyboardEvent): void {
@@ -371,9 +374,9 @@
             <Ico name="x" size={14} />
           </button>
         {/if}
-        {#if badge}<span class="badge" aria-live="polite">{badge}</span>{/if}
+        {#if badge}<span class="badge" aria-live="polite" out:drift>{badge}</span>{/if}
         {#if toast}
-          <div class="toast-dock">
+          <div class="toast-dock" out:drift={{ y: 8 }}>
             <div class="toast" class:toast--error={toast.error} role={toast.error ? "alert" : "status"}>
               <Ico name={toast.icon} size={14} />
               <span class="toast__text">{t(toast.key)}</span>
@@ -393,6 +396,7 @@
         aria-orientation={menu.mode === "row" ? "horizontal" : "vertical"}
         style:left="{menu.x}px"
         style:top="{menu.y}px"
+        style:transform-origin="{menu.from.x - menu.x}px {menu.from.y - menu.y}px"
       >
         {#if menu.mode === "list"}
           {#each ITEMS as item, i (item.cmd)}
@@ -456,7 +460,7 @@
     height: 100%;
     overflow: hidden;
     box-shadow: var(--shadow-lift);
-    transition: opacity var(--dur-fast) var(--ease-out-soft);
+    transition: opacity var(--dur-live) linear; /* Ctrl+wheel */
   }
   .pic img {
     display: block;
@@ -464,7 +468,7 @@
     height: 100%;
     object-fit: contain;
     opacity: 0;
-    transition: opacity var(--dur-base) var(--ease-out-soft);
+    transition: opacity var(--dur-press) ease;
   }
   .pic img.in {
     opacity: 1;
@@ -472,7 +476,7 @@
   .pic__skeleton,
   .skeleton {
     background: var(--color-track);
-    animation: pulse 1.4s var(--ease-in-out) infinite;
+    animation: pulse var(--dur-pulse) ease-in-out infinite;
   }
   .pic__skeleton {
     position: absolute;
@@ -487,11 +491,6 @@
     flex: none;
     width: 240px;
     height: 160px;
-  }
-  @keyframes pulse {
-    50% {
-      opacity: 0.5;
-    }
   }
 
   /* × — an ink circle 24 px in the top-right corner, inset 4 (12 + 4 = 16), on hover only. */
@@ -511,11 +510,7 @@
     color: color-mix(in srgb, var(--color-paper) 78%, transparent);
     box-shadow: var(--shadow-on-lift);
     opacity: 0;
-    transition:
-      opacity var(--dur-fast) var(--ease-out-soft),
-      background-color var(--dur-fast) var(--ease-out-soft),
-      color var(--dur-fast) var(--ease-out-soft),
-      transform var(--dur-fast) var(--ease-out-soft);
+    transition: var(--tr-control);
   }
   .stage:hover .close,
   .close:focus-visible {
@@ -526,7 +521,7 @@
     color: var(--color-paper);
   }
   .close:active {
-    transform: scale(0.9);
+    --press: 0.95;
   }
   .close:focus-visible {
     outline-color: var(--color-paper);
@@ -549,7 +544,7 @@
     white-space: nowrap;
     transform: translate(-50%, -50%);
     pointer-events: none;
-    animation: fade-in var(--dur-fast) var(--ease-out-soft);
+    transition: opacity var(--dur-press) var(--ease-out);
   }
   .toast-dock {
     position: absolute;
@@ -575,7 +570,7 @@
     font-size: var(--text-secondary);
     font-weight: 600;
     white-space: nowrap;
-    animation: fade-in var(--dur-base) var(--ease-out-soft);
+    transition: opacity var(--dur-notice) var(--ease-out);
   }
   .toast--error :global(.ico) {
     color: var(--color-danger);
@@ -585,8 +580,9 @@
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  @keyframes fade-in {
-    from {
+  @starting-style {
+    .badge,
+    .toast {
       opacity: 0;
     }
   }
@@ -638,7 +634,9 @@
     background: var(--color-raised);
     box-shadow: var(--shadow-pop);
     color: var(--color-ink);
-    animation: menu-in var(--dur-base) var(--ease-out-soft);
+    transition:
+      opacity var(--dur-pop) var(--ease-out),
+      transform var(--dur-pop) var(--ease-out);
   }
   .menu--list {
     flex-direction: column;
@@ -654,10 +652,10 @@
   .menu--column {
     flex-direction: column;
   }
-  @keyframes menu-in {
-    from {
+  @starting-style {
+    .menu {
       opacity: 0;
-      transform: translateY(-4px) scale(0.98);
+      transform: scale(0.96);
     }
   }
   .menu__icon {
@@ -671,7 +669,7 @@
     border-radius: 999px;
     background: transparent;
     color: var(--color-ink-2);
-    transition: background-color var(--dur-fast) var(--ease-out-soft);
+    transition: var(--tr-control);
   }
   .menu__icon--active {
     background: var(--color-track);

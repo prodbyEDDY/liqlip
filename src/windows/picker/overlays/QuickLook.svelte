@@ -1047,7 +1047,7 @@
     background: var(--color-track);
     color: var(--color-ink-3);
     font: inherit;
-    transition: background-color var(--dur-fast) var(--ease-out-soft);
+    transition: var(--tr-control);
   }
   .chip:hover {
     background: var(--color-hover);

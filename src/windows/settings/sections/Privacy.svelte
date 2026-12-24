@@ -240,9 +240,7 @@
     border-radius: var(--radius-2xl);
     background: var(--color-track);
     color: var(--color-ink-2);
-    transition:
-      background-color var(--dur-base) var(--ease-out-soft),
-      color var(--dur-base) var(--ease-out-soft);
+    transition: var(--tr-control);
   }
   .state--paused {
     background: var(--color-ink);

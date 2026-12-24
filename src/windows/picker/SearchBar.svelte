@@ -402,7 +402,6 @@
     background: var(--color-track);
     font-size: var(--text-secondary);
     white-space: nowrap;
-    animation: pop-select 170ms var(--ease-out-soft);
   }
   .chip__key {
     color: var(--color-ink-3);
@@ -427,9 +426,7 @@
     border-radius: 999px;
     background: transparent;
     color: var(--color-ink-3);
-    transition:
-      background-color var(--dur-fast) var(--ease-out-soft),
-      color var(--dur-fast) var(--ease-out-soft);
+    transition: var(--tr-control);
   }
   .chip__x:hover {
     background: var(--color-hover);
@@ -460,10 +457,7 @@
     border-radius: 999px;
     background: var(--color-track);
     color: var(--color-ink-2);
-    transition:
-      background-color var(--dur-fast) var(--ease-out-soft),
-      color var(--dur-fast) var(--ease-out-soft),
-      transform var(--dur-fast) var(--ease-out-soft);
+    transition: var(--tr-control);
   }
   .hdrbtn--ghost {
     background: transparent;
@@ -481,7 +475,7 @@
     background: var(--color-track);
   }
   .hdrbtn:active {
-    transform: scale(0.94);
+    --press: 0.95;
   }
 
   /* Autocomplete: a raised list with the layer-menu geometry (r22 · pad 6 · 32 px capsule
@@ -501,13 +495,6 @@
     background: var(--color-raised);
     box-shadow: var(--shadow-pop);
     list-style: none;
-    animation: suggest-in var(--dur-base) var(--ease-out-soft);
-  }
-  @keyframes suggest-in {
-    from {
-      opacity: 0;
-      transform: translateY(-4px) scale(0.98);
-    }
   }
   .suggest__item {
     display: flex;

@@ -147,28 +147,20 @@
     border-radius: var(--r-popover);
     background: var(--color-raised);
     box-shadow: var(--shadow-pop);
-    animation: pop-in var(--dur-base) var(--ease-liquid);
+    transform-origin: 16px 0; /* its 32 px button */
+    transition:
+      opacity var(--dur-pop) var(--ease-out),
+      transform var(--dur-pop) var(--ease-out);
   }
   .pop--above {
     top: auto;
     bottom: calc(100% + 8px);
-    animation-name: pop-in-up;
+    transform-origin: 16px 100%;
   }
-  @keyframes pop-in {
-    from {
-      opacity: 0;
-      transform: translateY(-4px) scale(0.98);
-    }
-  }
-  @keyframes pop-in-up {
-    from {
-      opacity: 0;
-      transform: translateY(4px) scale(0.98);
-    }
-  }
-  @media (prefers-reduced-motion: reduce) {
+  @starting-style {
     .pop {
-      animation: none;
+      opacity: 0;
+      transform: scale(0.96);
     }
   }
   .pop__grid {
@@ -190,13 +182,17 @@
     border: 0;
     border-radius: 999px;
     background: var(--sw);
-    transition: transform var(--dur-fast) var(--ease-out-soft);
+    transition:
+      transform var(--dur-press) var(--ease-out),
+      scale var(--dur-press) var(--ease-out);
   }
-  .sw:hover {
-    transform: scale(1.08);
+  @media (hover: hover) and (pointer: fine) {
+    .sw:hover {
+      transform: scale(1.08);
+    }
   }
   .sw:active {
-    transform: scale(0.94);
+    --press: 0.95;
   }
   .sw__check {
     display: inline-flex;
@@ -260,7 +256,7 @@
     border-radius: 999px;
     background: var(--color-track);
     color: var(--color-ink-2);
-    transition: background-color var(--dur-fast) var(--ease-out-soft);
+    transition: var(--tr-control);
   }
   .custom:hover .custom__icon {
     background: var(--color-hover);

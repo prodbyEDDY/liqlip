@@ -9,6 +9,7 @@
   import Kbd from "$lib/components/Kbd.svelte";
   import Toast from "$lib/components/Toast.svelte";
   import { t } from "$lib/i18n/index.svelte";
+  import { drift } from "$lib/motion";
 
   let { notice, onclose }: { notice: NoticeData; onclose: () => void } = $props();
 
@@ -16,7 +17,7 @@
   const confirmParts = $derived(t("capture.confirmClose").split("{keys}"));
 </script>
 
-<div class="notice">
+<div class="notice" out:drift={{ y: -8 }}>
   {#if notice.kind === "confirm"}
     <div class="confirm" role="alert">
       <span>{confirmParts[0]}</span><Kbd size="sm" strong>Esc</Kbd>{#if confirmParts[1]}<span>{confirmParts[1]}</span>{/if}
@@ -56,12 +57,14 @@
     font-size: var(--text-row);
     font-weight: 600;
     white-space: nowrap;
-    animation: notice-in var(--dur-slow) var(--ease-liquid);
+    transition:
+      opacity var(--dur-notice) var(--ease-out),
+      transform var(--dur-notice) var(--ease-out);
   }
-  @keyframes notice-in {
-    from {
+  @starting-style {
+    .confirm {
       opacity: 0;
-      transform: translateY(-6px) scale(0.97);
+      transform: translateY(-8px) scale(0.97);
     }
   }
 </style>

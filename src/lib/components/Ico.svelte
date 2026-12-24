@@ -8,14 +8,12 @@
     size?: number;
     /** Extra class(es) forwarded onto the wrapper span. */
     class?: string;
-    /** false for self-animating icons → opts out of the hover-tilt. */
-    tilt?: boolean;
   }
-  let { name, size = 16, class: cls = "", tilt = false }: Props = $props();
+  let { name, size = 16, class: cls = "" }: Props = $props();
 
   const Glyph = $derived(ICONS[name]);
 </script>
 
-<span class="ico {cls}" class:ico--static={!tilt} style="font-size:{size}px" aria-hidden="true">
+<span class="ico {cls}" style="font-size:{size}px" aria-hidden="true">
   <Glyph />
 </span>

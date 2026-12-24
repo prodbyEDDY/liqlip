@@ -1094,8 +1094,8 @@ v1.2), снимается, и берётся следующий — раньше
     │ · CursorLeft(passive hover) · CloseRequested(Alt+F4) · ShowSettings
     │                                                  HideNow (вставка: нативный hide сразу)
     ▼                                                                    │
-  Closing ── 260 мс (HideTimer того же поколения) ──▶ Armed, если hover вкл., иначе Hidden
-    └── Summon в эти 260 мс отменяет скрытие (поколение +1) и открывает снова
+  Closing ── 200 мс (HideTimer того же поколения) ──▶ Armed, если hover вкл., иначе Hidden
+    └── Summon в эти 200 мс отменяет скрытие (поколение +1) и открывает снова
   Open{_, interactive} ── Deactivated (фокус ушёл при keepOpen-вставке / drag-out) ──▶ Open{_, passive}
   Open{Summon, passive} ── Summon(повтор) ──▶ активация: удалась → interactive, отказ → Closing (FIX-10)
 ```
@@ -1136,7 +1136,7 @@ v1.2), снимается, и берётся следующий — раньше
   нативный `hide` сразу, без анимации и без возврата фокуса; идемпотентен (в `Hidden`/`Armed` —
   ничего, в `Closing` после выхода по потере фокуса — тоже прячет сразу); блокирует вызывающего
   ≤ 1 с, работает и с главного потока (`run_on_main_thread` там выполняется сразу). Если hover
-  включён, через 260 мс окно снова взводится.
+  включён, через 200 мс окно снова взводится.
 - **keepOpen-вставка / drag-out** (W1-C): пока `paste::focus::handoff_active()` или
   `paste::dragout::active()`, выход по потере фокуса не срабатывает и фокус не возвращается; если
   после них фокус к шелфу не вернулся — `Deactivated`: шелф остаётся открытым и пассивным (клик
@@ -1158,7 +1158,7 @@ v1.2), снимается, и берётся следующий — раньше
 | Alt+F4 | `CloseRequested` | да, если foreground пуст/шелф |
 | Открытие настроек | `show_settings` закрывает шелф до показа окна настроек | нет |
 
-Закрытие: `picker:close` → окно click-through → через 260 мс нативный `hide` (или повторное
+Закрытие: `picker:close` → окно click-through → через 200 мс нативный `hide` (или повторное
 взведение). Почему опрос, а не хук мыши: пассивный шелф не получает `Focused(false)`, а клики по
 прозрачному bleed приходят в webview; LL-хуки зарезервированы за движком хоткеев (§8).
 
@@ -1214,7 +1214,7 @@ SWP_NOACTIVATE)` и прячется `ShowWindow(SW_HIDE)`; tao `show()` не в
 `copied` (focus_lost/нет цели) и `elevated`; очередь на пути хоткея — `stack_empty`; хоткеи паузы и
 пропуска — `paused`/`resumed`/`skip_next`. Фронт — `src/windows/hud/` (капсула 999px не шире 392 px — W3-D: самая длинная фраза, RU «Окно
 администратора — нажмите» + «Ctrl+Shift+V», 379 px, раньше резалась до «нажм…»; `--shadow-pop`,
-иконка + текст, `{keys}` → чип `Kbd`, вход 190 мс liquid, выход 170 мс, reduced-motion без
+иконка + текст, `{keys}` → чип `Kbd`, вход 240 мс, выход 140 мс, reduced-motion без
 движения; превью `/hud.html?kind=copied|elevated|stack_empty|paused|resumed|skip_next`,
 `&text=Shift%2BInsert`, `?demo=1`). **`HudShow.text`** (уточнено W2-F, FIX-07) — подпись чипа
 `{keys}`: сочетание вставки целевого приложения (§6.6); нет `text` — `hud.pasteKeys` («Ctrl+V»).
@@ -1233,7 +1233,7 @@ SWP_NOACTIVATE)` и прячется `ShowWindow(SW_HIDE)`; tao `show()` не в
   `QueryDisplayConfig` + `DisplayConfigGetDeviceInfo` GET_SOURCE_NAME/GET_TARGET_NAME), иначе имя
   устройства без `\\.\`; основной первым, затем по расположению.
 - Фронт шелфа: в закрытом состоянии и до первого `picker:open` **ничего не рисует** (взведённое окно
-  видимо, прозрачно и click-through); `picker:close` → анимация выхода ≤ 250 мс; клик по фону (bleed)
+  видимо, прозрачно и click-through); `picker:close` → выход ≤ 140 мс; клик по фону (bleed)
   ничего не делает — закрытие ловит Rust. Повторный `picker:open` без `picker:close` (апгрейд hover →
   summon) — обновить `interactive`/`mode`/`target`, не сбрасывая поиск.
 - `picker::on_page_load(app, label)` — повторно шлёт `picker:layout` и (если открыт) `picker:open`
@@ -1568,7 +1568,7 @@ export interface ImportReport { imported: number; skipped: number; folders: numb
 |---|---|---|
 | `clips:changed` | `{ origin: ChangeOrigin; change: 'added'\|'updated'\|'deleted'\|'reset'; ids?: number[] }` | store/capture → picker, settings, shots, editor (W5), все `pin-*` (фильтр по префиксу метки, INT-5) |
 | `picker:open` | `{ mode: 'summon'\|'hover'; target: TargetInfo \| null; interactive: boolean }` | picker → picker |
-| `picker:close` | `{}` | picker → picker (освободить строки через 260 мс) |
+| `picker:close` | `{}` | picker → picker (освободить строки через 200 мс) |
 | `picker:layout` | `{ position; centerRow; width; height; bleed }` | picker → picker |
 | `capture:status` | `CaptureStatus` | capture → picker, settings |
 | `stack:changed` | `Stack` | paste → picker |
@@ -3754,7 +3754,7 @@ INT-5: одна на оверлей, QAO, окно редактора и мен�
   области W6-B зажимает — карточки тогда ужимаются (flex), не ниже 96.
 - **Когда шлётся высота.** Рост — сразу при `shot:added` (в том числе при вытеснении, когда высота та
   же — W6-B может переставить окно к монитору нового снимка); уменьшение — через 220 мс (уход
-  карточки 160 мс + сдвиг соседей 200 мс, чтобы верх не обрезался); пустая стопка → `shots_hud_hide()`
+  карточки 140 мс + сдвиг соседей 200 мс, чтобы верх не обрезался); пустая стопка → `shots_hud_hide()`
   после той же паузы.
 - **Стопка** (`stack.ts`, основа — LT `stack.ts`): до 4, новая снизу, пятая вытесняет самую старую.
   Ключ карточки — `clip:<id>`, при `clip: null` — `tmp:<tempPath>`. Та же запись ещё раз (снимок,

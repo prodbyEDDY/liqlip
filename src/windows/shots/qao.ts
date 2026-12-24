@@ -77,7 +77,7 @@ export interface PointerPoint {
 
 /** A press moves more than this (px) → it is a drag-out, not a click. */
 export const DRAG_PX = 6;
-/** The window shrinks after the leaving card's exit and its neighbours' slide (160 / 200 ms). */
+/** The window shrinks after the leaving card's exit and its neighbours' slide (`duration.exit` / `duration.move`: 140 / 200 ms). */
 export const SHRINK_MS = 220;
 export const TOAST_MS = 1600;
 export const TOAST_ERROR_MS = 2600;

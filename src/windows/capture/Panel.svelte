@@ -138,7 +138,7 @@
     background: var(--color-raised);
     box-shadow: var(--shadow-pop);
     color: var(--color-ink);
-    transition: opacity var(--dur-fast) var(--ease-out-soft);
+    transition: opacity var(--dur-press) ease;
   }
   .panel--ghost {
     opacity: 0.25;
@@ -205,10 +205,7 @@
     border-radius: 999px;
     background: transparent;
     color: var(--color-ink-2);
-    transition:
-      background-color var(--dur-fast) var(--ease-out-soft),
-      color var(--dur-fast) var(--ease-out-soft),
-      transform var(--dur-fast) var(--ease-out-soft);
+    transition: var(--tr-control);
   }
   .act:hover:not(:disabled, [aria-disabled="true"]) {
     background: var(--color-track);
@@ -216,7 +213,6 @@
   }
   .act:active:not(:disabled, [aria-disabled="true"]) {
     background: var(--color-hover);
-    transform: scale(0.97);
   }
   /* OCR off is aria-disabled (not disabled), so its tooltip still explains why */
   .act:disabled,

@@ -204,16 +204,10 @@
     font: inherit;
     font-size: var(--text-secondary);
     font-weight: 600;
-    transition:
-      background-color var(--dur-fast) var(--ease-out-soft),
-      color var(--dur-fast) var(--ease-out-soft),
-      transform var(--dur-fast) var(--ease-out-soft);
+    transition: var(--tr-control);
   }
   .status__btn:hover {
     background: var(--color-hover);
-  }
-  .status__btn:active {
-    transform: scale(0.96);
   }
   .status__n {
     font-variant-numeric: tabular-nums;
@@ -223,12 +217,6 @@
     height: 6px;
     border-radius: 999px;
     background: var(--color-ink);
-    animation: collect-pulse 1.6s var(--ease-in-out) infinite;
-  }
-  @keyframes collect-pulse {
-    50% {
-      opacity: 0.25;
-    }
   }
   .status__btn--drop {
     transform: scale(1.04);

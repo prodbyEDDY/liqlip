@@ -19,6 +19,7 @@
   import EmptyState from "$lib/components/EmptyState.svelte";
   import Skeleton from "$lib/components/Skeleton.svelte";
   import Toast from "$lib/components/Toast.svelte";
+  import { drift } from "$lib/motion";
   import type { IconName } from "$lib/icons";
   import { isBrowserShortcut } from "$lib/browserKeys";
   import { t } from "$lib/i18n/index.svelte";
@@ -379,7 +380,7 @@
   </main>
 
   {#if toast}
-    <div class="toasts" aria-live="polite">
+    <div class="toasts" aria-live="polite" out:drift={{ y: 8 }}>
       <Toast message={toast.message} icon={toast.icon} error={toast.error} onClose={() => (toast = null)} />
     </div>
   {/if}
@@ -426,7 +427,7 @@
   .bar__tools {
     display: inline-flex;
     min-width: 0;
-    transition: opacity var(--dur-base) var(--ease-out-soft);
+    transition: opacity var(--dur-press) ease;
   }
   .bar__tools--tools {
     grid-area: tools;
@@ -480,16 +481,13 @@
     background: var(--color-raised);
     box-shadow: var(--shadow-card);
     color: var(--color-ink);
-    transition:
-      background-color var(--dur-fast) var(--ease-out-soft),
-      transform var(--dur-fast) var(--ease-out-soft),
-      opacity var(--dur-fast) var(--ease-out-soft);
+    transition: var(--tr-control);
   }
   .act:hover:not(:disabled) {
     background: color-mix(in srgb, var(--color-ink) 6%, var(--color-raised));
   }
   .act:active:not(:disabled) {
-    transform: scale(0.95);
+    --press: 0.95;
   }
   .act:disabled {
     opacity: 0.45;

@@ -301,6 +301,7 @@
     opacity: 0.5;
   }
   .item {
+    --press: 1; /* a wide row answers with its fill */
     display: flex;
     flex-direction: column;
     gap: 2px;
@@ -313,7 +314,7 @@
     color: var(--color-ink);
     font: inherit;
     text-align: left;
-    transition: background-color var(--dur-fast) var(--ease-out-soft);
+    transition: var(--tr-control);
   }
   .item:hover {
     background: var(--color-track);

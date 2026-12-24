@@ -253,7 +253,6 @@
   .tile {
     position: absolute;
     border-radius: var(--r-card);
-    transition: transform var(--dur-fast) var(--ease-out-soft);
   }
   /* The current card lifts 2 px (transform: neighbours never move). */
   .tile:has(> :global(.card.is-current)) {
@@ -298,8 +297,11 @@
     font-weight: 600;
     box-shadow: var(--shadow-pop);
     transform: translateX(-50%);
-    animation: plaque-in var(--dur-base) var(--ease-out-soft);
-    transition: background-color var(--dur-fast) var(--ease-out-soft);
+    transition:
+      opacity var(--dur-notice) var(--ease-out),
+      transform var(--dur-notice) var(--ease-out),
+      scale var(--dur-press) var(--ease-out),
+      background-color var(--dur-press) ease;
   }
   .plaque:hover {
     background: var(--color-ink-hover);
@@ -314,10 +316,10 @@
     text-decoration: underline;
     text-underline-offset: 2px;
   }
-  @keyframes plaque-in {
-    from {
+  @starting-style {
+    .plaque {
       opacity: 0;
-      transform: translate(-50%, -6px);
+      transform: translate(-50%, -8px);
     }
   }
 </style>

@@ -66,14 +66,14 @@
     </span>
     {#if !starter}
       <button type="button" class="more" aria-expanded={open} aria-controls="{uid}-d" aria-label={t("settings.dict.model.detailsName", { name: model.name })} title={t("settings.dict.model.details")} onclick={() => (open = !open)}>
-        <Ico name={open ? "chevronUp" : "chevronDown"} size={14} />
+        <span class="more__chev" class:more__chev--open={open}><Ico name="chevronDown" size={14} /></span>
       </button>
     {/if}
   </div>
   <ModelProgress {model} />
   {#if starter}<ModelActions {model} starter {onUse} {onDownload} />{/if}
   {#if open}
-    <dl class="details" id="{uid}-d">
+    <dl class="details reveal" id="{uid}-d">
       <dt>{t("settings.dict.model.languages")}</dt>
       <dd>
         {model.languages.map((c, i) => (i === 0 ? langTitle(c) : langName(c))).join(", ")}{model.languageCount > model.languages.length
@@ -200,13 +200,18 @@
     border-radius: 999px;
     background: transparent;
     color: var(--color-ink-3);
-    transition:
-      background-color var(--dur-fast) var(--ease-out-soft),
-      color var(--dur-fast) var(--ease-out-soft);
+    transition: var(--tr-control);
   }
   .more:hover {
     background: var(--color-track);
     color: var(--color-ink);
+  }
+  .more__chev {
+    display: inline-flex;
+    transition: transform var(--dur-move) var(--ease-in-out);
+  }
+  .more__chev--open {
+    transform: rotate(180deg);
   }
   .more:active {
     background: var(--color-selected);

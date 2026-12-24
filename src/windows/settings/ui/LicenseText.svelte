@@ -41,7 +41,7 @@
 </script>
 
 {#if open}
-  <div class="lic" {id}>
+  <div class="lic reveal" {id}>
     {#if status === "ready"}
       <pre class="lic__text selectable" role="region" aria-label={label} use:scrollFade>{text}</pre>
     {:else if status === "error"}

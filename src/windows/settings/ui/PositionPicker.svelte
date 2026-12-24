@@ -77,10 +77,7 @@
     background: transparent;
     color: var(--color-ink-2);
     font: inherit;
-    transition:
-      background-color var(--dur-fast) var(--ease-out-soft),
-      box-shadow var(--dur-fast) var(--ease-out-soft),
-      color var(--dur-fast) var(--ease-out-soft);
+    transition: var(--tr-control);
   }
   .pos__item:hover:not(.pos__item--sel) {
     background: var(--color-track);
@@ -101,7 +98,7 @@
   }
   .pos__shelf {
     fill: color-mix(in srgb, var(--color-ink) 28%, transparent);
-    transition: fill var(--dur-fast) var(--ease-out-soft);
+    transition: fill var(--dur-press) ease;
   }
   .pos__item:hover .pos__shelf {
     fill: color-mix(in srgb, var(--color-ink) 45%, transparent);

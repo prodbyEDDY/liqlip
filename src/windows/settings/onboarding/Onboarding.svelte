@@ -44,12 +44,17 @@
   );
   let current = $state<Step>("welcome");
   const index = $derived(Math.max(0, steps.indexOf(current)));
+  /** Where the last move went: 1 — on, −1 — back. */
+  let dir = $state(1);
+  /** The meter at step `i`, as a shift of the full bar (−100 — empty). */
+  const done = (i: number) => (Math.min(steps.length, Math.max(0, i + 1)) / steps.length - 1) * 100;
 
   const s = $derived(settings.value!);
   const summon = $derived(s.hotkeys.summon);
   const summonKeys = $derived(comboKeys(summon).map((k) => (k === "Super" ? "Win" : k)));
 
   function go(delta: number) {
+    dir = delta;
     const next = steps[index + delta];
     if (next) current = next;
   }
@@ -149,10 +154,10 @@
 
   <main class="ob__main" aria-labelledby={titleId}>
     {#key current}
-      <section class="ob__body">
+      <section class="ob__body" style:--dir={dir}>
         <div class="ob__meta">
           <p class="ob__count">{t("onboarding.progress", { n: index + 1, total: steps.length })}</p>
-          <span class="ob__bar" aria-hidden="true"><span style:width="{((index + 1) / steps.length) * 100}%"></span></span>
+          <span class="ob__bar" aria-hidden="true"><span style:--from="{done(index - dir)}%" style:transform="translateX({done(index)}%)"></span></span>
         </div>
         {#if current === "welcome"}
           <div class="ob__icon ob__icon--brand squircle"><BrandMark size={32} /></div>
@@ -343,9 +348,7 @@
     padding: 0 12px 0 8px;
     border-radius: 999px;
     color: var(--color-ink-2);
-    transition:
-      background-color var(--dur-base) var(--ease-out-soft),
-      color var(--dur-base) var(--ease-out-soft);
+    transition: var(--tr-control);
   }
   .ob__step--cur {
     background: var(--color-raised);
@@ -392,12 +395,31 @@
     padding: 32px max(32px, calc((100% - 536px) / 2)) 24px;
     overflow-y: auto;
     mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent);
-    animation: step-in var(--dur-base) var(--ease-out-soft);
   }
-  @keyframes step-in {
-    from {
+  /* A step is seen once: its parts arrive one after another from the side the user is going to.
+     The delays are shares of the token, so from the keyboard they are 0 too; the footer is
+     outside, nothing waits for the cascade. */
+  .ob__body > :global(:not(.ob__meta)) {
+    transition:
+      opacity var(--dur-modal) var(--ease-out),
+      transform var(--dur-modal) var(--ease-out);
+  }
+  .ob__body > :global(:nth-child(3)) {
+    transition-delay: calc(var(--dur-modal) * 0.15);
+  }
+  .ob__body > :global(:nth-child(4)) {
+    transition-delay: calc(var(--dur-modal) * 0.28);
+  }
+  .ob__body > :global(:nth-child(n + 5)) {
+    transition-delay: calc(var(--dur-modal) * 0.38);
+  }
+  @starting-style {
+    .ob__body > :global(:not(.ob__meta)) {
       opacity: 0;
-      transform: translateX(8px);
+      transform: translateX(calc(12px * var(--dir)));
+    }
+    .ob__bar span {
+      transform: translateX(var(--from)) !important; /* over the inline end value */
     }
   }
   /* "Step 2 of 5" with a contained capsule meter (never an edge-to-edge strip). */
@@ -426,7 +448,7 @@
     height: 100%;
     border-radius: 999px;
     background: var(--color-ink);
-    transition: width var(--dur-slow) var(--ease-out-soft);
+    transition: transform var(--dur-move) var(--ease-in-out);
   }
   .ob__icon {
     display: flex;

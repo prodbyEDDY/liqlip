@@ -410,11 +410,7 @@
     font-size: var(--text-secondary);
     font-weight: 600;
     white-space: nowrap;
-    transition:
-      background-color var(--dur-fast) var(--ease-out-soft),
-      color var(--dur-fast) var(--ease-out-soft),
-      transform var(--dur-fast) var(--ease-out-soft),
-      opacity var(--dur-fast) var(--ease-out-soft);
+    transition: var(--tr-control);
   }
   .pill:has(:global(.ico)) {
     padding-left: 10px;
@@ -422,9 +418,6 @@
   .pill:hover {
     background: var(--color-hover);
     color: var(--color-ink);
-  }
-  .pill:active {
-    transform: scale(0.97);
   }
   .pill--active,
   .pill--active:hover {

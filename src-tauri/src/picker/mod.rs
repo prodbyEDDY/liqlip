@@ -32,8 +32,10 @@ use std::time::{Duration, Instant};
 use tauri::{AppHandle, Manager, PhysicalPosition, PhysicalSize, WebviewWindow, WindowEvent};
 use win::Hwnd;
 
-/// The webview's exit transition (`--dur-slow` 250 ms) plays before the native hide.
-const HIDE_GRACE: Duration = Duration::from_millis(260);
+/// The webview's exit transition (`--dur-exit` 140 ms, only for a hover-opened shelf) and a
+/// margin for IPC and a late frame, before the native hide. Equal to `RELEASE_MS` in
+/// src/windows/picker/shelf.svelte.ts (tests/motion.test.mjs).
+const HIDE_GRACE: Duration = Duration::from_millis(200);
 
 pub(crate) struct Shared {
     pub m: Machine,

@@ -32,7 +32,7 @@
     {/if}
   </div>
   <div class="prog__bar" class:prog__bar--indeterminate={!progress || progress.total === 0}>
-    <span style:width="{pct}%"></span>
+    <span style:transform="translateX({pct - 100}%)"></span>
   </div>
 </div>
 
@@ -68,11 +68,11 @@
     height: 100%;
     border-radius: 999px;
     background: var(--color-ink);
-    transition: width var(--dur-slow) var(--ease-out-soft);
+    transition: transform var(--dur-progress) linear;
   }
   .prog__bar--indeterminate span {
-    width: 30% !important;
-    animation: prog-slide 1.2s var(--ease-in-out) infinite;
+    width: 30%;
+    animation: prog-slide var(--dur-pulse) ease-in-out infinite;
   }
   @keyframes prog-slide {
     from {

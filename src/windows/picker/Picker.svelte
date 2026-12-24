@@ -73,7 +73,7 @@
 <!-- Closed (and before the first `picker:open`): nothing is rendered — the armed hover window
      is visible, transparent and click-through, so any pixel would show at the screen edge. -->
 {#if shelf.rendered}
-<div class="stage" class:stage--open={shelf.shown} data-edge={shelf.layout.position} style="--bleed:{shelf.layout.bleed}px">
+<div class="stage" class:stage--open={shelf.shown} class:stage--slide={shelf.mode === "hover"} data-edge={shelf.layout.position} style="--bleed:{shelf.layout.bleed}px">
   <section
     bind:this={panel}
     class="panel squircle"
@@ -85,7 +85,7 @@
   >
     <SearchBar />
     {#if shelf.paused}
-      <div class="banner" role="status">
+      <div class="banner reveal" role="status">
         <span class="banner__icon"><Ico name="pause" size={14} /></span>
         <span class="banner__text" title={pausedText}>{pausedText}</span>
         <button type="button" class="banner__btn" onmousedown={(e) => e.preventDefault()} onclick={() => void shelf.resume()}>
@@ -170,40 +170,36 @@
     box-shadow: var(--shadow-summoned);
     opacity: 0;
     pointer-events: none;
-    /* Exit: the soft ease (a dismiss never bounces). */
-    transition:
-      transform var(--dur-base) var(--ease-in-out),
-      opacity var(--dur-base) var(--ease-out-soft);
   }
-  .stage[data-edge="center"] .panel {
-    transform: scale(0.92);
-  }
-  /* Edges slide out of the docked screen edge (no overshoot: it would open a gap at the edge). */
-  .stage[data-edge="left"] .panel {
-    transform: translateX(calc(-100% - 4px));
-  }
-  .stage[data-edge="right"] .panel {
-    transform: translateX(calc(100% + 4px));
-  }
-  .stage[data-edge="top"] .panel {
-    transform: translateY(calc(-100% - 4px));
-  }
-  .stage[data-edge="bottom"] .panel {
-    transform: translateY(calc(100% + 4px));
-  }
-  .stage--open[data-edge] .panel {
+  /* Summoned by the hotkey (hundreds of times a day) the shelf is simply there, and simply gone:
+     no transition. Opened by the pointer at the screen edge it slides out of that edge, so the
+     edge explains itself; it leaves faster (`--dur-exit`; HIDE_GRACE in picker/mod.rs and
+     RELEASE_MS in shelf.svelte.ts wait for it). */
+  .stage--open .panel {
     opacity: 1;
     pointer-events: auto;
-    transform: translate(0, 0) scale(1);
-    transition:
-      transform var(--dur-slow) var(--ease-out-soft),
-      opacity var(--dur-fast) var(--ease-out-soft);
   }
-  /* Centre: summoned, never hovered — it settles with the liquid overshoot. */
-  .stage--open[data-edge="center"] .panel {
+  .stage--slide .panel {
     transition:
-      transform var(--dur-slow) var(--ease-liquid),
-      opacity var(--dur-base) var(--ease-out-soft);
+      transform var(--dur-exit) var(--ease-out),
+      opacity var(--dur-exit) var(--ease-out);
+  }
+  .stage--slide.stage--open .panel {
+    transition:
+      transform var(--dur-notice) var(--ease-drawer),
+      opacity var(--dur-press) var(--ease-out);
+  }
+  .stage--slide[data-edge="left"]:not(.stage--open) .panel {
+    transform: translateX(calc(-100% - 4px));
+  }
+  .stage--slide[data-edge="right"]:not(.stage--open) .panel {
+    transform: translateX(calc(100% + 4px));
+  }
+  .stage--slide[data-edge="top"]:not(.stage--open) .panel {
+    transform: translateY(calc(-100% - 4px));
+  }
+  .stage--slide[data-edge="bottom"]:not(.stage--open) .panel {
+    transform: translateY(calc(100% + 4px));
   }
 
   /* "Recording is paused · Resume" under the search (SPEC §2.4.4, §3.13): a 32 px capsule
@@ -220,13 +216,6 @@
     background: var(--color-track);
     color: var(--color-ink-2);
     font-size: var(--text-secondary);
-    animation: banner-in var(--dur-base) var(--ease-out-soft);
-  }
-  @keyframes banner-in {
-    from {
-      opacity: 0;
-      transform: translateY(-4px);
-    }
   }
   .banner__icon {
     display: inline-flex;
@@ -255,15 +244,12 @@
     font: inherit;
     font-size: var(--text-secondary);
     font-weight: 600;
-    transition:
-      background-color var(--dur-fast) var(--ease-out-soft),
-      transform var(--dur-fast) var(--ease-out-soft);
+    transition: var(--tr-control);
   }
   .banner__btn:hover {
     background: var(--color-ink-hover);
   }
   .banner__btn:active {
     background: var(--color-ink-active);
-    transform: scale(0.97);
   }
 </style>

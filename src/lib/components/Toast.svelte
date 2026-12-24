@@ -54,13 +54,15 @@
     background: var(--color-raised);
     box-shadow: var(--shadow-pop);
     color: var(--color-ink);
-    animation: toast-in var(--dur-slow) var(--ease-out-soft);
+    transition:
+      opacity var(--dur-notice) var(--ease-out),
+      transform var(--dur-notice) var(--ease-out);
   }
   .toast:not(:has(button)) {
     padding-right: 16px;
   }
-  @keyframes toast-in {
-    from {
+  @starting-style {
+    .toast {
       opacity: 0;
       transform: translateY(8px) scale(0.97);
     }
@@ -94,10 +96,7 @@
     border: 0;
     border-radius: 999px;
     font: inherit;
-    transition:
-      background-color var(--dur-fast) var(--ease-out-soft),
-      color var(--dur-fast) var(--ease-out-soft),
-      transform var(--dur-fast) var(--ease-out-soft);
+    transition: var(--tr-control);
   }
   .toast__action {
     padding: 0 13px;
@@ -111,7 +110,6 @@
   }
   .toast__action:active {
     background: var(--color-ink-active);
-    transform: scale(0.97);
   }
   .toast__close {
     width: var(--h-md);

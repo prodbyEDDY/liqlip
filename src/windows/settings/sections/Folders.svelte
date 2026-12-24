@@ -314,9 +314,7 @@
     flex: 1 1 auto;
   }
   .folder {
-    transition:
-      background-color var(--dur-fast) var(--ease-out-soft),
-      opacity var(--dur-fast) var(--ease-out-soft);
+    transition: var(--tr-control);
   }
   .folder:hover {
     background: var(--color-track);
@@ -330,7 +328,7 @@
     color: var(--color-ink-3);
     opacity: 0;
     cursor: grab;
-    transition: opacity var(--dur-fast) var(--ease-out-soft);
+    transition: opacity var(--dur-press) ease;
   }
   .folder:hover .folder__grip,
   .folder:focus-within .folder__grip {
@@ -341,6 +339,7 @@
     color: var(--color-ink-2);
   }
   .folder__name {
+    --press: 1;
     flex: 1 1 auto;
     min-width: 0;
     padding: 4px 0;
@@ -369,7 +368,7 @@
     display: inline-flex;
     gap: 2px;
     opacity: 0;
-    transition: opacity var(--dur-fast) var(--ease-out-soft);
+    transition: opacity var(--dur-press) ease;
   }
   .folder:hover .folder__tools,
   .folder:focus-within .folder__tools {
@@ -385,9 +384,7 @@
     border-radius: 999px;
     background: transparent;
     color: var(--color-ink-3);
-    transition:
-      background-color var(--dur-fast) var(--ease-out-soft),
-      color var(--dur-fast) var(--ease-out-soft);
+    transition: var(--tr-control);
   }
   .tool:hover {
     background: var(--color-hover);

@@ -83,10 +83,7 @@
     border-radius: 999px;
     background: transparent;
     color: var(--color-ink-2);
-    transition:
-      background-color var(--dur-fast) var(--ease-out-soft),
-      color var(--dur-fast) var(--ease-out-soft),
-      transform var(--dur-fast) var(--ease-out-soft);
+    transition: var(--tr-control);
   }
   .tb__btn:hover:not(:disabled) {
     background: var(--color-track);
@@ -94,7 +91,7 @@
   }
   .tb__btn:active:not(:disabled) {
     background: var(--color-hover);
-    transform: scale(0.94);
+    --press: 0.95;
   }
   .tb__btn.is-on {
     background: var(--color-ink);

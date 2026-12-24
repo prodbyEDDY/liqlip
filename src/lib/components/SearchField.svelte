@@ -58,7 +58,7 @@
     border-radius: 999px;
     background: var(--color-track);
     color: var(--color-ink-3);
-    transition: background-color var(--dur-fast) var(--ease-out-soft);
+    transition: var(--tr-control);
   }
   .field:not(:has(.field__clear)) {
     padding-right: 14px;
@@ -104,7 +104,7 @@
     border-radius: 999px;
     background: transparent;
     color: var(--color-ink-3);
-    transition: background-color var(--dur-fast) var(--ease-out-soft);
+    transition: var(--tr-control);
   }
   .field__clear:hover {
     background: var(--color-hover);

@@ -10,8 +10,7 @@
   // and a shot kept out of history).
   import { onMount, untrack } from "svelte";
   import { flip } from "svelte/animate";
-  import { cubicOut } from "svelte/easing";
-  import { fly } from "svelte/transition";
+  import { quartInOut } from "svelte/easing";
   import { isBrowserShortcut } from "$lib/browserKeys";
   import { refuseDrop } from "$lib/dropGuard";
   import { t } from "$lib/i18n/index.svelte";
@@ -39,7 +38,7 @@
   import { onClipsChanged, onSettingsChanged, onShotAdded, onShotEnd, onShotSession } from "$lib/ipc/events";
   import { isTauri } from "$lib/ipc/runtime";
   import type { Settings, ShotAdded } from "$lib/ipc/types";
-  import { motionDuration } from "$lib/motion";
+  import { drift, duration, motionDuration } from "$lib/motion";
   import { createQao, initialState } from "./qao";
   import ShotCard from "./ShotCard.svelte";
   import { BLEED, GAP } from "./stack";
@@ -171,9 +170,9 @@
       {#each qs.items as shot (shot.key)}
         <div
           class="slot"
-          animate:flip={{ duration: motionDuration(200), easing: cubicOut }}
-          in:fly={{ y: 24, duration: motionDuration(220), opacity: 0 }}
-          out:fly={{ x: 24 * side, duration: motionDuration(160), opacity: 0 }}
+          animate:flip={{ duration: motionDuration(duration.move), easing: quartInOut }}
+          in:drift|global={{ y: 24, duration: duration.notice }}
+          out:drift|global={{ x: 24 * side }}
         >
           <ShotCard {shot} {qao} ocr={qs.ocr} dragging={qs.dragging === shot.key} />
         </div>

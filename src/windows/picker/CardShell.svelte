@@ -144,10 +144,8 @@
     background: var(--color-card);
     outline: none;
     cursor: grab;
-    transition:
-      background-color var(--dur-fast) var(--ease-out-soft),
-      box-shadow var(--dur-fast) var(--ease-out-soft),
-      opacity var(--dur-fast) var(--ease-out-soft);
+    /* No transition: hovering and the arrow keys sweep over cards all day long — the state
+       must be where the eye and the finger already are. */
   }
   .card.is-hovered {
     background: var(--color-card-hover);
@@ -193,7 +191,6 @@
     background: var(--color-ink);
     color: var(--color-paper);
     box-shadow: var(--shadow-on-lift);
-    animation: pop-select 170ms var(--ease-out-soft);
   }
   .card__mark--digit {
     font-family: var(--font-mono);

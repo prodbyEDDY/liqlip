@@ -88,10 +88,10 @@
 
 <style>
   .page {
-    animation: page-in var(--dur-base) var(--ease-out-soft);
+    transition: opacity var(--dur-pop) var(--ease-out);
   }
-  @keyframes page-in {
-    from {
+  @starting-style {
+    .page {
       opacity: 0;
     }
   }

@@ -6,7 +6,7 @@
 //   never flashes. Keys that act on a record wait for the answer (`shelf.settle`).
 // - At most one "load more" request is in flight; appended pages are de-duplicated by id
 //   (a record raised to the top by a re-copy can reappear in a later page).
-// - `release()` drops the rows when the shelf is closed (called 260 ms after `picker:close`,
+// - `release()` drops the rows when the shelf is closed (called 200 ms after `picker:close`,
 //   after the exit animation), so the hidden window holds nothing.
 import { clipsList, snippetsList } from "$lib/ipc/commands";
 import { errorCode } from "$lib/ipc/errors";

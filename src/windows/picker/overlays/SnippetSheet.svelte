@@ -324,7 +324,7 @@
     font-size: var(--text-row);
     font-weight: 600;
     outline: none;
-    transition: background-color var(--dur-fast) var(--ease-out-soft);
+    transition: var(--tr-control);
   }
   .name:hover:not(:focus) {
     background: var(--color-hover);
@@ -404,9 +404,7 @@
     color: var(--color-ink-2);
     font-family: var(--font-mono);
     font-size: var(--text-meta);
-    transition:
-      background-color var(--dur-fast) var(--ease-out-soft),
-      color var(--dur-fast) var(--ease-out-soft);
+    transition: var(--tr-control);
   }
   .chip:hover:not(:disabled) {
     background: var(--color-hover);

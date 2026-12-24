@@ -79,10 +79,12 @@
     box-shadow:
       0 0 0 1px color-mix(in srgb, var(--color-black) 35%, transparent),
       0 1px 3px color-mix(in srgb, var(--color-black) 35%, transparent);
-    transition: transform var(--dur-fast) var(--ease-out-soft);
+    transition: transform var(--dur-press) var(--ease-out);
   }
-  .handle:hover::after {
-    transform: scale(1.25);
+  @media (hover: hover) and (pointer: fine) {
+    .handle:hover::after {
+      transform: scale(1.25);
+    }
   }
   .chip {
     position: fixed;
@@ -101,7 +103,7 @@
     white-space: nowrap;
     touch-action: none;
     user-select: none;
-    transition: opacity var(--dur-fast) var(--ease-out-soft);
+    transition: opacity var(--dur-press) ease;
   }
   .chip:hover {
     background: color-mix(in srgb, var(--color-ink) 6.5%, var(--color-raised));

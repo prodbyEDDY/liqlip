@@ -66,7 +66,7 @@
     position: relative;
     border-radius: var(--r-field);
     background: var(--color-track);
-    transition: background-color var(--dur-fast) var(--ease-out-soft);
+    transition: var(--tr-control);
   }
   .body:hover:not(:focus-within) {
     background: var(--color-hover);

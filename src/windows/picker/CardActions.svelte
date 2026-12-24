@@ -53,13 +53,6 @@
     border-radius: 999px;
     background: var(--color-ink);
     box-shadow: var(--shadow-on-lift);
-    animation: actions-in var(--dur-fast) var(--ease-out-soft);
-  }
-  @keyframes actions-in {
-    from {
-      opacity: 0;
-      transform: scale(0.92);
-    }
   }
   .actions button {
     display: flex;
@@ -73,17 +66,14 @@
     border-radius: 999px;
     background: transparent;
     color: color-mix(in srgb, var(--color-paper) 78%, transparent);
-    transition:
-      background-color var(--dur-fast) var(--ease-out-soft),
-      color var(--dur-fast) var(--ease-out-soft),
-      transform var(--dur-fast) var(--ease-out-soft);
+    transition: var(--tr-control);
   }
   .actions button:hover {
     background: color-mix(in srgb, var(--color-paper) 18%, transparent);
     color: var(--color-paper);
   }
   .actions button:active {
-    transform: scale(0.9);
+    --press: 0.95;
   }
   .actions button:focus-visible {
     outline-color: var(--color-paper);

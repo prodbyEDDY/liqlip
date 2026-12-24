@@ -62,7 +62,7 @@
   {#if control && stack}<div class="row__below" class:row__below--indent={!!icon}>{@render control(ids)}</div>{/if}
   {#if children}<div class="row__below" class:row__below--indent={!!icon}>{@render children()}</div>{/if}
   {#if error}
-    <div class="row__error squircle" id="{uid}-e" role="alert"><Ico name="warning" size={14} /><span>{error}</span></div>
+    <div class="row__error squircle reveal" id="{uid}-e" role="alert"><Ico name="warning" size={14} /><span>{error}</span></div>
   {/if}
   {#if note}
     <div class="row__note" id="{uid}-n"><Ico name="info" size={14} /><span>{note}</span></div>
@@ -156,12 +156,5 @@
     background: var(--color-track);
     color: var(--color-ink);
     font-weight: 600;
-    animation: err-in var(--dur-base) var(--ease-out-soft);
-  }
-  @keyframes err-in {
-    from {
-      opacity: 0;
-      transform: translateY(-3px);
-    }
   }
 </style>

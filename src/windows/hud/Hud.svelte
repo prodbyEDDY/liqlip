@@ -128,11 +128,15 @@
     font-weight: 600;
     line-height: 1;
     white-space: nowrap;
-    /* No fill-mode: a kept end frame would override the .out transition. */
-    animation: hud-in 190ms var(--ease-liquid);
     transition:
-      opacity 170ms var(--ease-out-soft),
-      transform 170ms var(--ease-out-soft);
+      opacity var(--dur-notice) var(--ease-out),
+      transform var(--dur-notice) var(--ease-out);
+  }
+  @starting-style {
+    .hud {
+      opacity: 0;
+      transform: translateY(6px) scale(0.96);
+    }
   }
   .hud--keys-end {
     padding-right: 8px;
@@ -158,21 +162,17 @@
     font-weight: 700;
     font-variant-numeric: tabular-nums;
     line-height: 1;
-    animation: digit-in 220ms var(--ease-liquid);
+    transition: transform var(--dur-notice) var(--ease-liquid);
   }
-  @keyframes digit-in {
-    from {
-      opacity: 0;
-      transform: scale(0.6);
-    }
-    to {
-      opacity: 1;
-      transform: none;
+  @starting-style {
+    .hud__digit {
+      transform: scale(0.85);
     }
   }
   .hud.out {
     opacity: 0;
-    transform: translateY(4px) scale(0.97);
+    transform: translateY(6px) scale(0.97); /* back the way it came, faster */
+    transition-duration: var(--dur-exit);
   }
   .hud__icon {
     display: inline-flex;
@@ -195,23 +195,5 @@
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
-  }
-  @keyframes hud-in {
-    from {
-      opacity: 0;
-      transform: translateY(6px) scale(0.94);
-    }
-    to {
-      opacity: 1;
-      transform: none;
-    }
-  }
-  /* app.css collapses durations under reduced motion; also drop the movement itself. */
-  @media (prefers-reduced-motion: reduce) {
-    .hud,
-    .hud.out,
-    .hud__digit {
-      transform: none;
-    }
   }
 </style>

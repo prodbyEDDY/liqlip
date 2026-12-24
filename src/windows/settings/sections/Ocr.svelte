@@ -178,7 +178,7 @@
         aria-valuenow={progress.done}
         aria-valuetext={paused ? t("settings.ocr.reindex.paused") : undefined}
       >
-        <div class="progress__bar"><span style:width="{pct}%"></span></div>
+        <div class="progress__bar"><span style:transform="translateX({pct - 100}%)"></span></div>
         <span class="progress__text">
           {#if paused}
             <Ico name="pause" size={12} />{t("settings.ocr.reindex.paused")}
@@ -241,8 +241,8 @@
     border-radius: 999px;
     background: var(--color-ink);
     transition:
-      width var(--dur-slow) var(--ease-out-soft),
-      opacity var(--dur-base) var(--ease-out-soft);
+      transform var(--dur-progress) linear,
+      opacity var(--dur-press) ease;
   }
   .progress--paused .progress__bar span {
     opacity: 0.35;

@@ -181,7 +181,7 @@
     text-overflow: ellipsis;
     white-space: nowrap;
     cursor: text;
-    transition: background-color var(--dur-fast) var(--ease-out-soft);
+    transition: var(--tr-control);
   }
   .cell:hover {
     background: var(--color-hover);

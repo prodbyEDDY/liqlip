@@ -178,9 +178,7 @@
     border-radius: 999px;
     background: transparent;
     color: var(--color-ink-3);
-    transition:
-      background-color var(--dur-fast) var(--ease-out-soft),
-      color var(--dur-fast) var(--ease-out-soft);
+    transition: var(--tr-control);
   }
   .exe__remove:hover:not(:disabled) {
     background: var(--color-hover);

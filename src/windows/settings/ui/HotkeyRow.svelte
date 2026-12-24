@@ -234,7 +234,7 @@
     background: var(--color-track);
     color: var(--color-ink);
     font: inherit;
-    transition: background-color var(--dur-fast) var(--ease-out-soft);
+    transition: var(--tr-control);
   }
   .cap:hover {
     background: var(--color-hover);
@@ -295,7 +295,7 @@
     border: 0;
     border-radius: 999px;
     background: var(--color-track);
-    transition: background-color var(--dur-fast) var(--ease-out-soft);
+    transition: var(--tr-control);
   }
   .chip:hover {
     background: var(--color-hover);
@@ -318,17 +318,12 @@
     font-size: var(--text-secondary);
     font-weight: 600;
     line-height: 1.2;
-    animation: rec-pulse 1.4s var(--ease-in-out) infinite;
+    animation: pulse var(--dur-pulse) ease-in-out infinite;
   }
   .cap__hint {
     color: color-mix(in srgb, var(--color-paper) 70%, transparent);
     font-size: var(--text-meta);
     line-height: 1.2;
-  }
-  @keyframes rec-pulse {
-    50% {
-      opacity: 0.6;
-    }
   }
   .tools {
     display: inline-flex;
@@ -345,9 +340,7 @@
     border-radius: 999px;
     background: transparent;
     color: var(--color-ink-3);
-    transition:
-      background-color var(--dur-fast) var(--ease-out-soft),
-      color var(--dur-fast) var(--ease-out-soft);
+    transition: var(--tr-control);
   }
   .tool:hover {
     background: var(--color-track);

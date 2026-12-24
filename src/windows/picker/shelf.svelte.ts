@@ -49,7 +49,6 @@ import type {
   TargetInfo,
 } from "$lib/ipc/types";
 import { t } from "$lib/i18n/index.svelte";
-import { motionDuration } from "$lib/motion";
 import { feed, PAGE, type FeedSource } from "./feed.svelte";
 import { selection } from "./selection.svelte";
 import { overlays } from "./overlays.svelte";
@@ -57,13 +56,17 @@ import { toasts } from "./toasts.svelte";
 import { view } from "./view.svelte";
 import { buildPills, cyclePill, folderIdOf, folderPillId, pillFilter, type Pill, type PillId } from "./pills";
 import { extractChips, mergeFilters, parseQuery, type ParsedQuery, type QueryContext } from "./query";
+import { setInput } from "$lib/motion/input";
 import { searchTerms } from "./highlight";
 import { swapLayout } from "./layoutSwap";
 import { indexAfterRemoval, navGrid, navigate, rangeBetween, type NavDir } from "./gridNav";
 
 const DEFAULT_LAYOUT: PickerLayout = { position: "center", centerRow: false, width: 760, height: 640, bleed: 72 };
-/** Rows stay painted through the exit animation, then are released (ARCHITECTURE §9.7). */
-const RELEASE_MS = 260;
+/** Rows stay painted through the exit (`--dur-exit`, 140 ms), then are released (ARCHITECTURE
+ *  §9.7). Equal to HIDE_GRACE in picker/mod.rs. */
+const RELEASE_MS = 200;
+/** A summoned shelf waits this long for its first rows before it appears without them. */
+const FIRST_ROWS_MS = 50;
 /** Short: the previous rows stay until the answer, so an extra query costs nothing visible. */
 const SEARCH_DEBOUNCE_MS = 60;
 /** A burst of live changes (copies, retention) becomes one refresh. */
@@ -275,11 +278,13 @@ class Shelf {
     this.open = true;
     this.rendered = true;
     this.#lastKey = this.sourceKey;
-    // Mount in the closed pose, flush layout, then switch to the open pose: the CSS
-    // transition plays without waiting for an animation frame.
+    // Mount in the closed pose, flush layout, then switch to the open pose: the slide of a
+    // hover-opened shelf plays without waiting for an animation frame.
+    if (p.mode === "hover") setInput("pointer");
+    const whole = keep || p.mode === "hover";
     void tick().then(() => {
       void this.panelEl?.getBoundingClientRect();
-      this.shown = this.open;
+      if (whole) this.shown = this.open;
       if (!this.open || !this.interactive) return;
       this.#focusAfterOpen();
       // A remembered search is selected: typing starts a new one instead of continuing the old.
@@ -289,7 +294,15 @@ class Shelf {
       }
     });
     const t0 = performance.now();
-    void this.#reload(keep).then(async () => {
+    const loaded = this.#reload(keep);
+    // Summoned: one finished picture instead of a flash of skeletons — the panel appears with
+    // its cards, or without them if they take longer than a few frames. Keys work meanwhile.
+    if (!whole) {
+      const show = () => (this.shown = this.open);
+      setTimeout(show, FIRST_ROWS_MS);
+      void loaded.then(tick).then(show, show);
+    }
+    void loaded.then(async () => {
       // Cards are in the DOM after the next microtask flush; the browser paints them on the
       // following frame. (Measured without requestAnimationFrame: it is throttled while the
       // window is not composited, which would inflate the number.)
@@ -336,7 +349,7 @@ class Shelf {
       selection.reset();
       this.pendingNew = false;
       this.#lastKey = "";
-    }, motionDuration(RELEASE_MS));
+    }, RELEASE_MS);
   }
 
   /** Esc reached the end of the chain, or the user dismissed: close and give focus back. */

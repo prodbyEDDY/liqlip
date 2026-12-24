@@ -256,12 +256,11 @@
     line-height: var(--text-row--line-height);
   }
   .section {
-    animation: section-in var(--dur-base) var(--ease-out-soft);
+    transition: opacity var(--dur-pop) var(--ease-out);
   }
-  @keyframes section-in {
-    from {
+  @starting-style {
+    .section {
       opacity: 0;
-      transform: translateY(4px);
     }
   }
   .failed {

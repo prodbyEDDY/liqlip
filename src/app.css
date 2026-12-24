@@ -183,17 +183,43 @@
   --focus-ring: 2px solid var(--color-ink);
   --focus-offset: 2px;
 
-  /* Motion primitives (mirrored in src/lib/motion). Motion conveys state, never decorates. */
-  --ease-liquid: cubic-bezier(0.34, 1.24, 0.44, 1); /* slide / morph — pronounced overshoot */
-  --ease-pill: cubic-bezier(0.34, 1.12, 0.42, 1); /* sliding pills — gentle overshoot */
-  --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1); /* fades / content swaps */
-  --ease-emphasized: cubic-bezier(0.2, 0, 0, 1); /* strong decelerate, no overshoot */
-  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1); /* symmetric */
-  --dur-fast: 150ms;
-  --dur-base: 200ms;
-  --dur-slow: 250ms;
-  --dur-pill: 240ms; /* sliding-pill travel */
-  --icon-hover-tilt: 18deg; /* subtle right-tilt on interactive icon hover (opt-in) */
+  /* Motion (docs/design-system.md §6; the JS mirror is src/lib/motion, tests/motion.test.mjs
+     keeps them equal). Components use these tokens only — no raw milliseconds or curves.
+     Curves: ease-out — anything that enters, leaves or answers a press; ease-in-out — what
+     moves from place to place on screen; drawer — a panel sliding out of its edge; liquid
+     (overshoot) — rare moments only; `ease` — colour; `linear` — progress. Never ease-in. */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  --ease-liquid: cubic-bezier(0.34, 1.24, 0.44, 1);
+  --dur-press: 120ms; /* press feedback, hover and state colours */
+  --dur-pop: 160ms; /* menus, popovers, lists, tooltips, unfolded content */
+  --dur-move: 200ms; /* a thumb, a knob, a chevron, a neighbour taking a new place */
+  --dur-modal: 240ms; /* dialogs, sheets, onboarding steps */
+  --dur-notice: 240ms; /* what comes by itself: toasts, HUD, QAO cards, the hover shelf */
+  --dur-exit: 140ms; /* anything leaving: always faster than it came */
+  --dur-live: 100ms; /* following a live value: timer tick, wheel zoom, input level */
+  --dur-progress: 250ms; /* a progress bar between two reports */
+  --dur-spin: 700ms; /* one turn of a spinner */
+  --dur-pulse: 1400ms; /* skeletons, "recording" */
+  --tip-delay: 450ms; /* the first tooltip of a group; the next ones are instant */
+  /* The whole answer of a control: colour + press. Buttons shrink to --press (rule below). */
+  --tr-control:
+    background-color var(--dur-press) ease, color var(--dur-press) ease,
+    opacity var(--dur-press) ease, transform var(--dur-press) var(--ease-out),
+    scale var(--dur-press) var(--ease-out);
+}
+
+/*
+  Keyboard-initiated changes are never animated: they repeat hundreds of times a day and must
+  keep up with the fingers. `trackInput()` (src/lib/motion/input.ts) marks what the user acted
+  with last. Notices, exits of notices and progress are not a direct answer to a key and stay.
+*/
+:root[data-input="key"] {
+  --dur-press: 0ms;
+  --dur-pop: 0ms;
+  --dur-move: 0ms;
+  --dur-modal: 0ms;
 }
 
 /*
@@ -253,7 +279,7 @@
 /*
   App icons = Heroicons outline (local src/lib/heroicons/) via the <Ico> wrapper. The svg
   renders at 1em, so `font-size` (the `size` prop) drives the box and `currentColor` tints
-  the stroke. The hover tilt is opt-in (`tilt` prop).
+  the stroke.
 */
 .ico {
   display: inline-flex;
@@ -262,26 +288,19 @@
   flex: none;
   line-height: 0;
   color: inherit;
-  transition: transform var(--dur-fast) var(--ease-out-soft);
-  transform-origin: center;
 }
 .ico > svg {
   width: 1em;
   height: 1em;
   display: block;
 }
-:where(button, a, summary, label, [role="button"], [role="tab"], [role="radio"], [role="option"]):hover
-  .ico:not(.ico--static) {
-  transform: rotate(var(--icon-hover-tilt));
-}
-@media (prefers-reduced-motion: reduce) {
-  .ico {
-    transition: none;
-  }
-  :where(button, a, summary, label, [role="button"], [role="tab"], [role="radio"], [role="option"]):hover
-    .ico:not(.ico--static) {
-    transform: none;
-  }
+/*
+  Every pressable answers at once: it shrinks a little while it is held (`scale`, not
+  `transform`, so it composes with a component's own transform). Rows of a list answer with
+  their fill only — 3 % of a wide row is a jump — and an anchor of an open list must not move.
+*/
+:where(button:not(:disabled, [aria-disabled="true"], [role="menuitem"], [role="option"], [aria-haspopup="listbox"])):active {
+  scale: var(--press, 0.97);
 }
 
 @layer base {
@@ -392,33 +411,94 @@
   mask-image: linear-gradient(to bottom, transparent 0, #000 var(--fade), #000 calc(100% - var(--fade)), transparent 100%);
 }
 
-/*
-  Selection micro-feedback: ONE fast scale pop when an element becomes the chosen one.
-  ≤ 180 ms, ease-out, no loop. The reduced-motion guard below collapses it.
-*/
-@keyframes pop-select {
-  0% {
-    transform: scale(1);
-  }
-  45% {
-    transform: scale(var(--pop-scale, 1.05));
-  }
-  100% {
-    transform: scale(1);
-  }
+/* Content that unfolds or appears in place (an error under a field, an opened group). */
+.reveal {
+  transition:
+    opacity var(--dur-pop) var(--ease-out),
+    transform var(--dur-pop) var(--ease-out);
 }
-.pop-select {
-  animation: pop-select 170ms var(--ease-out-soft);
+@starting-style {
+  .reveal {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
 }
 
-/* Respect the user's motion preference everywhere. */
+/*
+  Native <dialog>: grows from 97 % with its backdrop and leaves faster than it came. Transitions,
+  so Esc in the middle of the entrance turns it around. `min()`: closed from the keyboard — at once.
+*/
+dialog.modal {
+  --leave: min(var(--dur-exit), var(--dur-modal));
+  opacity: 0;
+  transform: scale(0.97);
+  pointer-events: none;
+  transition:
+    opacity var(--leave) var(--ease-out),
+    transform var(--leave) var(--ease-out),
+    display var(--leave) allow-discrete,
+    overlay var(--leave) allow-discrete;
+}
+dialog.modal[open] {
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+  transition-duration: var(--dur-modal);
+}
+dialog.modal::backdrop {
+  background: rgb(0 0 0 / 0.32);
+  opacity: 0;
+  transition:
+    opacity var(--leave) var(--ease-out),
+    display var(--leave) allow-discrete,
+    overlay var(--leave) allow-discrete;
+}
+dialog.modal[open]::backdrop {
+  opacity: 1;
+  transition-duration: var(--dur-modal);
+}
+@starting-style {
+  dialog.modal[open] {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+  dialog.modal[open]::backdrop {
+    opacity: 0;
+  }
+}
+
+/* Loops: only while something is really going on. */
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes pulse {
+  50% {
+    opacity: 0.5;
+  }
+}
+.spin {
+  display: inline-flex;
+  animation: spin var(--dur-spin) linear infinite;
+}
+
+/*
+  Reduced motion: gentler, not dead. Nothing travels or grows — positions change at once —
+  but fades and colours stay, because they explain what happened. Skeletons hold still; a
+  spinner pulses instead of turning, so "working" is still visible.
+*/
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
-  *::after {
+  *::after,
+  ::backdrop {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
+    transition-property: opacity, color, background-color, fill !important;
     scroll-behavior: auto !important;
+  }
+  .spin {
+    animation: pulse var(--dur-pulse) ease-in-out infinite !important;
   }
 }

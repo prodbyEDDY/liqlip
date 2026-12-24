@@ -29,7 +29,7 @@
       aria-valuemax={100}
       aria-valuenow={pct}
     >
-      <span style:transform="scaleX({pct / 100})"></span>
+      <span style:transform="translateX({pct - 100}%)"></span>
     </div>
     <div class="text">
       {#if phase === "verifying"}
@@ -61,19 +61,13 @@
     height: 100%;
     border-radius: 999px;
     background: var(--color-ink);
-    transform-origin: left;
-    transition: transform var(--dur-slow) linear;
+    transition: transform var(--dur-progress) linear;
   }
   .bar--paused span {
     opacity: 0.35;
   }
   .bar--check span {
-    animation: check 1.2s var(--ease-in-out) infinite;
-  }
-  @keyframes check {
-    50% {
-      opacity: 0.45;
-    }
+    animation: pulse var(--dur-pulse) ease-in-out infinite;
   }
   .text {
     display: flex;

@@ -249,7 +249,7 @@
     font-size: var(--text-panel);
     font-weight: 600;
     outline: none;
-    transition: background-color var(--dur-fast) var(--ease-out-soft);
+    transition: var(--tr-control);
   }
   .name:hover:not(:focus) {
     background: var(--color-hover);
@@ -311,7 +311,7 @@
     vertical-align: text-bottom;
     border-radius: 1px;
     background: var(--color-ink);
-    animation: caret-blink 1.1s steps(1) infinite;
+    animation: caret-blink var(--dur-pulse) steps(1) infinite;
   }
   @keyframes caret-blink {
     50% {

@@ -6,13 +6,19 @@
   import { dialogs } from "../ui.svelte";
 
   let el = $state<HTMLDialogElement>();
-  const spec = $derived(dialogs.current);
+  /** The last question: its words stay in the dialog while it leaves. */
+  let spec = $state.raw(dialogs.current);
   const destructive = $derived(spec?.actions.some((a) => a.variant === "danger") ?? false);
 
+  // Before the DOM update: `autofocus` works on what is there when the dialog opens.
+  $effect.pre(() => {
+    if (dialogs.current) spec = dialogs.current;
+  });
   $effect(() => {
-    if (!el) return;
-    if (spec && !el.open) el.showModal();
-    if (!spec && el.open) el.close();
+    const asked = dialogs.current !== null;
+    if (!el || asked === el.open) return;
+    if (asked) el.showModal();
+    else el.close();
   });
 
   const titleId = $props.id();
@@ -20,7 +26,7 @@
 
 <dialog
   bind:this={el}
-  class="dlg"
+  class="dlg modal"
   aria-labelledby={titleId}
   oncancel={(e) => {
     e.preventDefault();
@@ -66,26 +72,6 @@
     background: var(--color-raised);
     color: var(--color-ink);
     box-shadow: var(--shadow-card-lg);
-  }
-  .dlg[open] {
-    animation: dlg-in var(--dur-slow) var(--ease-liquid);
-  }
-  .dlg::backdrop {
-    background: rgb(0 0 0 / 0.32);
-  }
-  .dlg[open]::backdrop {
-    animation: dlg-fade var(--dur-base) var(--ease-out-soft);
-  }
-  @keyframes dlg-in {
-    from {
-      opacity: 0;
-      transform: scale(0.96);
-    }
-  }
-  @keyframes dlg-fade {
-    from {
-      opacity: 0;
-    }
   }
   .dlg__text {
     padding: 10px 8px 4px;
