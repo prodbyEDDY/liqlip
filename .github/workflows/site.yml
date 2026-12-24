@@ -6,7 +6,7 @@ on:
     branches: [main]
     paths:
       - site/**
-      - src/lib/overlay/**
+      - src/**
       - design/**
       - package.json
       - .github/workflows/site.yml

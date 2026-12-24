@@ -6,19 +6,20 @@ import { copyFile, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promi
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { build as esbuild } from "esbuild";
+import { buildDemos } from "./demo/build.mjs";
 import { CHECKED, COMPARE, RELEASES, REPO, SOURCES } from "./facts.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = dirname(here);
 
 export const LANGS = ["en", "ru"];
-export const ARTICLES = ["wispr-flow-alternative", "spokenly-alternative", "superwhisper-alternative", "tinyasr", "free-dictation-windows"];
+export const ARTICLES = ["features", "wispr-flow-alternative", "spokenly-alternative", "superwhisper-alternative", "tinyasr", "free-dictation-windows"];
 /** The day the texts were last changed; goes to the sitemap and the structured data. */
 const UPDATED = "2026-12-24";
 
 const UI = {
-  en: { skip: "Skip to content", model: "40 MB model", compare: "Compare", other: "Русский", home: "Home", compareTitle: "Compare", project: "Project", releases: "Releases", issues: "Issues", license: "License: GPL-3.0", questions: "Questions", updated: "Updated 24 December 2026.", marks: "Wispr Flow, Spokenly, superwhisper, Aqua Voice and other names belong to their owners. Liqlip is not connected with them.", ownerNote: "Made by prodbyEDDY." },
-  ru: { skip: "К содержанию", model: "Модель на 40 МБ", compare: "Сравнение", other: "English", home: "Главная", compareTitle: "Сравнения", project: "Проект", releases: "Версии", issues: "Сообщить о проблеме", license: "Лицензия GPL-3.0", questions: "Вопросы", updated: "Обновлено 24 декабря 2026.", marks: "Wispr Flow, Spokenly, superwhisper, Aqua Voice и другие названия принадлежат их владельцам. Liqlip с ними не связан.", ownerNote: "Автор prodbyEDDY." },
+  en: { skip: "Skip to content", other: "Русский", questions: "Questions", updated: "Updated 24 December 2026.", marks: "Wispr Flow, Spokenly, superwhisper, Aqua Voice and other names belong to their owners. Liqlip is not connected with them." },
+  ru: { skip: "К содержанию", other: "English", questions: "Вопросы", updated: "Обновлено 24 декабря 2026.", marks: "Wispr Flow, Spokenly, superwhisper, Aqua Voice и другие названия принадлежат их владельцам. Liqlip с ними не связан." },
 };
 
 // ── Text ────────────────────────────────────────────────────────────────────
@@ -75,37 +76,10 @@ async function article(lang, slug) {
 
 // ── Pictures ────────────────────────────────────────────────────────────────
 
-/** Width and height from the header of a lossy-with-alpha or extended WebP. */
-function webpSize(file) {
-  const b = readFileSync(file);
-  if (b.toString("latin1", 12, 16) !== "VP8X") throw new Error(`${file}: expected an extended WebP`);
-  return [b.readUIntLE(24, 3) + 1, b.readUIntLE(27, 3) + 1];
-}
-
-/** A screenshot in both themes; `dark` pins the dark one, for sections that are always dark. */
-function shot(base, name, alt, { dark = false } = {}) {
-  const set = (theme) => `${base}media/${name}-${theme}-800.webp 800w, ${base}media/${name}-${theme}.webp 1600w`;
-  const first = dark ? "dark" : "light";
-  const [w, h] = webpSize(join(here, "media", `${name}-${first}.webp`));
-  const sizes = 'sizes="(max-width: 860px) 92vw, 1000px"';
-  return `<picture>${dark ? "" : `<source media="(prefers-color-scheme: dark)" type="image/webp" srcset="${set("dark")}" ${sizes}>`}<img src="${base}media/${name}-${first}.webp" srcset="${set(first)}" ${sizes} width="${w}" height="${h}" loading="lazy" decoding="async" alt="${esc(alt)}"></picture>`;
-}
-
 const LOGO = `<svg viewBox="0 0 24 24" aria-hidden="true"><mask id="gap" maskUnits="userSpaceOnUse" x="0" y="0" width="24" height="24"><path fill="#fff" d="M0 0h24v24H0z"/><rect x="7.25" y=".75" width="9.5" height="6" rx="3"/></mask>${readFileSync(join(root, "design/logo.svg"), "utf8")
   .match(/<path fill="#000000" mask[^>]+>/)[0]
   .replace("#000000", "currentColor")
   .replace("liqlip-clip-gap", "gap")}<rect x="8.25" y="1.75" width="7.5" height="4" rx="2" fill="currentColor"/></svg>`;
-
-/** The liquid at rest; the same curve as `rest` in src/main.ts. */
-function wave(cls = "") {
-  let d = "M0 160V";
-  for (let i = 0; i <= 90; i++) {
-    const u = i / 90;
-    const y = (80 + 15 * Math.sin(u * 7.4 + 0.6) + 7 * Math.sin(u * 15.1 + 2)).toFixed(1);
-    d += i ? `L${(i * (1200 / 90)).toFixed(1)} ${y}` : y;
-  }
-  return `<svg class="wave${cls}" viewBox="0 0 1200 160" preserveAspectRatio="none" aria-hidden="true"><path fill="currentColor" d="${d}V160Z"/></svg>`;
-}
 
 /** The markup of the app's overlay (src/windows/dictation/Dictation.svelte), for its `Stage`. */
 const CAPSULE = `<div class="capsule" data-part="group" aria-hidden="true"><canvas class="halo" data-part="halo"></canvas><div class="half l"><div class="pill" data-part="leftPill"></div></div><div class="half r"><div class="pill" data-part="rightPill"></div></div><div class="text" data-part="textRight"><div class="start" data-part="textLeft"><span class="line" data-part="line"></span><div class="beam" data-part="beam"></div><div class="veil s" data-part="startVeil"></div></div><div class="veil e" data-part="endVeil"></div></div><canvas class="rim" data-part="rim"></canvas><div class="disc" data-part="disc"><canvas data-part="liquid"></canvas></div><div class="clip" data-part="messageRight"><div class="clip" data-part="messageLeft"><div data-part="message"></div></div></div><div class="check" data-part="check"><svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M2 8.6 6.1 12.7 14 3.6" pathLength="1" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" data-part="tick"/></svg></div></div>`;
@@ -114,72 +88,72 @@ const CAPSULE = `<div class="capsule" data-part="group" aria-hidden="true"><canv
 
 const pathOf = (lang, slug) => `${lang === "en" ? "" : `${lang}/`}${slug ? `${slug}/` : ""}`;
 
+/** A window of the app at work: a picture until the live one (demo/) has loaded in its place. */
+const stage = (base, lang, name, alt) => {
+  const src = (size) => `${base}media/${name}-${size}-${lang}.webp`;
+  return `<div class="stage" data-demo="${name}"><picture><source media="(max-width: 760px)" srcset="${src("small")}" width="1000" height="1440"><img src="${src("large")}" width="1920" height="1200" loading="lazy" decoding="async" alt="${esc(alt)}"></picture></div>`;
+};
+
+/** The first model against Parakeet Ultra: 39 MB of 668 is one tile of seventeen. */
+const TILES = `<div class="tiles" aria-hidden="true">${"<i></i>".repeat(17)}</div>`;
+
 function homeBody(t, ctx) {
-  const { base, link, lang, buttons } = ctx;
-  const points = (list) => `<div class="points">${list.map(([h, p]) => `<div><h3>${h}</h3><p>${p}</p></div>`).join("")}</div>`;
-  const list = (items) => `<ul class="plain">${items.map((i) => `<li>${i}</li>`).join("")}</ul>`;
+  const { base, lang, href, buttons, articles } = ctx;
+  const compared = articles.filter((a) => a.slug.endsWith("-alternative"));
   return `
-<section class="section hero">
-  <div class="hero-text"><h1>${t.h1}</h1><p class="lead">${t.lead}</p>${buttons}<p class="note">${t.under}</p></div>
-  <div class="sea">
-    ${wave()}
-    <div class="float" data-afloat><div class="app" data-demo="${esc(JSON.stringify(t.phrases))}">
-      <header>${t.app}</header>
-      <p class="typed"><span data-typed>${t.phrases.join(" ")}</span><span class="caret"></span></p>
-      ${CAPSULE}
-      <button class="key" type="button" data-key aria-label="${t.keyLabel}">${t.key[0]}<small>${t.key[1]}</small></button>
-    </div></div>
+<section class="hero">
+  <canvas class="folds" data-folds="hero" aria-hidden="true"></canvas>
+  <div class="hero-text"><h1>${t.h1}</h1><p class="lead">${t.lead}</p>${buttons}</div>
+  <div class="chat" data-chat>
+    <p class="chat-name">${t.chat.name}</p>
+    <div class="lines">${t.chat.lines.map(([who, text]) => `<p class="${who}">${text}</p>`).join("")}</div>
+    <p class="field"><span data-typed></span><span class="caret"></span><span class="hint">${t.chat.field}</span></p>
   </div>
+  ${CAPSULE}
 </section>
-<section class="section ink"><div class="in">
-  <div class="head"><h2>${t.size.h2}</h2><p class="lead">${t.size.lead}</p></div>
-  <div class="size">
-    <div class="scale"><p class="big"><b>${t.size.big[0]}</b>${t.size.big[1]}</p><i></i><p class="small"><b>${t.size.small[0]}</b>${t.size.small[1]}</p></div>
-    <div class="pairs">${t.size.pairs.map(([h, a, b]) => `<div><h3>${h}</h3><div class="bar us" style="--w:${a[1]}">${a[0]}</div><div class="bar" style="--w:${b[1]}">${b[0]}</div></div>`).join("")}</div>
-  </div>
-  <p class="note after">${link(t.size.note)}</p>
-</div></section>
-${wave(" up")}
-<section class="section"><div class="in">
-  <div class="head"><h2>${t.how.h2}</h2><p class="lead">${t.how.lead}</p></div>
-  ${points(t.how.points)}
-  <figure class="shot">${shot(base, "dictation", t.how.alt)}</figure>
-</div></section>
-<section class="section" id="compare"><div class="in" style="padding-top:0">
+<section class="say" data-keys="dictation"><p>${t.how}</p></section>
+<section class="section model">
+  <h2>${t.model.h2}</h2>
+  ${TILES}
+  <div class="side"><p class="lead">${t.model.lead}</p><a class="more" href="${href("tinyasr")}">${t.model.more}</a></div>
+</section>
+<section class="section" data-keys="picker">
+  <div class="head"><h2>${t.clip.h2}</h2><p class="lead">${t.clip.lead}</p></div>
+  ${stage(base, lang, "picker", t.clip.alt)}
+</section>
+<section class="section" data-keys="capture">
+  <div class="head"><h2>${t.shots.h2}</h2><p class="lead">${t.shots.lead}</p></div>
+  ${stage(base, lang, "capture", t.shots.alt)}
+</section>
+<section class="section privacy">
+  <h2>${t.privacy.h2}</h2>
+  <div class="side"><p class="lead">${t.privacy.lead}</p><a class="more" href="${REPO}">${t.privacy.more}</a></div>
+</section>
+<section class="section" id="compare">
   <div class="head"><h2>${t.compare.h2}</h2><p class="lead">${t.compare.lead}</p></div>
   ${table(COMPARE[lang].columns, COMPARE[lang].rows)}
-  <p class="note after">${link(t.compare.note)}</p>
-</div></section>
-${wave()}
-<section class="section ink"><div class="in">
-  <div class="head"><h2>${t.privacy.h2}</h2><p class="lead">${t.privacy.lead}</p></div>
-  ${points(t.privacy.points)}
-</div></section>
-${wave(" up")}
-<section class="section"><div class="in">
-  <div class="duo"><div><h2>${t.clip.h2}</h2><p class="lead" style="margin-top:20px">${t.clip.lead}</p>${list(t.clip.list)}</div><figure>${shot(base, "shelf", t.clip.alt)}</figure></div>
-  <div class="duo flip"><div><h2>${t.shots.h2}</h2><p class="lead" style="margin-top:20px">${t.shots.lead}</p>${list(t.shots.list)}</div><figure>${shot(base, "capture", t.shots.alt)}</figure></div>
-</div></section>
-<section class="section" id="faq"><div class="in" style="padding-top:0">
+  <p class="links">${t.compare.more} ${compared.map((a) => `<a href="${href(a.slug)}">${esc(COMPARE[lang].columns.find((c) => a.slug.startsWith(c.toLowerCase().replace(" ", "-")) && c))}</a>`).join(", ")}</p>
+</section>
+<section class="section faq" id="faq">
   <h2>${t.faq.h2}</h2>
-  <div class="faq">${t.faq.items.map(([q, a]) => `<div><h3>${q}</h3><p>${a}</p></div>`).join("")}</div>
-</div></section>
+  <div>${t.faq.items.map(([q, a]) => `<details><summary><h3>${q}</h3></summary><p>${a}</p></details>`).join("")}</div>
+</section>
 `;
 }
 
 function articleBody(a, ctx) {
-  const { t, ui, href, link, buttons } = ctx;
+  const { ui, href, link, buttons } = ctx;
   return `
-<section class="section"><article class="in article">
-  <nav class="crumbs" aria-label="breadcrumb"><a href="${href("")}">Liqlip</a> / ${esc(a.name)}</nav>
+<article class="article">
   <h1>${esc(a.h1)}</h1>
   ${link(markdown(a.body)).replace('</p>', `</p>\n${buttons}`)}
   <p class="note">${ui.updated} ${ui.marks}</p>
-</article></section>
+</article>
 `;
 }
 
-function structured({ lang, slug, page, url, home, site, version }) {
+function structured({ lang, slug, page, url, home, articles, site, version }) {
+  const features = [...articles.find((a) => a.slug === "features").body.matchAll(/^- \*\*(.+?)\.?\*\*/gm)].map((m) => m[1]);
   const app = {
     "@type": "SoftwareApplication",
     "@id": `${site}#app`,
@@ -196,11 +170,11 @@ function structured({ lang, slug, page, url, home, site, version }) {
     offers: { "@type": "Offer", price: 0, priceCurrency: "USD" },
     downloadUrl: RELEASES,
     installUrl: RELEASES,
-    screenshot: `${site}media/shelf-light.webp`,
+    screenshot: [`${site}media/picker-large-${lang}.webp`, `${site}media/capture-large-${lang}.webp`],
     image: `${site}icon-512.png`,
     sameAs: [REPO],
     author: { "@type": "Person", name: "prodbyEDDY", url: "https://github.com/prodbyEDDY" },
-    featureList: [...home.how.points, ...home.privacy.points].map(([h]) => h).concat(home.clip.list, home.shots.list),
+    featureList: features,
   };
   const faq = slug ? page.faq : home.faq.items;
   return {
@@ -232,18 +206,13 @@ function document({ lang, slug, page, home, articles, site, version }) {
   const ui = UI[lang];
   const href = (s, l = lang) => base + pathOf(l, s);
   const url = site + pathOf(lang, slug);
-  // {slug} in the home texts, page:slug in the articles, {s.name} for a source.
-  const link = (html) =>
-    html
-      .replace(/\{s\.(\w+)\}/g, (_, s) => SOURCES[s])
-      .replace(/\{([a-z-]+)\}/g, (_, s) => href(s))
-      .replace(/href="page:([a-z-]+)"/g, (_, s) => `href="${href(s)}"`);
-  const buttons = `<div class="buttons"><a class="button main" data-download href="${RELEASES}">${home.download}</a><a class="button" href="${REPO}">${home.source}</a></div>`;
-  const ctx = { base, lang, t: home, ui, href, link, buttons };
+  // page:slug in the articles.
+  const link = (html) => html.replace(/href="page:([a-z-]+)"/g, (_, s) => `href="${href(s)}"`);
+  const buttons = `<a class="button" data-download href="${RELEASES}">${home.download}</a>`;
+  const ctx = { base, lang, ui, href, link, buttons, articles };
   const other = lang === "en" ? "ru" : "en";
-  const t = { ...home, lead: link(home.lead) };
-  const body = glue(slug ? articleBody(page, ctx) : homeBody(t, ctx));
-  const json = JSON.stringify(structured({ lang, slug, page, url, home, site, version })).replace(/</g, "\\u003c");
+  const body = glue(slug ? articleBody(page, ctx) : homeBody(home, ctx));
+  const json = JSON.stringify(structured({ lang, slug, page, url, home, articles, site, version })).replace(/</g, "\\u003c");
   return `<!doctype html>
 <html lang="${lang}" class="nojs">
 <head>
@@ -256,8 +225,7 @@ ${LANGS.map((l) => `<link rel="alternate" hreflang="${l}" href="${site + pathOf(
 <link rel="alternate" hreflang="x-default" href="${site + pathOf("en", slug)}">
 <link rel="alternate" type="text/markdown" href="${url}index.md">
 <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1">
-<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#1c1c1c" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#ffffff">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Liqlip">
 <meta property="og:title" content="${esc(page.title)}">
@@ -280,17 +248,13 @@ ${lang === "ru" ? `<link rel="preload" href="${base}inter-cyrillic.woff2" as="fo
 </head>
 <body>
 <a class="skip" href="#main">${ui.skip}</a>
-<header class="top"><a class="home" href="${href("")}">${LOGO}Liqlip</a><a class="wide" href="${href("tinyasr")}">${ui.model}</a><a class="wide" href="${href("")}#compare">${ui.compare}</a><a class="wide" href="${REPO}">GitHub</a><a href="${href(slug, other)}" hreflang="${other}" lang="${other}">${ui.other}</a></header>
-<main id="main">${body}
-</main>
-${wave()}
-<footer class="section ink">
-<div class="in end"><h2>${home.end.h2}</h2><p class="lead">${home.end.lead}</p>${buttons}</div>
-<div class="foot">
-<nav aria-label="${ui.compareTitle}"><h2>${ui.compareTitle}</h2>${articles.map((a) => `<a href="${href(a.slug)}">${esc(a.name)}</a>`).join("")}</nav>
-<nav aria-label="${ui.project}"><h2>${ui.project}</h2><a href="${REPO}">GitHub</a><a href="${REPO}/releases">${ui.releases}</a><a href="${REPO}/issues">${ui.issues}</a><a href="${REPO}/blob/main/LICENSE">${ui.license}</a></nav>
-<p class="note">${ui.ownerNote} ${ui.marks}</p>
-</div></footer>
+<header class="top"><a class="home" href="${href("")}">${LOGO}Liqlip</a><nav><a href="${href("features")}">${articles.find((a) => a.slug === "features").name}</a><a href="${REPO}">GitHub</a><a href="${href(slug, other)}" hreflang="${other}" lang="${other}">${ui.other}</a></nav></header>
+<main id="main">${body}</main>
+<footer class="end">
+<canvas class="folds" data-folds="end" aria-hidden="true"></canvas>
+<div class="last"><h2>${home.end}</h2>${buttons}</div>
+<nav>${articles.map((a) => `<a href="${href(a.slug)}">${esc(a.name)}</a>`).join("")}<a href="${REPO}/releases">Releases</a><a href="${REPO}/blob/main/LICENSE">GPL-3.0</a></nav>
+</footer>
 </body>
 </html>
 `;
@@ -301,22 +265,15 @@ ${wave()}
 const mdTable = (columns, rows) => [columns, columns.map(() => "---"), ...rows].map((r) => `| ${r.join(" | ")} |`).join("\n");
 
 /** The home page as Markdown, from the same texts. */
-function homeMarkdown(t, lang, link) {
-  const text = (html) => strip(link(html).replace(/<a href="([^"]+)">([^<]+)<\/a>/g, "[$2]($1)").replace(/<\/?kbd>/g, "`"));
-  const section = (s) => `## ${s.h2}\n\n${text(s.lead)}`;
-  const points = (list) => list.map(([h, p]) => `- **${h}.** ${p}`).join("\n");
-  const [small, big] = [t.size.small, t.size.big];
+function homeMarkdown(t, lang) {
+  const text = (html) => strip(html.replace(/<\/?kbd>/g, "`"));
   return [
     `# Liqlip: ${t.h1}`,
     text(t.lead),
-    `- ${t.download}: ${RELEASES}\n- ${t.source}: ${REPO}\n- ${t.under}`,
-    section(t.size),
-    mdTable(["", `${small[1]} (${small[0]})`, `${big[1]} (${big[0]})`], t.size.pairs.map(([h, a, b]) => [h, a[0], b[0]])),
-    text(t.size.note.slice(t.size.note.indexOf(".") + 2)),
-    `${section(t.how)}\n\n${points(t.how.points)}`,
-    `${section(t.compare)}\n\n${mdTable(COMPARE[lang].columns, COMPARE[lang].rows)}\n\n${text(t.compare.note)}`,
-    `${section(t.privacy)}\n\n${points(t.privacy.points)}`,
-    ...[t.clip, t.shots].map((s) => `${section(s)}\n\n${s.list.map((i) => `- ${i}`).join("\n")}`),
+    text(t.how),
+    `- ${t.download}: ${RELEASES}\n- GitHub: ${REPO}`,
+    ...[t.model, t.clip, t.shots, t.privacy].map((s) => `## ${s.h2}\n\n${text(s.lead)}`),
+    `## ${t.compare.h2}\n\n${t.compare.lead}\n\n${mdTable(COMPARE[lang].columns, COMPARE[lang].rows)}\n\n${Object.values(SOURCES).map((s) => `- ${s}`).join("\n")}`,
     `## ${t.faq.h2}\n\n${t.faq.items.map(([q, a]) => `### ${q}\n\n${a}`).join("\n\n")}`,
   ].join("\n\n");
 }
@@ -342,8 +299,8 @@ export async function build({ out = join(here, "dist"), site = process.env.SITE_
       const page = slug ? articles.find((a) => a.slug === slug) : home;
       const path = pathOf(lang, slug);
       const absolute = (s) => site + pathOf(lang, s);
-      const link = (s) => s.replace(/\{s\.(\w+)\}/g, (_, n) => SOURCES[n]).replace(/\{([a-z-]+)\}/g, (_, n) => absolute(n)).replace(/\(page:([a-z-]+)\)/g, (_, n) => `(${absolute(n)})`);
-      const md = `${slug ? `# ${page.h1}\n\n${link(page.body.trim())}` : homeMarkdown(home, lang, link)}\n`;
+      const link = (s) => s.replace(/\(page:([a-z-]+)\)/g, (_, n) => `(${absolute(n)})`);
+      const md = `${slug ? `# ${page.h1}\n\n${link(page.body.trim())}` : homeMarkdown(home, lang)}\n`;
       await put(`${path}index.html`, document({ lang, slug, page, home, articles, site, version }));
       await put(`${path}index.md`, md);
       if (lang === "en") full.push(md);
@@ -389,13 +346,14 @@ ${entry("ru")}
   await put("404.html", document({ lang: "en", slug: "", page: index.en.home, home: index.en.home, articles: index.en.articles, site, version }).replace(/<meta name="robots"[^>]+>/, '<meta name="robots" content="noindex">').replace(/<link rel="canonical"[^>]+>\n/, ""));
 
   await esbuild({ entryPoints: [join(here, "src/main.ts")], outfile: join(out, "main.js"), bundle: true, minify: true, format: "esm", target: "es2022", alias: { $lib: join(root, "src/lib") }, logLevel: "warning" });
-  await esbuild({ entryPoints: [join(here, "src/style.css")], outfile: join(out, "style.css"), bundle: true, minify: true, external: ["*.woff2"], target: "chrome123", logLevel: "warning" });
+  await esbuild({ entryPoints: [join(here, "src/style.css")], outfile: join(out, "style.css"), bundle: true, minify: true, external: ["*.woff2", "*.webp"], target: "chrome123", logLevel: "warning" });
   const fonts = join(root, "node_modules/@fontsource-variable");
-  await copyFile(join(fonts, "inter/files/inter-latin-wght-normal.woff2"), join(out, "inter-latin.woff2"));
-  await copyFile(join(fonts, "inter/files/inter-cyrillic-wght-normal.woff2"), join(out, "inter-cyrillic.woff2"));
+  await copyFile(join(fonts, "inter/files/inter-latin-opsz-normal.woff2"), join(out, "inter-latin.woff2"));
+  await copyFile(join(fonts, "inter/files/inter-cyrillic-opsz-normal.woff2"), join(out, "inter-cyrillic.woff2"));
   await copyFile(join(fonts, "jetbrains-mono/files/jetbrains-mono-latin-wght-normal.woff2"), join(out, "mono-latin.woff2"));
   await copyFile(join(root, "design/app-icon.svg"), join(out, "icon.svg"));
   for (const f of await readdir(join(here, "media"))) await copyFile(join(here, "media", f), join(out, f.endsWith(".webp") ? "media" : ".", f));
+  await buildDemos(join(out, "demo"));
   return out;
 }
 

@@ -1,189 +1,175 @@
-// The site's only script: the liquid, the live dictation demo and the direct download.
-// Every page reads and works without it. The capsule is the app's own overlay code
-// (`src/lib/overlay/stage.ts`), so the site always shows the animation the app has.
+// The site's only script: the wallpaper that moves, the dictation in the hero, the live windows of the
+// app and the direct download. Every page reads and works without it. The capsule is the app's own
+// overlay code (`src/lib/overlay/stage.ts`), so the site always shows the animation the app has.
 import type { DictationPhase, DictationState } from "$lib/ipc/types";
 import { Stage, type Parts } from "$lib/overlay/stage";
+import { painter, SCENES } from "./folds";
 
 const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const pause = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
-// ── Liquid ──────────────────────────────────────────────────────────────────
-// A row of water columns: a spring to the rest level and a pull from the neighbours. It moves only
-// when something disturbs it, and when it has settled there are no frames.
+/** Calls back when `el` comes into view and leaves it. */
+const watch = (el: Element, seen: (yes: boolean) => void, rootMargin = "0px") => new IntersectionObserver(([e]) => seen(e.isIntersecting), { rootMargin }).observe(el);
 
-const COLUMNS = 90;
-const REST = 80;
-const W = 1200;
-const H = 160;
-/** The farthest the water goes from its rest shape. */
-const SWING = 54;
-/** The rest shape, the same as the path in the HTML (build.mjs, `restLevel`). */
-const rest = (u: number, t: number): number => REST + 15 * Math.sin(u * 7.4 + 0.6 + t) + 7 * Math.sin(u * 15.1 + 2 - t * 1.4);
+// ── Wallpaper ───────────────────────────────────────────────────────────────
+// The still picture is in the CSS; the canvas over it continues from the same frame.
 
-class Water {
-  private y = new Float32Array(COLUMNS + 1);
-  private v = new Float32Array(COLUMNS + 1);
-  private phase = 0;
-  private flow = 0;
-  private raf = 0;
-  private last = 0;
-  private seen = false;
+/** How far the folds have come by themselves, per second. */
+const DRIFT = 0.035;
+/** The voice of the dictation, 0…1: the folds in the hero lean with it. */
+let voice = 0;
 
-  constructor(
-    private svg: SVGSVGElement,
-    private path: SVGPathElement,
-    private afloat: HTMLElement | null,
-  ) {
-    new IntersectionObserver(([e]) => {
-      this.seen = e.isIntersecting;
-      if (this.seen) this.wake();
-    }).observe(svg);
-    let from = 0;
-    svg.parentElement!.addEventListener("pointermove", (e) => {
-      const box = svg.getBoundingClientRect();
-      const near = 1 - Math.min(1, Math.abs(e.clientY - box.top - box.height / 2) / 140);
-      if (near > 0) this.push((e.clientX - box.left) / box.width, Math.max(-7, Math.min(7, (e.clientY - from) * 0.5)) * near, 3);
-      from = e.clientY;
-    });
-  }
+for (const canvas of still ? [] : document.querySelectorAll<HTMLCanvasElement>("[data-folds]")) {
+  const scene = SCENES[canvas.dataset.folds as "hero" | "end"];
+  const paint = painter(canvas, scene);
+  if (!paint) continue;
+  let [frame, last, shape, lean] = [0, 0, scene.shape, 0];
+  const draw = (now: number) => {
+    const dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    shape += DRIFT * dt;
+    lean += (voice - lean) * (1 - Math.exp(-dt * 2.2));
+    // The picture is soft: more pixels than this are not seen.
+    const scale = Math.min(devicePixelRatio, 1.5);
+    const [w, h] = [Math.round(canvas.clientWidth * scale), Math.round(canvas.clientHeight * scale)];
+    if (canvas.width !== w || canvas.height !== h) [canvas.width, canvas.height] = [w, h];
+    paint(shape, canvas.dataset.folds === "hero" ? lean * 0.22 : 0);
+    frame = requestAnimationFrame(draw);
+  };
+  watch(canvas, (seen) => {
+    cancelAnimationFrame(frame);
+    if (!seen) return;
+    last = performance.now();
+    frame = requestAnimationFrame(draw);
+  });
+}
 
-  /** Pushes the water at `u` (0…1) with a speed, over `reach` columns to each side. */
-  push(u: number, speed: number, reach: number): void {
-    const at = u * COLUMNS;
-    for (let i = Math.max(0, Math.floor(at - reach * 2)); i <= Math.min(COLUMNS, at + reach * 2); i++) {
-      this.v[i] += speed * Math.exp(-(((i - at) / reach) ** 2));
-    }
-    this.flow = Math.min(1, this.flow + Math.abs(speed) * 0.05);
-    this.wake();
-  }
+// ── Keys in the texts ───────────────────────────────────────────────────────
 
-  private wake(): void {
-    if (this.raf || !this.seen || still) return;
-    this.last = performance.now();
-    this.raf = requestAnimationFrame(this.frame);
-  }
+const press = (demo: string, down: boolean) => document.querySelector(`[data-keys="${demo}"]`)?.classList.toggle("pressed", down);
 
-  private frame = (now: number): void => {
-    // Fixed steps, so a 144 Hz screen shows the same water as a 60 Hz one.
-    const steps = Math.min(4, Math.max(1, Math.round((now - this.last) / 8)));
-    this.last = now;
-    let energy = this.flow;
-    for (let s = 0; s < steps; s++) {
-      for (let i = 0; i <= COLUMNS; i++) {
-        const left = this.y[Math.max(0, i - 1)];
-        const right = this.y[Math.min(COLUMNS, i + 1)];
-        this.v[i] = (this.v[i] + 0.22 * (left + right - 2 * this.y[i]) - 0.004 * this.y[i]) * 0.985;
-      }
-      for (let i = 0; i <= COLUMNS; i++) {
-        this.y[i] += this.v[i] * 0.5;
-        energy = Math.max(energy, Math.abs(this.v[i]) * 0.2, Math.abs(this.y[i]) * 0.02);
-      }
-      this.phase += 0.011 * this.flow;
-      this.flow *= 0.996;
-    }
-    this.draw();
-    this.raf = this.seen && energy > 0.012 ? requestAnimationFrame(this.frame) : 0;
+// ── Dictation ───────────────────────────────────────────────────────────────
+
+const chat = document.querySelector<HTMLElement>("[data-chat]");
+if (chat && !still) {
+  const parts = Object.fromEntries([...document.querySelectorAll<HTMLElement>("[data-part]")].map((el) => [el.dataset.part, el])) as unknown as Parts;
+  const stage = new Stage(parts, false);
+  const lines = chat.querySelector<HTMLElement>(".lines")!;
+  const typed = chat.querySelector<HTMLElement>("[data-typed]")!;
+  const script = [...lines.children] as HTMLElement[];
+  let session = 0;
+  let seen = true;
+  let resume: (() => void) | undefined;
+  watch(chat, (yes) => {
+    seen = yes;
+    if (yes) resume?.();
+  });
+  /** Nothing goes on while the chat is out of sight. */
+  const wait = async (ms: number) => {
+    await pause(ms);
+    if (!seen) await new Promise<void>((r) => (resume = r));
   };
 
-  private level(i: number): number {
-    // Bends over near the edges of the picture, so a big splash is never cut flat.
-    return rest(i / COLUMNS, this.phase) + SWING * Math.tanh(this.y[i] / SWING);
-  }
-
-  private draw(): void {
-    let d = `M0 ${H}V${this.level(0).toFixed(1)}`;
-    for (let i = 1; i <= COLUMNS; i++) d += `L${((i * W) / COLUMNS).toFixed(1)} ${this.level(i).toFixed(1)}`;
-    this.path.setAttribute("d", `${d}V${H}Z`);
-    if (!this.afloat) return;
-    // Up and down only: tilted, the two halves of the capsule would show their seam.
-    const lift = this.level(COLUMNS / 2) - rest(0.5, 0);
-    this.afloat.style.transform = `translateY(${(lift * 0.4).toFixed(2)}px)`;
-  }
-}
-
-let hero: Water | null = null;
-for (const svg of document.querySelectorAll<SVGSVGElement>(".wave")) {
-  const afloat = svg.closest(".sea")?.querySelector<HTMLElement>("[data-afloat]") ?? null;
-  const water = new Water(svg, svg.querySelector("path")!, afloat);
-  if (afloat) hero = water;
-}
-
-// ── The demo ────────────────────────────────────────────────────────────────
-
-const demo = document.querySelector<HTMLElement>("[data-demo]");
-if (demo) {
-  const parts = Object.fromEntries([...demo.querySelectorAll<HTMLElement>("[data-part]")].map((el) => [el.dataset.part, el])) as unknown as Parts;
-  const stage = new Stage(parts, still);
-  const text = demo.querySelector<HTMLElement>("[data-typed]")!;
-  const key = demo.querySelector<HTMLButtonElement>("[data-key]")!;
-  const phrases: string[] = JSON.parse(demo.dataset.demo!);
-  let session = 0;
-  let timers: ReturnType<typeof setTimeout>[] = [];
-  let voice: ReturnType<typeof setInterval> | undefined;
-
-  const after = (ms: number, run: () => void) => timers.push(setTimeout(run, ms));
   const send = (phase: DictationPhase, done = false) =>
     stage.setState({ phase, session, error: null, target: null, triggerMode: "auto", startedAt: null, notice: null, done } satisfies DictationState, () => 0);
 
-  /** The loudness of someone talking, for the disc and for the water. */
-  const talk = () => {
+  /** One phrase, from the press of the key to the text at the cursor. */
+  const dictate = async (phrase: string) => {
+    session += 1;
+    press("dictation", true);
+    send("starting");
+    await wait(120);
+    send("listening");
     const from = performance.now();
-    voice = setInterval(() => {
+    // The loudness of someone talking.
+    const talk = setInterval(() => {
       const s = (performance.now() - from) / 1000;
-      const level = s < 0.4 ? 0.004 : 0.004 + 0.16 * Math.abs(Math.sin(s * 9.3)) * (0.55 + 0.45 * Math.sin(s * 2.7));
-      stage.setLevel(session, level);
-      hero?.push(0.5 + 0.2 * Math.sin(s * 1.9), (level - 0.05) * 14, 5);
+      voice = s < 0.4 ? 0 : Math.abs(Math.sin(s * 9.3)) * (0.55 + 0.45 * Math.sin(s * 2.7));
+      stage.setLevel(session, 0.004 + 0.16 * voice);
     }, 33);
-  };
-  const hush = () => {
-    clearInterval(voice);
-    key.classList.remove("down");
-  };
-
-  /** One phrase from the press of the key to the text at the caret; returns how long it takes. */
-  const dictate = (at: number, phrase: string): number => {
-    after(at, () => {
-      session += 1;
-      key.classList.add("down");
-      send("starting");
-    });
-    after(at + 120, () => {
-      send("listening");
-      talk();
-    });
+    await wait(750);
     const words = phrase.match(/\S+\s*/g) ?? [];
-    words.forEach((_, i) => after(at + 850 + i * 250, () => stage.setText(session, words.slice(0, i + 1).join("").trimEnd())));
-    const end = at + 850 + words.length * 250 + 350;
-    after(end, () => {
-      hush();
-      send("transcribing");
-    });
-    after(end + 420, () => send("inserting"));
-    after(end + 540, () => {
-      text.append(`${text.textContent ? " " : ""}${phrase}`);
-      send("idle", true);
-    });
-    return end + 540;
+    for (let i = 1; i <= words.length; i++) {
+      stage.setText(session, words.slice(0, i).join("").trimEnd());
+      await wait(190 + words[i - 1].length * 14);
+    }
+    await wait(350);
+    clearInterval(talk);
+    voice = 0;
+    press("dictation", false);
+    send("transcribing");
+    await wait(420);
+    send("inserting");
+    await wait(120);
+    typed.textContent = phrase;
+    send("idle", true);
   };
 
-  const play = () => {
-    timers.forEach(clearTimeout);
-    timers = [];
-    hush();
+  const say = (line: HTMLElement) => {
+    line.classList.add("new");
+    lines.append(line);
+  };
+
+  void (async () => {
+    await document.fonts.ready;
     send("idle");
-    text.textContent = "";
-    let at = 300;
-    for (const phrase of phrases) at = dictate(at, phrase) + 1500;
-  };
+    for (;;) {
+      lines.replaceChildren();
+      await wait(500);
+      for (const line of script) {
+        if (line.classList.contains("me")) {
+          await dictate(line.textContent!);
+          await wait(1100);
+          typed.textContent = "";
+        }
+        say(line);
+        await wait(900);
+      }
+      await wait(3200);
+    }
+  })();
+}
 
-  key.addEventListener("click", play);
-  if (!still) {
-    const start = new IntersectionObserver(([e]) => {
+// ── The app's windows ───────────────────────────────────────────────────────
+// Frames with the real clipboard shelf and the real screenshot overlay (demo/), at their own size and
+// scaled to the picture they replace. They load when they are near and stand still out of sight.
+
+const lang = document.documentElement.lang;
+const site = new URL(".", import.meta.url);
+for (const stage of still ? [] : document.querySelectorAll<HTMLElement>("[data-demo]")) {
+  const name = stage.dataset.demo!;
+  const frame = document.createElement("iframe");
+  frame.tabIndex = -1;
+  frame.setAttribute("aria-hidden", "true");
+  let size = "";
+  const fit = () => {
+    const small = matchMedia("(max-width: 760px)").matches;
+    const [w, h] = small ? (name === "picker" ? [500, 720] : [700, 1008]) : [1280, 800];
+    frame.style.width = `${w}px`;
+    frame.style.height = `${h}px`;
+    frame.style.transform = `scale(${stage.clientWidth / w})`;
+    // The windows lay themselves out once: another size is another start.
+    if (size && size !== `${w}`) frame.contentWindow?.location.reload();
+    size = `${w}`;
+  };
+  addEventListener("message", (e) => {
+    if (e.origin !== location.origin || e.source !== frame.contentWindow) return;
+    if (e.data.demo === "ready") frame.classList.add("on");
+    else press(name, e.data.demo === "down");
+  });
+  const near = new IntersectionObserver(
+    ([e]) => {
       if (!e.isIntersecting) return;
-      start.disconnect();
-      void document.fonts.ready.then(play);
-    }, { threshold: 0.4 });
-    start.observe(demo);
-  }
+      near.disconnect();
+      fit();
+      const position = size === "500" ? "right" : "center";
+      frame.src = new URL(`demo/${name}.html?lang=${lang}&mock-live=0&mock-position=${position}`, site).href;
+      stage.append(frame);
+      new ResizeObserver(fit).observe(stage);
+    },
+    { rootMargin: "600px" },
+  );
+  near.observe(stage);
 }
 
 // ── Download ────────────────────────────────────────────────────────────────

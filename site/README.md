@@ -13,12 +13,20 @@ pnpm vite preview --outDir site/dist --port 4173 --strictPort
 | Home page texts | `content/<lang>/home.mjs` |
 | Articles | `content/<lang>/<slug>.md`; the list of slugs is `ARTICLES` in `build.mjs` |
 | Prices and facts about other apps | `facts.mjs`, and the same figures in the articles and the main README |
-| Look | `src/style.css`, tokens from `docs/design-system.md` |
-| Liquid, dictation demo, download button | `src/main.ts` |
-| Screenshots, link previews | `media/`, made from `docs/media/` |
+| Look | `src/style.css`: one theme, black and white |
+| Wallpaper, dictation in the hero, download button | `src/main.ts`, `src/folds.ts` |
+| Clipboard and screenshot demos | `demo/`: the app's own `Picker`, `Capture` and `Shots` in a frame, on the app's browser mock |
+| Pictures | `media/`, all made by `tools/media.mjs` (the icon aside) |
+
+**The demos** are the real windows of the app, so they change with it. `demo/picker.ts` and
+`demo/capture.ts` are the scripts: they press keys and move a mouse through `demo/act.ts`. What the
+person has copied is `demo/seed.ts`, the frozen desktop is `demo/shots.ts`. After a change to the look of
+the shelf or the overlay, run `node site/tools/media.mjs` for new first pictures.
 
 **Rules**
 
+- Little text on the home page: a heading and a sentence or two for each section, no captions. Details
+  belong in the articles.
 - Every figure needs a source: our own measurement in `docs/dictation.md` or the maker's page. When you
   check prices again, move the date in the texts, `CHECKED` and `UPDATED`.
 - Say where another app is better. That is what makes a comparison worth quoting, for people and for AI
@@ -26,7 +34,7 @@ pnpm vite preview --outDir site/dist --port 4173 --strictPort
 - "40 MB" is the size of the model: 39 MB on disk, 40 to 46 MB of weights in memory. Live dictation
   takes about 90 MB in all. Don't write that dictation runs in 40 MB.
 - No new page for a rewording of the same query. Google counts that as spam.
-- The demo runs the app's own `src/lib/overlay/stage.ts`. If the markup or the styles of
+- The hero runs the app's own `src/lib/overlay/stage.ts`. If the markup or the styles of
   `Dictation.svelte` change, change `CAPSULE` in `build.mjs` and `.capsule` in `style.css` too.
 - `tests/site.test.mjs` checks links, titles, hreflang, structured data and that both languages match.
 
