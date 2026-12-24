@@ -10,7 +10,7 @@
 //!   starts each action on its own short-lived thread (a paste may block ~0.5 s).
 
 pub mod commands;
-mod combo;
+pub(crate) mod combo;
 #[cfg(windows)]
 mod native;
 
@@ -18,7 +18,7 @@ use crate::model::{HotkeySettings, HudKind, SettingsError, SettingsErrorCode, Sh
 use combo::SLOTS;
 use crate::{capture, events, logx, paste, picker};
 use parking_lot::Mutex;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{mpsc, OnceLock};
 use std::time::Duration;
 use tauri::AppHandle;
@@ -259,6 +259,21 @@ pub fn record_start() -> Result<(), String> {
 pub fn record_stop() {
     CAPTURE.lock().take();
     end_recording();
+}
+
+/// Is the hotkey recorder armed? Dictation triggers stay quiet then. Called from a hook callback:
+/// never blocks.
+pub(crate) fn recording() -> bool {
+    CAPTURE.try_lock().is_some_and(|c| c.is_some())
+}
+
+/// Dictation records a trigger: no global hotkey fires until it is done.
+pub(crate) static MUTED: AtomicBool = AtomicBool::new(false);
+
+/// See [`MUTED`]. Blocking (a registrar round trip).
+pub(crate) fn mute(on: bool) {
+    MUTED.store(on, Ordering::SeqCst);
+    native_suspend(on);
 }
 
 fn end_recording() {

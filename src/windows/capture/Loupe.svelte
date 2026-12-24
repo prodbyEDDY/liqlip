@@ -1,7 +1,7 @@
 <script lang="ts">
   // The magnifier (SPEC §9.2; algorithm of LT `Capture.svelte:1560-1635` — ShareX): a circle of
   // frame pixels around the cursor, nearest-neighbour, with a pixel grid, a crosshair one cell
-  // thick and the centre pixel outlined; the caption shows the position or the area size. It
+  // thick and the centre pixel outlined; the caption shows the pixel's colour and position, or the area size. It
   // repaints when the cursor pixel, the zoom or the frame changes — never in a loop. The lens
   // chrome is white/black: the only colour is the user's screen.
   import type { Point, Size } from "./geometry";
@@ -19,9 +19,12 @@
     cell: number;
     /** backing-store pixels per view px (frame.width / innerWidth) */
     density: number;
+    /** `""` — none */
     caption: string;
+    /** the colour of the centre pixel, beside the caption */
+    color?: string | null;
   }
-  let { bitmap, pixel, at, view, cell, density, caption }: Props = $props();
+  let { bitmap, pixel, at, view, cell, density, caption, color = null }: Props = $props();
 
   const CAPTION_H = 24;
   const CAPTION_GAP = 6;
@@ -96,7 +99,9 @@
 
 <div class="loupe" style="left:{pos.x}px; top:{pos.y}px; width:{span}px" aria-hidden="true">
   <canvas bind:this={canvas} class="loupe__lens" style="width:{span}px; height:{span}px"></canvas>
-  <span class="loupe__caption">{caption}</span>
+  {#if caption}
+    <span class="loupe__caption">{#if color}<i class="loupe__swatch" style="background:{color}"></i>{/if}{caption}</span>
+  {/if}
 </div>
 
 <style>
@@ -114,9 +119,16 @@
     border-radius: 999px;
     box-shadow: var(--shadow-pop);
   }
+  .loupe__swatch {
+    width: 12px;
+    height: 12px;
+    border-radius: 999px;
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--color-ink) 20%, transparent);
+  }
   .loupe__caption {
     display: inline-flex;
     align-items: center;
+    gap: 6px;
     height: var(--h-sm);
     padding: 0 10px;
     border-radius: 999px;
@@ -126,6 +138,6 @@
     font-family: var(--font-mono);
     font-size: var(--text-meta);
     font-weight: 500;
-    white-space: nowrap;
+    white-space: pre;
   }
 </style>

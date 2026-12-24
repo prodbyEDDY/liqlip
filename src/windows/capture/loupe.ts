@@ -35,3 +35,8 @@ export function loupeSource(pixel: Point, count: number): Rect {
   const half = (count - 1) / 2;
   return { x: pixel.x - half, y: pixel.y - half, w: count, h: count };
 }
+
+/** `#RRGGBB` of a pixel's RGBA bytes. */
+export function hexOf(px: ArrayLike<number>): string {
+  return `#${[px[0], px[1], px[2]].map((v) => v.toString(16).padStart(2, "0")).join("")}`.toUpperCase();
+}

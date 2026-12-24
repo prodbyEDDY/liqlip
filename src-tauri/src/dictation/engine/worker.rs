@@ -163,7 +163,7 @@ fn serve(engine: &mut Engine, rx: &Receiver<Frame<ToWorker>>, out: &mut impl Wri
                     }
                     // An error here is not the end: `finish` meets it again and reports it.
                     busy |= engine.step(s).unwrap_or(false);
-                    let now = s.text();
+                    let now = s.text(engine.lowercase);
                     if s.live && now != s.sent {
                         s.sent = now.clone();
                         let msg = FromWorker::Update { id: *id, committed: now.0, tentative: now.1 };
@@ -187,16 +187,21 @@ fn report_move(engine: &mut Engine, out: &mut impl Write) -> std::io::Result<()>
 }
 
 impl Stream {
-    fn text(&self) -> (String, String) {
-        match &self.kind {
+    fn text(&self, lowercase: bool) -> (String, String) {
+        let (committed, tentative) = match &self.kind {
             Live::Segmented(s) => (s.committed().to_string(), s.tentative().to_string()),
             Live::Online(o) => o.split(),
+        };
+        if lowercase {
+            (committed.to_lowercase(), tentative.to_lowercase())
+        } else {
+            (committed, tentative)
         }
     }
 }
 
 enum Model {
-    Offline(OfflineRecognizer),
+    Offline { recognizer: OfflineRecognizer, arch: Arch, language: String },
     Online(OnlineRecognizer),
     Ort(Box<OrtAsr>),
 }
@@ -204,7 +209,7 @@ enum Model {
 impl Model {
     fn decode(&mut self, samples: &[f32]) -> Result<String, String> {
         match self {
-            Model::Offline(r) => sherpa::decode(r, samples),
+            Model::Offline { recognizer, arch, language } => sherpa::decode(recognizer, *arch, language, samples),
             Model::Ort(m) => m.transcribe(samples),
             Model::Online(_) => Err("a streaming model".into()),
         }
@@ -221,6 +226,7 @@ pub struct Engine {
     placement: Placement,
     /// The GPU gave up: the host has to know.
     moved: bool,
+    lowercase: bool,
     /// The GPU has recognised something, or was checked against the CPU.
     trusted: bool,
 }
@@ -246,10 +252,10 @@ impl Engine {
         let wanted = match spec.device {
             DictationDevice::Cpu => false,
             DictationDevice::Gpu => true,
-            DictationDevice::Auto => ort_nemo::supports(arch) && adapter.as_ref().is_some_and(|a| a.worth_it()),
+            DictationDevice::Auto => arch.gpu() && adapter.as_ref().is_some_and(|a| a.worth_it()),
         };
         let on_gpu = match &adapter {
-            Some(a) if wanted && ort_nemo::supports(arch) => gpu::start_directml(&spec.directml_dir)
+            Some(a) if wanted && arch.gpu() => gpu::start_directml(&spec.directml_dir)
                 .and_then(|()| OrtAsr::load(arch, &spec.dir, Target::Gpu(a.index), threads))
                 .inspect_err(|e| eprintln!("video card: {e}"))
                 .ok(),
@@ -264,7 +270,7 @@ impl Engine {
             Some(m) => Model::Ort(Box::new(m)),
             None => cpu_model(arch, &spec, threads)?,
         };
-        Ok(Engine { arch, threads, model, gate, placement, moved: false, trusted: false, spec })
+        Ok(Engine { arch, threads, model, gate, placement, moved: false, trusted: false, lowercase: sherpa::shouts(&spec.dir), spec })
     }
 
     fn leave_gpu(&mut self, model: Model) {
@@ -300,11 +306,12 @@ impl Engine {
     }
 
     fn finish(&mut self, s: Stream, stop: &dyn Fn() -> bool) -> Result<String, String> {
-        match (s.kind, &self.model) {
-            (Live::Online(o), Model::Online(r)) => Ok(o.finish(r)),
-            (Live::Segmented(mut x), _) => x.finish(self, stop),
-            _ => Err("the stream does not fit the model".into()),
-        }
+        let text = match (s.kind, &self.model) {
+            (Live::Online(o), Model::Online(r)) => o.finish(r),
+            (Live::Segmented(mut x), _) => x.finish(self, stop)?,
+            _ => return Err("the stream does not fit the model".into()),
+        };
+        Ok(if self.lowercase { text.to_lowercase() } else { text })
     }
 }
 
@@ -316,7 +323,8 @@ fn cpu_model(arch: Arch, spec: &LoadSpec, threads: usize) -> Result<Model, Strin
         gpu::start_cpu()?;
         return OrtAsr::load(arch, &spec.dir, Target::Cpu, threads).map(|m| Model::Ort(Box::new(m)));
     }
-    sherpa::offline(arch, spec, threads).map(Model::Offline)
+    let recognizer = sherpa::offline(arch, spec, threads)?;
+    Ok(Model::Offline { recognizer, arch, language: spec.language.clone() })
 }
 
 impl Decode for Engine {

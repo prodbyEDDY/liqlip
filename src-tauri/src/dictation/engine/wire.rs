@@ -57,6 +57,7 @@ pub const ARCHS: &[Arch] = &[
     Arch::Omnilingual,
     Arch::OnlineTransducer,
     Arch::OnlineNemoCtc,
+    Arch::OnlineToneCtc,
     Arch::OnlineParaformer,
     Arch::OrtNemoTdt,
 ];

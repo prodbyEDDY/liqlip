@@ -4,12 +4,32 @@
 //   date:today|yesterday|week|month · -word / -"phrase" (exclude) · "quoted phrase"
 // into `FeedQuery.filter` / `exclude`, and powers the chips and the `:` autocomplete of the
 // search field. Unknown keys and unknown values stay plain text (`https://x` is a word, not
-// a token). Keys are Latin; values accept Russian aliases (`type:ссылки`, `date:вчера`).
+// a token). Keys and values accept Russian aliases (`тип:ссылки`, `дата:вчера`), so a filter can
+// be typed without switching the keyboard layout. A lone `:` lists the keys.
 // Pure — node-tested (tests/pickerQuery).
 import type { Filter, Kind } from "$lib/ipc/types";
 
 export type TokenKey = "app" | "type" | "in" | "is" | "date";
 export const TOKEN_KEYS: readonly TokenKey[] = ["app", "type", "in", "is", "date"];
+
+/** Russian names of the keys (typed ones; the canonical key is Latin). */
+const KEY_ALIASES: Record<string, TokenKey> = {
+  приложение: "app", прил: "app",
+  тип: "type",
+  папка: "in",
+  только: "is",
+  дата: "date",
+};
+
+/** `key:` at the start of a word → its canonical key: any Latin word (unknown ones stay text), or
+ *  a known Russian name. */
+function keyAt(s: string): { key: string; length: number } | null {
+  const m = /^([A-Za-z]+|[А-Яа-яЁё]+):/.exec(s);
+  if (!m) return null;
+  const typed = m[1].toLowerCase();
+  const key = /^[a-z]/.test(typed) ? typed : KEY_ALIASES[typed];
+  return key ? { key, length: m[0].length } : null;
+}
 
 export type DateRange = "today" | "yesterday" | "week" | "month";
 export type IsFlag = "fav" | "snippet";
@@ -105,10 +125,10 @@ function scan(input: string): Word[] {
       i++;
     }
     let key: string | null = null;
-    const m = /^([A-Za-z]+):/.exec(s.slice(i));
-    if (m) {
-      key = m[1].toLowerCase();
-      i += m[0].length;
+    const k = keyAt(s.slice(i));
+    if (k) {
+      key = k.key;
+      i += k.length;
     }
     let value = "";
     let quoted = false;
@@ -187,6 +207,7 @@ function looksLikeToken(w: Word): boolean {
 
 function interpret(w: Word, ctx: QueryContext): Interpreted {
   if (w.neg) return { type: "exclude", term: w.key !== null ? w.raw.slice(1) : w.value };
+  if (w.raw === ":" && !w.closed) return { type: "pending" }; // the list of filters is open
   if (!looksLikeToken(w)) {
     // A quoted phrase stays quoted: the store splits the text into AND-ed terms and keeps
     // `"…"` together (ARCHITECTURE §4.4).
@@ -346,11 +367,11 @@ export interface SuggestContext extends QueryContext {
 /** Autocomplete for the word being typed once it reads `key:` (SPEC §3.4): apps, kinds,
  *  folders, flags, dates — filtered by the typed value (prefix matches first), ≤ 8. */
 export function suggest(word: string, ctx: SuggestContext, limit = 8): Suggestion[] {
-  const m = /^([A-Za-z]+):(.*)$/.exec(word);
-  if (!m) return [];
-  const key = m[1].toLowerCase() as TokenKey;
+  const k = keyAt(word);
+  if (!k) return [];
+  const key = k.key as TokenKey;
   if (!(TOKEN_KEYS as readonly string[]).includes(key)) return [];
-  const typed = lower(m[2].replace(/"/g, "").trim());
+  const typed = lower(word.slice(k.length).replace(/"/g, "").trim());
   const rank = (labels: string[]) => {
     const ls = labels.map(lower);
     if (!typed) return 1;

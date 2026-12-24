@@ -207,8 +207,50 @@ pub fn is_extended_vk(vk: u16) -> bool {
     )
 }
 
+/// Characters per `SendInput` call when text is typed: the focus is checked again before each.
+const TYPE_CHUNK: usize = 48;
+
+/// One event of typed text.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Typed {
+    /// A UTF-16 unit as `KEYEVENTF_UNICODE` (`wVk` = 0; the target gets it as `VK_PACKET` →
+    /// `WM_CHAR`, whatever its layout). A character outside the BMP is its two surrogates in a
+    /// row (learn.microsoft.com/windows/win32/api/winuser/ns-winuser-keybdinput).
+    Unit { unit: u16, up: bool },
+    Key(Key),
+}
+
+/// Text → batches of events. A line break is a real Enter (`VK_RETURN`): a Unicode LF is dropped
+/// by most edit controls. A batch never splits a surrogate pair.
+pub fn type_batches(text: &str) -> Vec<Vec<Typed>> {
+    let text = text.replace("\r\n", "\n").replace('\r', "\n");
+    let chars: Vec<char> = text.chars().collect();
+    chars
+        .chunks(TYPE_CHUNK)
+        .map(|chunk| {
+            let mut out = Vec::with_capacity(chunk.len() * 2);
+            for c in chunk {
+                if *c == '\n' {
+                    out.extend(taps(VK_RETURN, 1).into_iter().map(Typed::Key));
+                    continue;
+                }
+                for unit in c.encode_utf16(&mut [0; 2]) {
+                    out.extend([Typed::Unit { unit: *unit, up: false }, Typed::Unit { unit: *unit, up: true }]);
+                }
+            }
+            out
+        })
+        .collect()
+}
+
+/// A typed batch with the held modifiers released before and restored after (as [`wrapped`]).
+pub fn typed_wrapped(held: &[u16], batch: &[Typed]) -> Vec<Typed> {
+    let keys = |k: Vec<Key>| k.into_iter().map(Typed::Key);
+    keys(release_sequence(held)).chain(batch.iter().copied()).chain(keys(restore_sequence(held))).collect()
+}
+
 #[cfg(windows)]
-pub use win::{foreground_layout, held_modifiers, mask_tap, send, wait_released};
+pub use win::{foreground_layout, held_modifiers, mask_tap, send, send_typed, wait_released};
 
 /// One tap of the mask key: press + release.
 pub fn mask_keys() -> [Key; 2] {
@@ -217,12 +259,12 @@ pub fn mask_keys() -> [Key; 2] {
 
 #[cfg(windows)]
 mod win {
-    use super::{is_extended_vk, Key, EXTRA_INFO_TAG, MODIFIERS};
+    use super::{is_extended_vk, Key, Typed, EXTRA_INFO_TAG, MODIFIERS};
     use std::time::{Duration, Instant};
     use windows::Win32::Foundation::HWND;
     use windows::Win32::UI::Input::KeyboardAndMouse::{
         GetAsyncKeyState, GetKeyboardLayout, MapVirtualKeyExW, SendInput, HKL, INPUT, INPUT_0, INPUT_KEYBOARD,
-        KEYBDINPUT, KEYBD_EVENT_FLAGS, KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, MAPVK_VK_TO_VSC_EX, VIRTUAL_KEY,
+        KEYBDINPUT, KEYBD_EVENT_FLAGS, KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, KEYEVENTF_UNICODE, MAPVK_VK_TO_VSC_EX, VIRTUAL_KEY,
     };
     use windows::Win32::UI::WindowsAndMessaging::GetWindowThreadProcessId;
 
@@ -304,6 +346,33 @@ mod win {
         let layout = Layout(unsafe { GetKeyboardLayout(0) });
         let keys = super::mask_keys();
         send(&keys, layout) == keys.len()
+    }
+
+    /// Inject typed text in one `SendInput` call; returns how many events were inserted.
+    pub fn send_typed(events: &[Typed], layout: Layout) -> usize {
+        let inputs: Vec<INPUT> = events
+            .iter()
+            .map(|e| match *e {
+                Typed::Key(k) => input(k, layout),
+                Typed::Unit { unit, up } => INPUT {
+                    r#type: INPUT_KEYBOARD,
+                    Anonymous: INPUT_0 {
+                        ki: KEYBDINPUT {
+                            wVk: VIRTUAL_KEY(0),
+                            wScan: unit,
+                            dwFlags: if up { KEYEVENTF_UNICODE | KEYEVENTF_KEYUP } else { KEYEVENTF_UNICODE },
+                            time: 0,
+                            dwExtraInfo: EXTRA_INFO_TAG,
+                        },
+                    },
+                },
+            })
+            .collect();
+        if inputs.is_empty() {
+            return 0;
+        }
+        // SAFETY: a valid INPUT array and its element size, as the API requires.
+        unsafe { SendInput(&inputs, std::mem::size_of::<INPUT>() as i32) as usize }
     }
 
     /// Inject `keys` in one `SendInput` call; returns how many events were inserted (0 =
@@ -424,6 +493,42 @@ mod tests {
         assert_eq!(t.iter().filter(|&&k| k == VK_RETURN).count(), 1, "no duplicates");
         assert_eq!(taps(VK_LEFT, 2), vec![down(VK_LEFT), up(VK_LEFT), down(VK_LEFT), up(VK_LEFT)]);
         assert!(taps(VK_LEFT, 0).is_empty());
+    }
+
+    #[test]
+    fn typed_text_keeps_every_character() {
+        let units = |batch: &[Typed]| -> Vec<u16> {
+            batch.iter().filter_map(|e| if let Typed::Unit { unit, up: false } = e { Some(*unit) } else { None }).collect()
+        };
+        let b = type_batches("Привет, 👩‍💻");
+        assert_eq!(b.len(), 1);
+        assert_eq!(String::from_utf16(&units(&b[0])).unwrap(), "Привет, 👩‍💻");
+        // Every down has its up right after it.
+        assert!(b[0].chunks(2).all(|p| matches!(p, [Typed::Unit { unit: a, up: false }, Typed::Unit { unit: b, up: true }] if a == b)));
+        // Batches of a long emoji text are valid UTF-16 on their own: no pair is split.
+        let long = "😀".repeat(200);
+        let b = type_batches(&long);
+        assert_eq!(b.len(), 200usize.div_ceil(TYPE_CHUNK));
+        assert_eq!(b.iter().map(|x| String::from_utf16(&units(x)).unwrap()).collect::<String>(), long);
+        assert!(type_batches("").is_empty());
+    }
+
+    #[test]
+    fn a_line_break_is_one_enter() {
+        let enter = [Typed::Key(down(VK_RETURN)), Typed::Key(up(VK_RETURN))];
+        for text in ["\n", "\r\n", "\r"] {
+            assert_eq!(type_batches(text), vec![enter.to_vec()], "{text:?}");
+        }
+    }
+
+    #[test]
+    fn a_held_push_to_talk_key_is_released_around_typed_text() {
+        let batch = &type_batches("я")[0];
+        let seq = typed_wrapped(&[VK_RMENU], batch);
+        assert_eq!(seq[2], Typed::Key(up(VK_RMENU)));
+        assert_eq!(&seq[3..5], &batch[..]);
+        assert_eq!(seq[5], Typed::Key(down(VK_RMENU)));
+        assert_eq!(typed_wrapped(&[], batch), *batch);
     }
 
     #[test]

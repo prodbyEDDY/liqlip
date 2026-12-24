@@ -45,6 +45,7 @@ import type {
   ShotEditorPayload,
   ShotEnd,
   ShotMode,
+  ShotPoint,
   ShotSession,
   ShotSessionMode,
   ShotStage,
@@ -245,6 +246,12 @@ function monitorOf(scale: number, url: string): MonitorFrame {
   return { index: 0, id: MONITOR_ID, x: 0, y: 0, width, height, scale, frameUrl: url };
 }
 
+/** `?mock-cursor=800,400` — where the cursor is when the overlay opens (frame px; v1.2). */
+function mockCursor(): ShotPoint | null {
+  const m = /^(\d+),(\d+)$/.exec(param("mock-cursor") ?? "");
+  return m ? { x: Number(m[1]), y: Number(m[2]) } : null;
+}
+
 async function openSession(mode: ShotSessionMode): Promise<ShotSession> {
   const f = shotFlags();
   const { url } = await desktopFrame(f.scale);
@@ -254,6 +261,7 @@ async function openSession(mode: ShotSessionMode): Promise<ShotSession> {
     mode,
     monitor: monitorOf(f.scale, url),
     windows: fakeDesktop(f.scale).windows,
+    cursor: mockCursor(),
     lastRegion: lastRegion ? { ...lastRegion } : null,
     quick: f.quick || s.quick,
     magnifier: s.magnifier,
@@ -316,11 +324,11 @@ function hud(p: HudShow): void {
 const OCR_REGION_TEXT = "Liqlip — a keyboard-first clipboard manager";
 
 /** What follows a commit on screen — Rust's `commit::plan` + `after_step` (§18.4; W7-R4: the mock
- *  showed the QAO after every action): only `done` follows "After capture"; `copy` / `save` /
- *  `save_as` show nothing; `pin` pins the record; with no record the editor and a pin fall back
+ *  showed the QAO after every action): only `done` follows "After capture"; `copy` answers with
+ *  the HUD, `save` shows the card when thumbnails are on (v1.2), `save_as` nothing; `pin` pins the record; with no record the editor and a pin fall back
  *  to the QAO card (W7-R1 in Rust, the mock since W8-A: the shot is never lost). */
 export function afterCommit(action: Exclude<ShotAction, "text">, setting: "overlay" | "editor" | "none", hasRecord: boolean): "qao" | "editor" | "pin" | "nothing" {
-  const after = action === "done" ? setting : action === "pin" ? "pin" : "none";
+  const after = action === "done" ? setting : action === "pin" ? "pin" : action === "save" && setting === "overlay" ? "overlay" : "none";
   if (after === "overlay") return "qao";
   if (after === "editor") return hasRecord ? "editor" : "qao";
   if (after === "pin") return hasRecord ? "pin" : "qao";
@@ -366,6 +374,7 @@ async function finishShot(region: Rect, rgba: Uint8Array | null, size: { w: numb
     emitChanged("added", [c.id], "capture");
   }
   endSession();
+  if (action === "copy") hud({ kind: "copied" });
   const after = afterCommit(action, st.screenshot.afterCapture, clip !== null);
   if (after === "qao") {
     mockEmit<ShotAdded>("shot:added", {

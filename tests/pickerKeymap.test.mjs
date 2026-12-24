@@ -116,3 +116,11 @@ test("click intent: one click per settings; a double click pastes only when a cl
   assert.equal(clickIntent(2, false), "paste");
   assert.equal(clickIntent(3, false), "paste");
 });
+
+test("Ctrl+C copies the record, unless text is selected in the search", () => {
+  assert.deepEqual(r("KeyC", { ctrlKey: true }, empty, "с"), { type: "copy" });
+  assert.deepEqual(r("KeyC", { ctrlKey: true }, typed), { type: "copy" });
+  assert.equal(r("KeyC", { ctrlKey: true }, { ...typed, textSelected: true }), null, "the browser copies the text");
+  assert.equal(r("KeyC", { ctrlKey: true, shiftKey: true }), null);
+  assert.equal(isSwallowedRepeat(key("KeyC", { ctrlKey: true, repeat: true }), empty), true);
+});

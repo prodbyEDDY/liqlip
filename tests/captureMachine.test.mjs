@@ -147,3 +147,32 @@ test("an empty document of a frozen frame: unit = the monitor scale", () => {
   assert.deepEqual(m.emptyDoc(2880, 1620, 1.5), { v: 1, w: 2880, h: 1620, unit: 1.5, crop: null, objects: [] });
   assert.equal(m.emptyDoc(10, 10, 0).unit, 1, "a broken scale falls back to 1");
 });
+
+test("Ctrl flips `quick` for one shot; text sessions don't care (v1.2)", () => {
+  const now = m.choose(m.begin(session()), R, true);
+  assert.deepEqual([now.commit, now.state.stage, now.state.frame], ["done", "select", R], "at once");
+  const tools = m.choose(m.begin(session({ quick: true })), R, true);
+  assert.deepEqual([tools.commit, tools.state.stage], [null, "frame"], "a quick session opens the tools");
+  assert.equal(m.choose(tools.state, R, true).commit, null, "a new area in stage 2 never commits");
+  assert.equal(m.choose(m.begin(session({ mode: "text" })), R, true).commit, "text");
+});
+
+test("Esc on an untouched frame goes back to picking (v1.2)", () => {
+  const esc = (over) => m.escapeLadder({ hostGesture: false, untouched: false, editorEscaped: false, hasObjects: false, armedAt: null, now: 0, ...over });
+  assert.equal(esc({ untouched: true }), "reselect");
+  assert.equal(esc({ untouched: true, hostGesture: true }), "gesture", "a drag in progress first");
+  assert.equal(esc({ editorEscaped: true, hasObjects: true }), "editor");
+  const framed = m.choose(m.begin(session()), R).state;
+  const back = m.reselect(framed);
+  assert.deepEqual([back.stage, back.frame, back.sessionId], ["select", null, 7]);
+  assert.equal(m.reportedStage(back, false), "select", "the overlay follows the cursor again");
+  assert.equal(m.startCommit(back, "done"), null, "nothing chosen");
+  const busy = m.startCommit(framed, "done");
+  assert.equal(m.reselect(busy), busy);
+});
+
+test("a late event of a session that ended does not open the overlay again (v1.2)", () => {
+  assert.equal(m.sessionChange(null, "idle", { id: 7 }, 7), "ignore");
+  assert.equal(m.sessionChange({ id: 8 }, "select", { id: 7 }, 7), "ignore");
+  assert.equal(m.sessionChange(null, "idle", { id: 8 }, 7), "new");
+});

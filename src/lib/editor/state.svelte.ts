@@ -31,7 +31,7 @@ export class EditorState {
   cheatsheet = $state(false);
   /** the colour popover is open */
   colorOpen = $state(false);
-  /** window mode: current zoom (1 = 100 %), kept by Editor.svelte */
+  /** window mode: current zoom (1 = 100 % = one picture px per device px), kept by Editor.svelte */
   zoom = $state(1);
   /** window mode: run a view action (set by Editor.svelte) */
   viewAction: (a: "fit" | "actual" | "in" | "out") => void = () => {};
@@ -102,6 +102,13 @@ export class EditorState {
 
   redo(): void {
     this.dispatch({ type: "redo" });
+  }
+
+  /** the crop tool's buttons: the same as Enter / Esc / C */
+  crop(a: "apply" | "cancel" | "full"): void {
+    if (a === "cancel") this.dispatch({ type: "escape" });
+    else if (a === "full") this.dispatch({ type: "tool", tool: "crop" });
+    else this.dispatch({ type: "key", code: "Enter", ctrl: false, shift: false, alt: false, repeat: false, composing: false, time: performance.now() });
   }
 
   /** Start over on a document (the tool and the defaults carry over). */

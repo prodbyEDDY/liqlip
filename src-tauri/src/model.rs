@@ -971,6 +971,8 @@ pub enum HudKind {
     /// W8-A (additive): "Save as…" from the shelf could not write the file (the shelf is hidden
     /// by then, so the HUD says it).
     SaveFailed,
+    /// v1.2 (additive): a shot could not be put on the clipboard (another app holds it).
+    CopyFailed,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -1108,6 +1110,14 @@ pub struct WinRect {
     pub children: Vec<WinRect>,
 }
 
+/// v1.2 (additive): a position in the monitor frame, physical px.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ShotPoint {
+    pub x: i32,
+    pub y: i32,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ShotSession {
@@ -1115,6 +1125,8 @@ pub struct ShotSession {
     pub mode: ShotSessionMode,
     pub monitor: MonitorFrame,
     pub windows: Vec<WinRect>,
+    /// v1.2 (additive): the cursor when the overlay came to this monitor (frame px)
+    pub cursor: Option<ShotPoint>,
     /// last region on this monitor (`R` in the overlay)
     pub last_region: Option<Rect>,
     pub quick: bool,
@@ -1684,6 +1696,7 @@ mod tests {
         round_trip(&HudKind::Countdown, json!("countdown"));
         round_trip(&HudKind::TextUnavailable, json!("text_unavailable"));
         round_trip(&HudKind::SaveFailed, json!("save_failed"));
+        round_trip(&HudKind::CopyFailed, json!("copy_failed"));
         round_trip(&PathKind::Shots, json!("shots"));
         round_trip(&WindowsSettingsPage::Keyboard, json!("keyboard"));
         round_trip(&ShotAfterCapture::None, json!("none"));
@@ -1705,6 +1718,7 @@ mod tests {
                 frame_url: "http://liq.localhost/shot/1/0.bmp".into(),
             },
             windows: vec![WinRect { x: 0, y: 0, w: 10, h: 10, children: vec![WinRect { x: 1, y: 1, w: 2, h: 2, children: vec![] }] }],
+            cursor: Some(ShotPoint { x: 5, y: 6 }),
             last_region: None,
             quick: false,
             magnifier: true,
@@ -1713,6 +1727,7 @@ mod tests {
         let v = serde_json::to_value(&session).unwrap();
         assert_eq!(v["monitor"]["frameUrl"], json!("http://liq.localhost/shot/1/0.bmp"));
         assert_eq!(v["lastRegion"], json!(null));
+        assert_eq!(v["cursor"], json!({ "x": 5, "y": 6 }));
         assert_eq!(v["windows"][0]["children"][0]["w"], json!(2));
         assert_eq!(serde_json::from_value::<ShotSession>(v).unwrap(), session);
         round_trip(

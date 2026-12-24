@@ -44,3 +44,11 @@ test("panning never pushes the picture out of the window", () => {
   assert.ok(x1 >= 48 - 1e-9, "a strip stays visible on the left");
   assert.ok(y0 <= 600 - 48 + 1e-9, "and at the bottom");
 });
+
+test("monitor scale: 100 % is one picture px per DEVICE px, the picture lies on whole device px", () => {
+  const small = V.fitView({ x: 0, y: 0, w: 200, h: 100 }, 1001, 601, V.FIT_MARGIN, 1.5);
+  assert.equal(small.z, 1 / 1.5, "a small shot at 150 % is as big and sharp as it was on the screen");
+  const s = V.snapView(small, 1.5);
+  for (const t of [s.tx * 1.5, s.ty * 1.5]) assert.ok(Math.abs(t - Math.round(t)) < 1e-9);
+  assert.ok(Math.abs(V.zoomAt(small, 100, 0, 0, 1.5).z * 1.5 - V.ZOOM_MAX) < 1e-9, "limits are in the same percent");
+});

@@ -281,7 +281,7 @@ impl Store {
                         // Members deleted together with the folder carry its timestamp.
                         Some(at) => (
                             format!(
-                                "UPDATE clips SET folder_id = ?1,
+                                "UPDATE clips SET folder_id = coalesce(folder_id, ?1),
                                    deleted_at = CASE WHEN deleted_at = ?2 THEN NULL ELSE deleted_at END
                                  WHERE id IN ({})",
                                 (3..chunk.len() + 3).map(|i| format!("?{i}")).collect::<Vec<_>>().join(",")
@@ -289,7 +289,8 @@ impl Store {
                             vec![fid, at],
                         ),
                         None => (
-                            format!("UPDATE clips SET folder_id = ?1 WHERE id IN ({})", after_first(chunk.len())),
+                            // Moved into another folder since the delete: that newer choice stays.
+                            format!("UPDATE clips SET folder_id = ?1 WHERE folder_id IS NULL AND id IN ({})", after_first(chunk.len())),
                             vec![fid],
                         ),
                     };
@@ -700,6 +701,21 @@ mod tests {
         t.folder_delete(f1.id, false).unwrap();
         t.undo(&token).unwrap().unwrap();
         assert_eq!(folder(a), None);
+    }
+
+    /// A record moved elsewhere after its folder was deleted stays there when the folder is
+    /// brought back.
+    #[test]
+    fn undo_folder_delete_keeps_a_newer_move() {
+        let t = TestStore::new();
+        let (a, b) = (t.add_text("a", 1), t.add_text("b", 2));
+        let (old, new) = (t.folder_create("Old").unwrap().id, t.folder_create("New").unwrap().id);
+        t.set_folder(&[a, b], Some(old)).unwrap();
+        let (token, _) = t.folder_delete(old, false).unwrap();
+        t.set_folder(&[b], Some(new)).unwrap();
+        t.undo(&token).unwrap().unwrap();
+        assert_eq!(t.clip_detail(a).unwrap().clip.folder_id, Some(old));
+        assert_eq!(t.clip_detail(b).unwrap().clip.folder_id, Some(new));
     }
 
     #[test]

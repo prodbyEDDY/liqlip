@@ -1,10 +1,22 @@
 //! Text after recognition: local clean-up rules, replacements, optional Claude pass, API key.
-//! See docs/dictation.md.
-#![allow(dead_code)] // foundation stub: remove when implemented
+//! See docs/dictation.md §7. Dictated text is never logged, only codes and durations.
 
-#[allow(unused_imports)]
-use crate::model::*;
+mod anthropic;
+mod guard;
+mod key;
+mod prompts;
+mod rules;
+
+use std::time::{Duration, Instant};
+
 use tauri::AppHandle;
+
+use crate::model::*;
+use crate::{logx, settings};
+use anthropic::{Api, CloudError, Part, Request};
+
+/// About an hour of speech. More does not go to the cloud.
+const MAX_CLOUD_CHARS: usize = 60_000;
 
 /// What the text goes through after recognition.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -17,58 +29,301 @@ pub struct PolishOutcome {
 }
 
 /// Local rules only (fillers, voice commands, punctuation/capitals switches, replacements).
-/// Pure; also applied to live segments.
+/// Pure; also applied to live segments. Line breaks at the edges are kept (a segment may be
+/// just "new line"), spaces at the edges are not.
 pub fn local(text: &str, settings: &DictationSettings) -> String {
-    let _ = settings;
-    text.to_string()
+    rules::finish(&rules::prepare(text, settings), settings, true)
 }
 
 /// Will [`run`] call the cloud for this text? (drives the `polishing` phase)
 pub fn uses_cloud(app: &AppHandle, text: &str, settings: &DictationSettings) -> bool {
-    let _ = (app, text, settings);
-    false
+    settings.polish.enabled
+        && text.chars().count() <= MAX_CLOUD_CHARS
+        && worth_cloud(&rules::prepare(text, settings), settings)
+        && key::get(app).is_some()
 }
 
 /// Blocking: local rules, then Claude when enabled. Never fails: falls back to the local text.
 /// `cancelled` is polled so Escape does not wait for the network.
 pub fn run(app: &AppHandle, text: &str, settings: &DictationSettings, cancelled: &dyn Fn() -> bool) -> PolishOutcome {
-    let _ = (app, cancelled);
-    PolishOutcome { text: local(text, settings), ms: 0, notice: None }
+    run_with(anthropic::api, || key::get(app), text, settings, cancelled)
+}
+
+/// Open the connection to Anthropic while the user is still speaking. Returns at once; does
+/// nothing when polish is off or no key is saved, or when it ran within the last minute.
+pub fn prewarm(app: &AppHandle) {
+    if !settings::get(app).dictation.polish.enabled {
+        return;
+    }
+    let app = app.clone();
+    let _ = std::thread::Builder::new().name("liqlip-polish-warm".into()).spawn(move || {
+        if key::get(&app).is_some() {
+            if let Some(api) = anthropic::api() {
+                api.prewarm();
+            }
+        }
+    });
+}
+
+fn worth_cloud(prepared: &str, s: &DictationSettings) -> bool {
+    prompts::has_task(s) && guard::words(prepared).len() >= s.polish.min_words.max(1) as usize
+}
+
+fn run_with<'a>(
+    api: impl FnOnce() -> Option<&'a Api>,
+    key: impl FnOnce() -> Option<String>,
+    text: &str,
+    s: &DictationSettings,
+    cancelled: &dyn Fn() -> bool,
+) -> PolishOutcome {
+    let prepared = rules::prepare(text, s);
+    let local = rules::finish(&prepared, s, true);
+    if !s.polish.enabled || !worth_cloud(&prepared, s) || cancelled() {
+        return PolishOutcome { text: local, ms: 0, notice: None };
+    }
+    let started = Instant::now();
+    let result = key().ok_or(CloudError::Key).and_then(|key| {
+        let api = api().ok_or(CloudError::Network)?;
+        cloud(api, key, &prepared, s, cancelled)
+    });
+    let ms = started.elapsed().as_millis().max(1) as i64;
+    match result {
+        Ok(text) => PolishOutcome { text, ms, notice: None },
+        Err(CloudError::Cancelled) => PolishOutcome { text: local, ms, notice: None },
+        Err(e) => {
+            logx::warn("dictation", &format!("polish: {}, {ms} ms", e.code()));
+            let notice = if e == CloudError::Timeout { "polish_timeout" } else { "polish_failed" };
+            PolishOutcome { text: local, ms, notice: Some(notice.into()) }
+        }
+    }
+}
+
+/// The Claude pass over [`rules::prepare`]d text, then the switches and replacements.
+fn cloud(
+    api: &Api,
+    key: String,
+    prepared: &str,
+    s: &DictationSettings,
+    cancelled: &dyn Fn() -> bool,
+) -> Result<String, CloudError> {
+    let input = rules::resolve(prepared);
+    if input.chars().count() > MAX_CLOUD_CHARS {
+        return Err(CloudError::Request);
+    }
+    // Dictated line breaks at the edges are put back as they were.
+    let core = input.trim();
+    let at = input.len() - input.trim_start().len();
+    let (before, after) = (&input[..at], &input[at + core.len()..]);
+
+    let preset = s.polish.preset;
+    let parts = if guard::splits(preset) { guard::split(core) } else { vec![(core.to_string(), String::new())] };
+    let request = Request { key, model: s.polish.model.clone(), system: prompts::system(s) };
+    let messages =
+        parts.iter().map(|(t, _)| Part { user: prompts::user(t), max_tokens: max_tokens(t, preset) }).collect();
+    let answers = api.ask(request, messages, Duration::from_secs(s.polish.timeout_sec.into()), cancelled)?;
+
+    let mut out = String::from(before);
+    for ((part, gap), answer) in parts.iter().zip(answers) {
+        out.push_str(&guard::accept(part, &answer, preset, &s.vocabulary).ok_or(CloudError::Answer)?);
+        out.push_str(gap);
+    }
+    out.push_str(after);
+    // "- " of a list and a format the user asked for are not the switches' business.
+    let switches = !matches!(preset, PolishPreset::Notes | PolishPreset::Custom);
+    Ok(rules::finish(&out, s, switches))
+}
+
+/// Room for the answer (a token per character is more than any language needs) and for a
+/// little thinking, which counts as output.
+fn max_tokens(text: &str, preset: PolishPreset) -> u32 {
+    let n = text.chars().count() as u32;
+    let answer = if guard::splits(preset) || preset == PolishPreset::Message { n * 3 / 2 } else { n * 2 };
+    (answer + 2048).min(64_000)
 }
 
 // ── Commands (ARCHITECTURE §9.6) ────────────────────────────────────────────
 
+async fn blocking<T: Send + 'static>(f: impl FnOnce() -> Result<T, String> + Send + 'static) -> Result<T, String> {
+    tauri::async_runtime::spawn_blocking(f).await.map_err(|_| "failed: worker".to_string())?
+}
+
 /// Is an Anthropic key saved.
 #[tauri::command]
 pub async fn dictation_key_status(app: AppHandle) -> Result<ApiKeyStatus, String> {
-    let _ = app;
-    Err("unimplemented: dictation_key_status".into())
+    blocking(move || Ok(key::status(&app))).await
 }
 
 /// Save the key (DPAPI).
 #[tauri::command]
 pub async fn dictation_key_set(app: AppHandle, key: String) -> Result<ApiKeyStatus, String> {
-    let _ = (app, key);
-    Err("unimplemented: dictation_key_set".into())
+    blocking(move || key::set(&app, &key)).await
 }
 
 /// Delete the key.
 #[tauri::command]
 pub async fn dictation_key_clear(app: AppHandle) -> Result<(), String> {
-    let _ = app;
-    Err("unimplemented: dictation_key_clear".into())
+    blocking(move || key::clear(&app)).await
 }
 
 /// Check the key with Anthropic (`invalid: key`, `failed: network`, …).
 #[tauri::command]
 pub async fn dictation_key_test(app: AppHandle) -> Result<(), String> {
-    let _ = app;
-    Err("unimplemented: dictation_key_test".into())
+    blocking(move || {
+        let key = key::get(&app).ok_or(CloudError::Key.code())?;
+        let api = anthropic::api().ok_or(CloudError::Network.code())?;
+        let model = settings::get(&app).dictation.polish.model;
+        api.check(&key, &model, Duration::from_secs(15)).map_err(|e| e.code().to_string())
+    })
+    .await
 }
 
-/// Run the polish step on a sample.
+/// Run the polish step on a sample. Unlike a dictation it ignores `enabled` and `minWords`,
+/// and an error is an error.
 #[tauri::command]
 pub async fn dictation_polish_test(app: AppHandle, text: String) -> Result<String, String> {
-    let _ = (app, text);
-    Err("unimplemented: dictation_polish_test".into())
+    blocking(move || {
+        let s = settings::get(&app).dictation;
+        let prepared = rules::prepare(&text, &s);
+        if prepared.trim().is_empty() {
+            return Err("invalid: text".into());
+        }
+        if !prompts::has_task(&s) {
+            return Err("invalid: prompt".into());
+        }
+        let key = key::get(&app).ok_or(CloudError::Key.code())?;
+        let api = anthropic::api().ok_or(CloudError::Network.code())?;
+        cloud(api, key, &prepared, &s, &|| false).map_err(|e| e.code().to_string())
+    })
+    .await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::anthropic::mock::{error, message, serve, Reply, Server};
+    use super::*;
+
+    fn settings() -> DictationSettings {
+        let mut s = DictationSettings::default();
+        s.polish.enabled = true;
+        s.polish.timeout_sec = 3;
+        s
+    }
+
+    fn go(server: &Server, text: &str, s: &DictationSettings) -> PolishOutcome {
+        run_with(|| Some(&server.api), || Some("test-key".into()), text, s, &|| false)
+    }
+
+    fn sent(server: &Server, n: usize) -> serde_json::Value {
+        serde_json::from_str(server.requests.lock()[n].split_once("\r\n\r\n").unwrap().1).unwrap()
+    }
+
+    #[test]
+    fn cloud_text_replaces_the_local_one() {
+        let server = serve(|_, _| message("Напиши письмо Васе, что встреча на гитхабе в четверг.", "end_turn"));
+        let mut s = settings();
+        s.replacements = vec![Replacement { from: "гитхабе".into(), to: "GitHub".into() }];
+        let r = go(&server, "напиши письмо васе что встреча на гитхабе в четверг", &s);
+        assert_eq!(r.text, "Напиши письмо Васе, что встреча на GitHub в четверг.");
+        assert_eq!(r.notice, None);
+        assert!(r.ms > 0);
+        let body = sent(&server, 0);
+        assert_eq!(
+            body["messages"][0]["content"],
+            "<dictation>напиши письмо васе что встреча на гитхабе в четверг</dictation>"
+        );
+    }
+
+    #[test]
+    fn failures_fall_back_to_local_text() {
+        let text = "раз ,  два , три , четыре";
+        let want = "раз, два, три, четыре";
+        for (reply, notice) in [
+            (|| error(401, "", "authentication_error", None), "polish_failed"),
+            (|| error(429, "retry-after: 60\r\n", "rate_limit_error", None), "polish_failed"),
+            (|| message("I'm sorry, but I can't help with that request.", "end_turn"), "polish_failed"),
+            (|| message("Раз, два", "max_tokens"), "polish_failed"),
+            (|| message("", "end_turn"), "polish_failed"),
+            (|| Reply::Hang, "polish_timeout"),
+        ] as [(fn() -> Reply, &str); 6]
+        {
+            let server = serve(move |_, _| reply());
+            let r = go(&server, text, &settings());
+            assert_eq!((r.text.as_str(), r.notice.as_deref()), (want, Some(notice)));
+        }
+        let server = serve(|_, _| Reply::Drop);
+        let r = run_with(|| Some(&server.api), || None, text, &settings(), &|| false);
+        assert_eq!((r.text.as_str(), r.notice.as_deref()), (want, Some("polish_failed")));
+        assert!(server.requests.lock().is_empty(), "no key, no request");
+    }
+
+    #[test]
+    fn cancel_returns_local_text_without_a_notice() {
+        let server = serve(|_, _| Reply::Hang);
+        let t = Instant::now();
+        let cancelled = || t.elapsed() > Duration::from_millis(100);
+        let r = run_with(|| Some(&server.api), || Some("k".into()), "раз два три четыре", &settings(), &cancelled);
+        assert_eq!((r.text.as_str(), r.notice), ("раз два три четыре", None));
+        assert!(t.elapsed() < Duration::from_secs(1));
+    }
+
+    #[test]
+    fn no_request_when_not_needed() {
+        let server = serve(|_, _| message("нет", "end_turn"));
+        let mut off = settings();
+        off.polish.enabled = false;
+        let mut custom = settings();
+        custom.polish.preset = PolishPreset::Custom;
+        for (text, s) in [("раз два три четыре", &off), ("раз два три", &settings()), ("раз два три четыре", &custom), ("", &settings())] {
+            assert_eq!(go(&server, text, s), PolishOutcome { text: text.into(), ms: 0, notice: None });
+        }
+        assert!(server.requests.lock().is_empty());
+        let r = go(&server, &"слово ".repeat(11_000), &settings());
+        assert_eq!(r.notice.as_deref(), Some("polish_failed"));
+        assert!(server.requests.lock().is_empty(), "too long");
+    }
+
+    #[test]
+    fn line_breaks_at_the_edges_survive() {
+        let server = serve(|_, _| message("Раз, два, три, четыре.", "end_turn"));
+        let mut s = settings();
+        s.voice_commands = true;
+        assert_eq!(go(&server, "раз два три четыре новая строка", &s).text, "Раз, два, три, четыре.\n");
+        assert_eq!(sent(&server, 0)["messages"][0]["content"], "<dictation>раз два три четыре</dictation>");
+    }
+
+    #[test]
+    fn switches_apply_to_the_answer_but_not_to_lists() {
+        let server = serve(|_, _| message("- Раз, два.\n- Три, четыре.", "end_turn"));
+        let mut s = settings();
+        s.punctuation = false;
+        s.polish.preset = PolishPreset::Notes;
+        assert_eq!(go(&server, "раз два три четыре", &s).text, "- Раз, два.\n- Три, четыре.");
+        s.polish.preset = PolishPreset::Formal;
+        assert_eq!(go(&server, "раз два три четыре", &s).text, "Раз два\nТри четыре");
+    }
+
+    #[test]
+    fn long_text_goes_in_parts() {
+        let server = serve(|_, r| {
+            let v: serde_json::Value = serde_json::from_str(r.split_once("\r\n\r\n").unwrap().1).unwrap();
+            let user = v["messages"][0]["content"].as_str().unwrap();
+            message(user.trim_start_matches(prompts::OPEN).trim_end_matches(prompts::CLOSE), "end_turn")
+        });
+        let text = "Это обычное предложение.\nЗа ним второе. ".repeat(250);
+        let r = go(&server, &text, &settings());
+        assert_eq!((r.text.as_str(), r.notice), (text.trim_end(), None));
+        assert!(server.requests.lock().len() >= 5);
+        let mut notes = settings();
+        notes.polish.preset = PolishPreset::Notes;
+        let before = server.requests.lock().len();
+        go(&server, &text, &notes);
+        assert_eq!(server.requests.lock().len(), before + 1);
+    }
+
+    #[test]
+    fn room_for_the_answer() {
+        assert_eq!(max_tokens("", PolishPreset::Clean), 2048);
+        assert_eq!(max_tokens(&"я".repeat(2000), PolishPreset::Clean), 5048);
+        assert_eq!(max_tokens(&"я".repeat(60_000), PolishPreset::Notes), 64_000);
+    }
 }

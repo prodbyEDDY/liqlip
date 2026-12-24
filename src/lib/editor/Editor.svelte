@@ -9,12 +9,12 @@
   import { onMount, untrack } from "svelte";
   import type { AnnotDoc, Rect } from "$lib/ipc/types";
   import { loadDoc, type EdDoc, type Pt, type ToolId } from "./doc";
-  import { cursorFor, find, liveIds, secondaryPress, type EditorIntent, type Mods } from "./interaction";
+  import { cursorFor, find, liveIds, secondaryPress, shownSel, type EditorIntent, type Mods } from "./interaction";
   import { resetLayout } from "./textLayout";
   import { createEditorState, type EditorState } from "./state.svelte";
-  import { drawChrome, drawDoc, EffectCache, ImageCache, makeMeasure, setView } from "./render";
-  import { flatten, type Flattened } from "./export";
-  import { clampPan, fitView, stepZoom, toSource, zoomAt, type View } from "./view";
+  import { drawChrome, drawDoc, EffectCache, ImageCache, makeMeasure, setView, stillCount, type RenderEnv } from "./render";
+  import { exportRect, flatten, type Flattened } from "./export";
+  import { clampPan, fitView, snapView, stepZoom, toSource, zoomAt, type View } from "./view";
   import { rectFrom } from "./geometry";
   import TextInput from "./TextInput.svelte";
   import Cheatsheet from "./Cheatsheet.svelte";
@@ -31,15 +31,20 @@
     onchange?: (doc: AnnotDoc) => void;
     /** Enter / Ctrl+C / Ctrl+S / Ctrl+Shift+S / Ctrl+P / Ctrl+W / double click on empty (overlay, Select) */
     onintent?: (i: EditorIntent) => void;
+    /** a picture couldn't be pasted: over the limits (`big`) or unreadable (`bad`) */
+    onpastefail?: (why: "big" | "bad") => void;
     /** the shared store for Toolbar / PropsBar (`createEditorState()`); one is made if omitted */
     state?: EditorState;
   }
-  let { base, doc: initialDoc, mode, clip = null, onchange, onintent, state: external }: Props = $props();
+  let { base, doc: initialDoc, mode, clip = null, onchange, onintent, onpastefail, state: external }: Props = $props();
 
   const st: EditorState = untrack(() => external) ?? createEditorState();
   const measure = makeMeasure();
   const effects = new EffectCache();
-  const images = new ImageCache(() => schedule(true));
+  const images = new ImageCache(() => {
+    still = null;
+    schedule(true);
+  });
 
   let box: HTMLDivElement;
   let docCanvas: HTMLCanvasElement;
@@ -70,6 +75,7 @@
 
   function init(b: ImageBitmap, d: AnnotDoc): void {
     effects.clear();
+    still = null;
     st.mode = mode;
     const loaded: EdDoc = loadDoc(d, b.width, b.height, d?.unit ?? 1).doc;
     st.load(loaded);
@@ -96,7 +102,7 @@
     const s = r.state;
     // a gesture's end repaints the document too: live previews (blur) give way to the exact effect
     if (s.doc !== prev.doc || s.text?.id !== prev.text?.id || !s.gesture !== !prev.gesture) schedule(true);
-    else if (s.sel !== prev.sel || s.hover !== prev.hover || s.hoverHandle !== prev.hoverHandle || s.gesture !== prev.gesture || s.crop !== prev.crop || s.tool !== prev.tool) schedule(false);
+    else if (s.sel !== prev.sel || s.hover !== prev.hover || s.hoverHandle !== prev.hoverHandle || s.gesture !== prev.gesture || s.crop !== prev.crop || s.tool !== prev.tool || s.last !== prev.last || s.mods.ctrl !== prev.mods.ctrl) schedule(false);
     if (contentKey(s.doc.crop, s.tool) !== contentKey(prev.doc.crop, prev.tool) && mode === "window") {
       fitted = true;
       layoutView();
@@ -124,14 +130,14 @@
     if (mode === "overlay") {
       const z = cw / Math.max(1, st.ed.doc.w);
       view = { z, tx: 0, ty: 0 };
-    } else if (fitted) view = fitView(content(), cw, ch);
-    st.zoom = view.z;
+    } else view = snapView(fitted ? fitView(content(), cw, ch, undefined, dpr) : clampPan(view, content(), cw, ch), dpr);
+    st.zoom = view.z * dpr;
     schedule(true);
   }
 
   function setViewTo(v: View): void {
-    view = clampPan(v, content(), cw, ch);
-    st.zoom = view.z;
+    view = snapView(clampPan(v, content(), cw, ch), dpr);
+    st.zoom = view.z * dpr;
     fitted = false;
     schedule(true);
   }
@@ -143,23 +149,30 @@
       layoutView();
       return;
     }
-    const z = a === "actual" ? 1 : stepZoom(view.z, a === "in" ? 1 : -1);
-    setViewTo(zoomAt(view, z, cw / 2, ch / 2));
+    const z = a === "actual" ? 1 : stepZoom(view.z * dpr, a === "in" ? 1 : -1);
+    setViewTo(zoomAt(view, z / dpr, cw / 2, ch / 2, dpr));
   }
 
   onMount(() => {
-    const ro = new ResizeObserver(() => {
+    const ro = new ResizeObserver((entries) => {
       const r = box.getBoundingClientRect();
+      const was = dpr;
       cw = r.width;
       ch = r.height;
       dpr = window.devicePixelRatio || 1;
+      const px = entries[entries.length - 1]?.devicePixelContentBoxSize?.[0];
+      // the exact device size (rounding cw × dpr can miss it by one and blur the whole canvas)
+      const exact = (got: number | undefined, css: number) => (got !== undefined && Math.abs(got - css * dpr) < 1.5 ? got : Math.round(css * dpr));
       for (const c of [docCanvas, chromeCanvas]) {
-        c.width = Math.max(1, Math.round(cw * dpr));
-        c.height = Math.max(1, Math.round(ch * dpr));
+        c.width = Math.max(1, exact(px?.inlineSize, cw));
+        c.height = Math.max(1, exact(px?.blockSize, ch));
       }
+      if (was !== dpr && !fitted) view = zoomAt(view, (view.z * was) / dpr, cw / 2, ch / 2, dpr); // same percentage
       layoutView();
     });
-    ro.observe(box);
+    // device pixels, not CSS px: a window carried to a monitor with another scale keeps its CSS
+    // size — the canvas must still get its new resolution
+    ro.observe(box, { box: "device-pixel-content-box" });
     const wheel = (e: WheelEvent) => onWheel(e);
     box.addEventListener("wheel", wheel, { passive: false });
     // a font face (e.g. Inter's Cyrillic subset, fetched on first use) arriving after a text was
@@ -167,6 +180,7 @@
     const fonts = typeof document !== "undefined" ? document.fonts : undefined;
     const onFonts = () => {
       resetLayout(measure);
+      still = null;
       schedule(true);
     };
     fonts?.addEventListener("loadingdone", onFonts);
@@ -187,6 +201,44 @@
     if (!raf && typeof requestAnimationFrame !== "undefined") raf = requestAnimationFrame(paint);
   }
 
+  /** While a gesture (or typing) runs: the picture and the objects under the live ones, painted
+   *  once — a drag over a 4K shot with hundreds of objects repaints only what moves. */
+  let still: { canvas: OffscreenCanvas; view: View; area: string; objects: readonly unknown[] } | null = null;
+
+  /** The picture with the objects `0…n` under it, clipped to the visible area. */
+  function paintBase(ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D, env: RenderEnv, n: number): void {
+    // pixels stay pixels at 100 % and above; smooth only when shrunk
+    ctx.imageSmoothingEnabled = view.z * dpr < 0.999;
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(base, 0, 0);
+    ctx.imageSmoothingEnabled = true;
+    drawDoc(ctx, st.ed.doc, env, 0, n);
+  }
+
+  function clipTo(ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D, a: Rect): void {
+    setView(ctx, view, dpr);
+    ctx.beginPath();
+    ctx.rect(a.x, a.y, a.w, a.h);
+    ctx.clip();
+  }
+
+  /** `still` for the first `n` objects, repainted only when something under the gesture changed. */
+  function stillLayer(env: RenderEnv, n: number): OffscreenCanvas {
+    const { width, height } = docCanvas;
+    const objects = st.ed.doc.objects;
+    const area = `${env.area.x},${env.area.y},${env.area.w},${env.area.h}`;
+    if (still && still.canvas.width === width && still.canvas.height === height && still.view === view && still.area === area && still.objects.length === n && still.objects.every((o, i) => o === objects[i]))
+      return still.canvas;
+    const canvas = still?.canvas ?? new OffscreenCanvas(width, height);
+    canvas.width = width; // also resets the context
+    canvas.height = height;
+    const ctx = canvas.getContext("2d")!;
+    clipTo(ctx, env.area);
+    paintBase(ctx, env, n);
+    still = { canvas, view, area, objects: objects.slice(0, n) };
+    return canvas;
+  }
+
   function paint(): void {
     raf = 0;
     if (!docCanvas || !chromeCanvas) return;
@@ -196,17 +248,16 @@
       const ctx = docCanvas.getContext("2d")!;
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.clearRect(0, 0, docCanvas.width, docCanvas.height);
-      setView(ctx, view, dpr);
       const area = content();
+      const live = s.text ? new Set([s.text.id]) : liveIds(s);
+      const env: RenderEnv = { measure, base, effects, images, skip: s.text?.id ?? null, area, live: s.text ? null : live };
+      const n = live ? stillCount(s.doc.objects, live) : s.doc.objects.length;
+      if (live) ctx.drawImage(stillLayer(env, n), 0, 0);
+      else still = null;
       ctx.save();
-      ctx.beginPath();
-      ctx.rect(area.x, area.y, area.w, area.h);
-      ctx.clip();
-      ctx.imageSmoothingEnabled = view.z < 1;
-      ctx.imageSmoothingQuality = "high";
-      ctx.drawImage(base, 0, 0);
-      ctx.imageSmoothingEnabled = true;
-      drawDoc(ctx, s.doc, { measure, base, effects, images, skip: s.text?.id ?? null, area, live: liveIds(s) });
+      clipTo(ctx, area);
+      if (live) drawDoc(ctx, s.doc, env, n);
+      else paintBase(ctx, env, n);
       ctx.restore();
     }
     const cx = chromeCanvas.getContext("2d")!;
@@ -218,7 +269,7 @@
       cx,
       {
         objects: s.doc.objects,
-        sel: s.sel,
+        sel: shownSel(s),
         hover: s.hover,
         marquee: g?.kind === "marquee" ? rectFrom(g.start, g.cur) : null,
         crop: s.tool === "crop" ? s.crop : null,
@@ -300,7 +351,7 @@
       sy = e.clientY - r.top;
     const dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
     const dx = e.deltaMode === 1 ? e.deltaX * 16 : e.deltaX;
-    if (e.ctrlKey || e.metaKey) setViewTo(zoomAt(view, view.z * Math.exp(-dy * 0.0015), sx, sy));
+    if (e.ctrlKey || e.metaKey) setViewTo(zoomAt(view, view.z * Math.exp(-dy * 0.0015), sx, sy, dpr));
     else if (e.shiftKey) setViewTo({ ...view, tx: view.tx - dy - dx });
     else setViewTo({ ...view, tx: view.tx - dx, ty: view.ty - dy });
   }
@@ -317,6 +368,14 @@
     if (m.shift !== lastMods.shift || m.ctrl !== lastMods.ctrl || m.alt !== lastMods.alt) {
       lastMods = m;
       st.dispatch({ type: "mods", mods: m });
+    }
+    // a lone Alt (duplicate, draw from the centre) must not hand the focus to the window menu
+    if (mode === "window" && e.key === "Alt" && !isField(e.target)) e.preventDefault();
+    // Space while drawing carries the object being drawn
+    if (e.code === "Space" && st.ed.gesture?.kind === "create") {
+      e.preventDefault();
+      if (!e.repeat) st.dispatch({ type: "hold", on: e.type === "keydown" });
+      return;
     }
     if (mode === "window" && e.code === "Space" && !isField(e.target) && !st.typing) {
       const down = e.type === "keydown";
@@ -339,17 +398,32 @@
   const PASTE_TYPES = /^image\/(png|jpeg|webp|gif|bmp)$/;
   const PASTE_MAX_BYTES = 25 * 1024 * 1024;
   const PASTE_MAX_PX = 40_000_000;
+  /** right after Ctrl+C the system clipboard may still hold an older picture (a big one encodes) */
+  const BOARD_FRESH_MS = 3000;
 
   async function onPaste(e: ClipboardEvent): Promise<void> {
     if (isField(e.target) || st.typing) return;
     const item = [...(e.clipboardData?.items ?? [])].find((i) => i.kind === "file" && PASTE_TYPES.test(i.type));
     const file = item?.getAsFile();
+    // objects copied here with Ctrl+C come back as objects — unless another picture was copied since
+    const board = st.ed.board;
+    if (board && (!file || performance.now() - board.time < BOARD_FRESH_MS)) {
+      e.preventDefault();
+      st.dispatch({ type: "pasteObjects", time: performance.now() });
+      return;
+    }
     if (!file) return;
     e.preventDefault();
-    if (file.size > PASTE_MAX_BYTES) return;
+    if (file.size > PASTE_MAX_BYTES) return onpastefail?.("big");
     try {
       const bmp = await createImageBitmap(file);
-      if (bmp.width * bmp.height > PASTE_MAX_PX) return;
+      const own = exportRect(content(), base.width, base.height);
+      if (board && bmp.width === own.w && bmp.height === own.h) {
+        bmp.close(); // the clipboard still holds the picture that same Ctrl+C put there
+        st.dispatch({ type: "pasteObjects", time: performance.now() });
+        return;
+      }
+      if (bmp.width * bmp.height > PASTE_MAX_PX) return onpastefail?.("big");
       const c = new OffscreenCanvas(bmp.width, bmp.height);
       c.getContext("2d")!.drawImage(bmp, 0, 0);
       const blob = await c.convertToBlob({ type: "image/png" });
@@ -367,6 +441,7 @@
       st.dispatch({ type: "image", src, box: { x: area.x + (area.w - w) / 2, y: area.y + (area.h - h) / 2, w, h }, time: performance.now() });
     } catch (err) {
       console.warn("[editor] paste failed", err);
+      onpastefail?.("bad");
     }
   }
 
@@ -444,8 +519,7 @@
 
   /** Flatten `rect` (source px): the source + the annotations, drawn by the same code as the screen. */
   export async function exportRGBA(rect: Rect): Promise<Flattened> {
-    if (st.ed.text) st.dispatch({ type: "textCommit" });
-    if (st.ed.gesture) st.dispatch({ type: "cancel" });
+    settle();
     const area = mode === "overlay" && clip ? intersect(rect, clip) : rect;
     return flatten(base, st.ed.doc, area, { measure, effects, images });
   }
@@ -458,9 +532,22 @@
     return st.ed.tool;
   }
 
-  /** Additive: mark the current document as saved (dirty → false). */
-  export function markSaved(): void {
-    st.dispatch({ type: "saved" });
+  /** Additive: finish what is pending — typed text, a drawn crop, a live gesture — so that
+   *  `dirty()`, `doc()` and the export all speak about the same document. */
+  export function settle(): void {
+    st.dispatch({ type: "settle" });
+  }
+
+  /** Additive: the document was saved (dirty → false). `saved` — what exactly was saved (a
+   *  `doc()` taken before the save): changes made while it ran stay unsaved. */
+  export function markSaved(saved?: AnnotDoc): void {
+    st.dispatch({ type: "saved", doc: saved });
+  }
+
+  /** Additive: put unsaved work back over the loaded document (one undoable step). */
+  export function restore(d: AnnotDoc): void {
+    const l = loadDoc(d, base.width, base.height, d.unit).doc;
+    st.dispatch({ type: "restore", snap: { objects: l.objects, crop: l.crop } });
   }
 
   function intersect(a: Rect, b: Rect): Rect {

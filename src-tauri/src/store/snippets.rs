@@ -2,7 +2,7 @@
 //! `snippets_fts` (trigram) with the same term rules as the feed. Placeholders are expanded
 //! by the frontend (`src/lib/snippets/`), not here.
 
-use super::feed::{fts_quote, parse_terms, split_terms};
+use super::feed::{fts_term, parse_terms, split_terms};
 use super::write::{place_before, Placement};
 use super::{db_err, is_unique_violation, Store};
 use crate::content::TEXT_MAX_BYTES;
@@ -43,7 +43,7 @@ impl Store {
         let (long, short) = split_terms(parse_terms(text));
         if !long.is_empty() {
             w.push("s.id IN (SELECT rowid FROM snippets_fts WHERE snippets_fts MATCH ?)".into());
-            p.push(Value::Text(long.iter().map(|t| fts_quote(t)).collect::<Vec<_>>().join(" AND ")));
+            p.push(Value::Text(long.iter().map(|t| fts_term(t)).collect::<Vec<_>>().join(" AND ")));
         }
         for t in short {
             w.push("(liq_icontains(s.name, ?) OR liq_icontains(s.body, ?))".into());

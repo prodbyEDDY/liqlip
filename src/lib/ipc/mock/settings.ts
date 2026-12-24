@@ -10,9 +10,11 @@
 //                             is reported "taken" even when unchanged (the startup case)
 //   ?mock-settings-error=get  settings_get rejects ("busy") — the window's load-error state
 //   ?mock-settings-error=set  settings_set rejects ("busy") — optimistic edits roll back
+//   ?mock-dict=ready,reset,…  dictation states (listed in ./dictation.ts); `ready` and `reset`
+//                             also change `settings.dictation` here
 //
 // Stable API for other mock modules: `currentSettings()`.
-import type { ResolvedTheme, Settings, SettingsError, SettingsResult } from "../types";
+import type { DictationSettings, ResolvedTheme, Settings, SettingsError, SettingsResult } from "../types";
 import { fail, mockEmit } from "./bus";
 
 export const MOCK_DEFAULTS: Settings = {
@@ -173,8 +175,21 @@ function load(): Settings {
 
 let state: Settings | null = null;
 
+/** `?mock-dict=…` (./dictation.ts); the overlay page always has a model to dictate with. */
+export const dictFlags: ReadonlySet<string> = new Set([
+  ...(param("mock-dict") ?? "").split(",").filter(Boolean),
+  ...(typeof location !== "undefined" && location.pathname?.endsWith("dictation.html") ? ["ready"] : []),
+]);
+
 export function currentSettings(): Settings {
-  state ??= load();
+  if (!state) {
+    state = load();
+    if (dictFlags.has("reset")) state.dictation = structuredClone(MOCK_DEFAULTS.dictation);
+    if (dictFlags.has("ready") && !state.dictation.model) {
+      state.dictation.model = "parakeet-tdt-0.6b-v3";
+      state.dictation.enabled = true;
+    }
+  }
   return state;
 }
 
@@ -188,6 +203,62 @@ function persist(s: Settings): void {
 
 const badName = (s: string, max: number) => !s || [...s].length > max || /[\u0000-\u001f]/.test(s);
 const hasDupes = (xs: string[]) => new Set(xs.map((x) => x.toLowerCase())).size !== xs.length;
+
+/** Mirror of the Rust `validate_dictation` (settings.rs): a bad field keeps its old value. */
+function validateDictation(prev: DictationSettings, next: DictationSettings, bad: (field: string) => void): void {
+  const between = (n: number, min: number, max: number) => Number.isInteger(n) && n >= min && n <= max;
+  const langOk = (s: string) => /^[A-Za-z0-9-]{2,35}$/.test(s);
+  next.triggers = next.triggers.map((x) => ({ ...x, input: x.input.trim() }));
+  if (next.triggers.length > 8 || next.triggers.some((x) => badName(x.input, 64)) || hasDupes(next.triggers.map((x) => x.input))) {
+    next.triggers = structuredClone(prev.triggers);
+    bad("dictation.triggers");
+  }
+  if (!langOk(next.language)) {
+    next.language = prev.language;
+    bad("dictation.language");
+  }
+  if (!between(next.threads, 0, 64)) {
+    next.threads = prev.threads;
+    bad("dictation.threads");
+  }
+  if (!between(next.unloadAfterMin, -1, 1440)) {
+    next.unloadAfterMin = prev.unloadAfterMin;
+    bad("dictation.unloadAfterMin");
+  }
+  if (!between(next.silenceStopSec, 0, 60)) {
+    next.silenceStopSec = prev.silenceStopSec;
+    bad("dictation.silenceStopSec");
+  }
+  if (!between(next.maxMinutes, 1, 60)) {
+    next.maxMinutes = prev.maxMinutes;
+    bad("dictation.maxMinutes");
+  }
+  if (next.replacements.length > 1000 || next.replacements.some((r) => badName(r.from.trim(), 200) || [...r.to].length > 2000)) {
+    next.replacements = structuredClone(prev.replacements);
+    bad("dictation.replacements");
+  }
+  if (next.vocabulary.length > 1000 || next.vocabulary.some((w) => badName(w.trim(), 100))) {
+    next.vocabulary = [...prev.vocabulary];
+    bad("dictation.vocabulary");
+  }
+  const p = next.polish;
+  if (!between(p.timeoutSec, 2, 60)) {
+    p.timeoutSec = prev.polish.timeoutSec;
+    bad("dictation.polish.timeoutSec");
+  }
+  if ([...p.prompt].length > 4000) {
+    p.prompt = prev.polish.prompt;
+    bad("dictation.polish.prompt");
+  }
+  if (!langOk(p.translateTo)) {
+    p.translateTo = prev.polish.translateTo;
+    bad("dictation.polish.translateTo");
+  }
+  if (badName(p.model, 100)) {
+    p.model = prev.polish.model;
+    bad("dictation.polish.model");
+  }
+}
 
 /** Mirror of the Rust `validate` + the hotkey hook's conflict checks. */
 export function validate(prev: Settings, input: Settings): { next: Settings; errors: SettingsError[] } {
@@ -282,6 +353,7 @@ export function validate(prev: Settings, input: Settings): { next: Settings; err
     sh.timeout = prev.screenshot.timeout;
     bad("screenshot.timeout");
   }
+  validateDictation(prev.dictation, next.dictation, bad);
   const b = next.window.settingsBounds;
   if (b && !(b.w >= 100 && b.w <= 100_000 && b.h >= 100 && b.h <= 100_000 && Math.abs(b.x) <= 100_000 && Math.abs(b.y) <= 100_000)) {
     next.window.settingsBounds = prev.window.settingsBounds;

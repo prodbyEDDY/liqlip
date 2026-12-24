@@ -96,3 +96,8 @@ test("folder tail of a file card (FIX-08, meta.dir)", () => {
   assert.equal(pathTail(null), "");
   assert.equal(pathTail("   "), "");
 });
+
+test("highlighting treats е and ё as one letter, like the search", () => {
+  assert.deepEqual(segments("Ещё отчёт", searchTerms("еще")), [{ text: "Ещё", hit: true }, { text: " отчёт", hit: false }]);
+  assert.deepEqual(segments("отчет", searchTerms("отчёт")), [{ text: "отчет", hit: true }]);
+});

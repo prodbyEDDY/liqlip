@@ -1,6 +1,9 @@
 // The shelf feed: pages of 40 from `clips_list` (opaque keyset cursor), or the snippet list.
 // - A fresh load supersedes everything in flight (monotonic `seq`): a slower, older response
 //   can never overwrite a newer one.
+// - While a new query is loading, the rows of the previous one stay on screen (`pending`): the
+//   skeleton replaces them only when the answer takes longer than SKELETON_AFTER_MS, so typing
+//   never flashes. Keys that act on a record wait for the answer (`shelf.settle`).
 // - At most one "load more" request is in flight; appended pages are de-duplicated by id
 //   (a record raised to the top by a re-copy can reappear in a later page).
 // - `release()` drops the rows when the shelf is closed (called 260 ms after `picker:close`,
@@ -10,6 +13,8 @@ import { errorCode } from "$lib/ipc/errors";
 import type { Clip, FeedQuery, Snippet } from "$lib/ipc/types";
 
 export const PAGE = 40;
+/** A slower answer shows the skeleton in place of the previous rows. */
+const SKELETON_AFTER_MS = 180;
 
 export type FeedStatus = "idle" | "loading" | "ready" | "error";
 
@@ -26,6 +31,8 @@ class Feed {
   status = $state<FeedStatus>("idle");
   /** Rejection of the last fresh load (for the error state). */
   error = $state<unknown>(null);
+  /** A new query is being answered: what is on screen (if anything) belongs to the previous one. */
+  pending = $state(false);
   hasMore = $state(false);
   loadingMore = $state(false);
   /** The last "load more" failed — the grid offers a retry instead of the skeleton row. */
@@ -36,6 +43,7 @@ class Feed {
   #cursor: string | null = null;
   #query: FeedQuery | null = null;
   #seq = 0;
+  #skeletonTimer: ReturnType<typeof setTimeout> | undefined;
 
   /** id → index of the shown records (clips or snippets). */
   index = $derived.by(() => {
@@ -77,9 +85,17 @@ class Feed {
     const seq = ++this.#seq;
     this.loadingMore = false;
     this.moreFailed = false;
+    clearTimeout(this.#skeletonTimer);
     if (!keep || this.status !== "ready") {
-      this.status = "loading";
-      this.error = null;
+      this.pending = true;
+      if (this.status === "ready") {
+        this.#skeletonTimer = setTimeout(() => {
+          if (seq === this.#seq) this.status = "loading";
+        }, SKELETON_AFTER_MS);
+      } else {
+        this.status = "loading";
+        this.error = null;
+      }
     }
     try {
       if (source.mode === "none") {
@@ -96,6 +112,7 @@ class Feed {
     } catch (e) {
       if (seq !== this.#seq) return false;
       if (keep && this.status === "ready") throw e; // the caller toasts; the rows stay
+      this.#settled();
       this.status = "error";
       this.error = e;
       return false;
@@ -104,6 +121,7 @@ class Feed {
 
   #apply(seq: number, mode: "clips" | "snippets", items: Clip[], snippets: Snippet[], cursor: string | null, query: FeedQuery | null): boolean {
     if (seq !== this.#seq) return false;
+    this.#settled();
     this.mode = mode;
     this.items = items;
     this.snippets = snippets;
@@ -115,9 +133,14 @@ class Feed {
     return true;
   }
 
+  #settled(): void {
+    clearTimeout(this.#skeletonTimer);
+    this.pending = false;
+  }
+
   /** Append the next page. One request in flight; resolves true if rows were added. */
   async loadMore(): Promise<boolean> {
-    if (this.mode !== "clips" || !this.hasMore || this.loadingMore || !this.#query || !this.#cursor) return false;
+    if (this.mode !== "clips" || this.pending || !this.hasMore || this.loadingMore || !this.#query || !this.#cursor) return false;
     const seq = this.#seq;
     this.loadingMore = true;
     this.moreFailed = false;
@@ -198,6 +221,7 @@ class Feed {
   /** Drop the rows (closed shelf) and cancel anything in flight. */
   release(): void {
     this.#seq++;
+    this.#settled();
     this.items = [];
     this.snippets = [];
     this.#cursor = null;

@@ -660,7 +660,7 @@ fn has_case_insensitive_dupes<'a>(items: impl Iterator<Item = &'a str>) -> bool 
     items.into_iter().any(|s| !seen.insert(s.to_lowercase()))
 }
 
-fn revert_hotkey(next: &mut HotkeySettings, prev: &HotkeySettings, field: &str) {
+pub(crate) fn revert_hotkey(next: &mut HotkeySettings, prev: &HotkeySettings, field: &str) {
     match field {
         "hotkeys.summon" => next.summon = prev.summon.clone(),
         "hotkeys.stackNext" => next.stack_next = prev.stack_next.clone(),
@@ -691,6 +691,8 @@ pub async fn settings_set(app: AppHandle, settings: Settings) -> Result<Settings
     let store = app.state::<SettingsStore>();
     // Under the write lock: validate, side effects that must report back in this result, save.
     let (result, pending) = store.commit(settings, |prev, next, errors| {
+        // Dictation triggers first: a hotkey that clashes with one must not be registered.
+        crate::dictation::triggers::check_settings(prev, next, errors);
         // Hotkeys (W1-D): always consult the engine — it rebinds changed chords and also
         // reports a chord that is still not active (taken at startup), after one retry. A
         // rejected chord keeps its previous binding.

@@ -77,6 +77,11 @@
         : [],
   );
 
+  /** The caption under the tools: what the button under the pointer does; over the picture — what
+   *  the picture itself does (drag it out, click to edit). At once, unlike a native `title`. */
+  let hot = $state<TranslationKey | null>(null);
+  const caption = $derived(hot ? t(hot) : hasRecord ? t("editor.v12.qao.hint") : null);
+
   function run(cmd: ShotCmd): void {
     void qao.act(shot.key, cmd);
   }
@@ -110,7 +115,7 @@
     class="thumb squircle"
     class:thumb--empty={!shot.preview || broken}
     disabled={!hasRecord}
-    title={hasRecord ? t("shots.thumb") : t("shots.notKept.desc")}
+    title={hasRecord ? undefined : t("shots.notKept.desc")}
     aria-label={hasRecord ? t("shots.thumb") : t("shots.notKept")}
     onpointerdown={onDown}
     onpointermove={onMove}
@@ -153,8 +158,10 @@
           class="tool"
           disabled={tool.disabled || (shot.busy !== null && shot.busy !== tool.cmd)}
           aria-busy={shot.busy === tool.cmd || undefined}
-          title={tool.hint ? `${t(tool.label)} — ${t(tool.hint)}` : t(tool.label)}
+          title={tool.hint ? `${t(tool.label)} — ${t(tool.hint)}` : undefined}
           aria-label={t(tool.label)}
+          onpointerenter={() => (hot = tool.label)}
+          onpointerleave={() => (hot = null)}
           onclick={() => run(tool.cmd)}
         >
           {#if shot.busy === tool.cmd}
@@ -169,8 +176,9 @@
         class="tool tool--delete"
         disabled={shot.busy !== null && shot.busy !== "delete"}
         aria-busy={shot.busy === "delete" || undefined}
-        title={t("shots.delete")}
         aria-label={t("shots.delete")}
+        onpointerenter={() => (hot = "shots.delete")}
+        onpointerleave={() => (hot = null)}
         onclick={() => run("delete")}
       >
         {#if shot.busy === "delete"}<span class="spin"><Ico name="loaderCircle" size={16} /></span>{:else}<Ico name="trash" size={16} />{/if}
@@ -178,7 +186,7 @@
     </div>
   {/if}
 
-  <button type="button" class="close" title={t("shots.close")} aria-label={t("shots.close")} onclick={() => run("close")}>
+  <button type="button" class="close" aria-label={t("shots.close")} onpointerenter={() => (hot = "shots.close")} onpointerleave={() => (hot = null)} onclick={() => run("close")}>
     <Ico name="x" size={14} />
   </button>
 
@@ -186,6 +194,10 @@
     <span class="timer" aria-hidden="true"
       ><span class="timer__track"><span class="timer__fill" style:transform="scaleX({progress(shot)})"></span></span></span
     >
+  {/if}
+
+  {#if caption && !shot.toast && !shot.error}
+    <div class="caption" aria-hidden="true"><span class="caption__text">{caption}</span></div>
   {/if}
 
   {#if shot.toast}
@@ -299,7 +311,8 @@
 
   /* Tools: an ink capsule (40 px, padding 4, 32 px circles — the toast geometry), centred. */
   .tools,
-  .close {
+  .close,
+  .caption {
     opacity: 0;
     pointer-events: none;
     transition: opacity var(--dur-fast) var(--ease-out-soft);
@@ -311,7 +324,11 @@
     opacity: 1;
     pointer-events: auto;
   }
+  .card:hover .caption {
+    opacity: 1;
+  }
   .card--dragging .tools,
+  .card--dragging .caption,
   .card--dragging .close {
     opacity: 0;
     pointer-events: none;
@@ -433,6 +450,32 @@
     background: var(--color-ink);
     transform-origin: left center;
     transition: transform 100ms linear;
+  }
+
+  /* What the thing under the pointer does — a 24 px capsule where the toast appears. */
+  .caption {
+    position: absolute;
+    right: 12px;
+    bottom: 22px;
+    left: 12px;
+    z-index: 1;
+    display: flex;
+    justify-content: center;
+  }
+  .caption__text {
+    overflow: hidden;
+    max-width: 100%;
+    height: 24px;
+    padding: 0 10px;
+    border-radius: 999px;
+    background: var(--color-raised);
+    box-shadow: var(--shadow-on-lift);
+    color: var(--color-ink);
+    font-size: var(--text-secondary);
+    font-weight: 500;
+    line-height: 24px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   /* Toast — a 32 px capsule inside the card, above the timer strip. */

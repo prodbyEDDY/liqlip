@@ -32,6 +32,8 @@ use crate::events;
 use crate::logx;
 use crate::model::{ShotAdded, ShotCorner};
 use crate::settings;
+#[path = "clickthrough.rs"]
+pub(crate) mod clickthrough;
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -41,6 +43,11 @@ use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 /// Window width in logical px: W6-E's card (256) + its shadow margin (24) on each side
 /// (`src/windows/shots/stack.ts::WINDOW_W`).
 pub(crate) const QAO_WIDTH: f64 = 304.0;
+/// The page's layout, logical px (`stack.ts`: `BLEED`, `GAP`, `CARD_H`): what of the window is
+/// drawn — the rest passes clicks through (`clickthrough.rs`).
+const BLEED: f64 = 24.0;
+const GAP: f64 = 12.0;
+const CARD_H: f64 = 168.0;
 /// Height before the page reported one (the window is hidden until it does).
 const INITIAL_HEIGHT: f64 = 216.0;
 /// Temp files handed to the page that may still back a card (the stack holds up to 4).
@@ -70,6 +77,8 @@ pub(crate) struct QaoState {
     height: f64,
     /// Hidden for a capture session.
     suspended: bool,
+    /// The click-through watch of the visible window runs.
+    watched: bool,
     /// Temp files handed to the page, oldest first.
     temps: VecDeque<(PathBuf, Instant)>,
 }
@@ -275,6 +284,7 @@ fn build(app: &AppHandle) -> Result<(), String> {
                 st.phase = Phase::None;
                 st.claimed = false;
                 st.height = 0.0;
+                st.watched = false;
             });
         }
         _ => {}
@@ -314,10 +324,39 @@ fn refresh(app: &AppHandle) {
         w::show_no_activate(h);
         // A DPI change deferred to the first show of a window moved while hidden: re-assert.
         w::place(&win, r);
+        watch(&app2, h);
     });
     if let Err(e) = posted {
         logx::warn("screenshot", &format!("shots refresh: {e}"));
     }
+}
+
+/// Keep the margin and the gaps between the cards click-through while the stack is visible (one
+/// watch at a time; it ends itself when the stack hides).
+fn watch(app: &AppHandle, h: isize) {
+    if with(app, |st| std::mem::replace(&mut st.watched, true)) != Some(false) {
+        return;
+    }
+    let app2 = app.clone();
+    clickthrough::watch(app, h, move |rect| {
+        with(&app2, |st| {
+            let visible = st.phase == Phase::Built && st.height > 0.0 && !st.suspended;
+            st.watched = visible;
+            visible.then(|| card_zones(rect, st.height))
+        })
+        .flatten()
+    });
+}
+
+/// The cards inside the window `rect` for the page's stack `height` (logical px): the number of
+/// cards follows from the height; on a short work area they share what the window has.
+fn card_zones(rect: PxRect, height: f64) -> Vec<PxRect> {
+    let scale = f64::from(rect.w) / QAO_WIDTH;
+    let inner = clickthrough::inset(rect, w::px(BLEED, scale));
+    let n = ((height - 2.0 * BLEED + GAP) / (CARD_H + GAP)).round().max(1.0) as i32;
+    let gap = w::px(GAP, scale);
+    let card = ((inner.h - gap * (n - 1)) / n).max(0);
+    (0..n).map(|i| PxRect { y: inner.y + inner.h - card - i * (card + gap), h: card, ..inner }).collect()
 }
 
 /// The stack's window: [`QAO_WIDTH`] × `height` logical px (at most the work area), its bottom
@@ -459,5 +498,20 @@ mod tests {
         assert!(!inside.exists() && nested.exists(), "the sweep keeps sub-folders");
         assert_eq!(sweep(&base.join("nope")), 0);
         std::fs::remove_dir_all(&base).unwrap();
+    }
+
+    /// Mirrors `stack.ts::stackHeight`: 216 for one card, 396 for two.
+    #[test]
+    fn clicks_are_taken_by_cards_only() {
+        let one = card_zones(PxRect { x: 0, y: 800, w: 304, h: 216 }, 216.0);
+        assert_eq!(one, vec![PxRect { x: 24, y: 824, w: 256, h: 168 }]);
+        // two cards at 150 %, bottom first; the gap between them belongs to nobody
+        let two = card_zones(PxRect { x: 0, y: 0, w: 456, h: 594 }, 396.0);
+        assert_eq!(two, vec![PxRect { x: 36, y: 306, w: 384, h: 252 }, PxRect { x: 36, y: 36, w: 384, h: 252 }]);
+        assert!(!two.iter().any(|r| r.contains((200, 295))));
+        // four cards squeezed into a short work area share its height
+        let four = card_zones(PxRect { x: 0, y: 0, w: 304, h: 500 }, 756.0);
+        assert_eq!(four.len(), 4);
+        assert!(four.iter().all(|r| r.y >= 24 && r.y + r.h <= 476 && r.h == 104));
     }
 }

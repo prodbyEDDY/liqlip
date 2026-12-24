@@ -60,11 +60,6 @@ impl Files {
     }
 }
 
-/// These models can use the video card.
-pub fn supports(arch: Arch) -> bool {
-    matches!(arch, Arch::OrtNemoTdt | Arch::NemoTransducer | Arch::NemoCtc)
-}
-
 /// The CPU path must be this one too: no sherpa layout (`OrtNemoTdt`) or GigaAM.
 pub fn required(arch: Arch, dir: &Path) -> bool {
     match (arch, Files::of(arch, dir)) {

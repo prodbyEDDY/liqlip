@@ -3,7 +3,8 @@
   // no box) on a 32 px row whose right end holds the settings circle, concentric in the
   // panel's top-right corner (r = 28 − 12). Filter tokens are 24 px capsule chips (Backspace
   // on an empty field removes the last one); autocomplete after `key:` (↑↓ / Enter / Tab,
-  // Esc closes) opens a raised list built like a layer menu. The input is the combobox that
+  // Esc closes) opens a raised list — first the filters themselves (the Filter button, or a
+  // lone `:`), then the values of the chosen one. The list is built like a layer menu. The input is the combobox that
   // owns keyboard focus; the current card is its `aria-activedescendant`.
   import Ico from "$lib/components/Ico.svelte";
   import { settingsOpen } from "$lib/ipc/commands";
@@ -15,7 +16,7 @@
   import { selection } from "./selection.svelte";
   import { feed } from "./feed.svelte";
   import { toasts } from "./toasts.svelte";
-  import { chipToken, completeToken, suggest, wordAt, type Suggestion } from "./query";
+  import { chipToken, completeToken, suggest, TOKEN_KEYS, wordAt, type Suggestion, type TokenKey } from "./query";
 
   const KIND_ICON: Record<Kind, IconName> = {
     text: "text",
@@ -33,6 +34,8 @@
   let focused = $state(false);
   let dismissedAt = $state<string | null>(null);
   let active = $state(0);
+  /** The Filter button opened the list of filters (no `:` typed). */
+  let browsing = $state(false);
 
   $effect(() => {
     shelf.searchEl = input;
@@ -45,9 +48,13 @@
   const suggestions: Suggestion[] = $derived(
     focused && word.word.includes(":") && dismissedAt !== word.word ? suggest(word.word, { ...shelf.queryCtx, apps: [...shelf.apps.values()] }) : [],
   );
-  const open = $derived(suggestions.length > 0);
+  /** The filters themselves: a choice puts `type:` into the field and the values follow. */
+  const keyList = $derived(focused && (browsing || (word.word === ":" && dismissedAt !== ":")));
+  const count = $derived(keyList ? TOKEN_KEYS.length : suggestions.length);
+  const open = $derived(count > 0);
   $effect(() => {
     void suggestions;
+    void keyList;
     active = 0;
   });
 
@@ -73,7 +80,38 @@
       el.setSelectionRange(next.length, next.length);
     }
     dismissedAt = null;
+    browsing = false;
     syncCaret();
+  }
+
+  function acceptKey(key: TokenKey) {
+    const from = word.word === ":" ? word.start : caret;
+    const before = shelf.draft.slice(0, from);
+    const typed = `${before && !/\s$/.test(before) ? " " : ""}${t(`picker.v12.key.${key}`)}:`;
+    const next = before + typed + shelf.draft.slice(caret);
+    shelf.setDraft(next);
+    const pos = before.length + typed.length;
+    if (input) {
+      input.value = next;
+      input.setSelectionRange(pos, pos);
+    }
+    caret = pos;
+    dismissedAt = null;
+    browsing = false;
+  }
+
+  /** The Filter button: the list of filters, at the caret. */
+  async function toggleFilters() {
+    if (browsing) {
+      browsing = false;
+      return;
+    }
+    await shelf.makeInteractive();
+    shelf.focusSearch(false);
+    // A selected (remembered) search stays: the filter is added after it.
+    input?.setSelectionRange(input.value.length, input.value.length);
+    syncCaret();
+    browsing = true;
   }
 
   function accept(s: Suggestion) {
@@ -93,20 +131,21 @@
       if (e.key === "ArrowDown" || e.key === "ArrowUp") {
         e.preventDefault();
         e.stopPropagation();
-        const n = suggestions.length;
-        active = (active + (e.key === "ArrowDown" ? 1 : -1) + n) % n;
+        active = (active + (e.key === "ArrowDown" ? 1 : -1) + count) % count;
         return;
       }
       if ((e.key === "Enter" || e.key === "Tab") && !e.ctrlKey && !e.altKey) {
         e.preventDefault();
         e.stopPropagation();
-        accept(suggestions[active]);
+        if (keyList) acceptKey(TOKEN_KEYS[active]);
+        else accept(suggestions[active]);
         return;
       }
       if (e.key === "Escape") {
         e.preventDefault();
         e.stopPropagation();
         dismissedAt = word.word;
+        browsing = false;
         return;
       }
     }
@@ -158,6 +197,8 @@
     return { key, value: tok.value };
   }
 
+  const KEY_ICON: Record<TokenKey, IconName> = { app: "appWindow", type: "text", in: "folder", is: "heart", date: "clock" };
+
   const activeDescendant = $derived(
     open ? `sug-${active}` : selection.current !== null && feed.status === "ready" ? `card-${selection.current}` : undefined,
   );
@@ -208,8 +249,15 @@
         focused = true;
         syncCaret();
       }}
-      onblur={() => (focused = false)}
-      onpointerdown={() => void shelf.makeInteractive()}
+      onblur={() => {
+        focused = false;
+        browsing = false;
+      }}
+      onpointerdown={() => {
+        shelf.autoSelected = false;
+        browsing = false;
+        void shelf.makeInteractive();
+      }}
     />
   </div>
 
@@ -229,37 +277,69 @@
         <Ico name="x" size={14} />
       </button>
     {/if}
+    <button
+      type="button"
+      class="hdrbtn hdrbtn--ghost"
+      class:hdrbtn--on={browsing}
+      title={t("picker.v12.filters")}
+      aria-label={t("picker.v12.filters.label")}
+      aria-expanded={browsing}
+      onmousedown={(e) => e.preventDefault()}
+      onclick={() => void toggleFilters()}
+    >
+      <Ico name="sliders" size={16} />
+    </button>
     <!-- Capsules use a plain 999px radius — never the squircle utility. -->
     <button type="button" class="hdrbtn" title={t("picker.settings")} aria-label={t("picker.settings")} onclick={() => void openSettings()}>
-      <Ico name="sliders" size={16} />
+      <Ico name="settings" size={16} />
     </button>
   </div>
 
   {#if open}
     <ul class="suggest" id="picker-suggest" role="listbox" aria-label={t("picker.suggest.label")}>
-      {#each suggestions as s, i (s.insert)}
-        <li
-          id={`sug-${i}`}
-          role="option"
-          aria-selected={i === active}
-          class="suggest__item"
-          class:suggest__item--active={i === active}
-          onmousedown={(e) => e.preventDefault()}
-          onclick={() => accept(s)}
-          onpointermove={() => (active = i)}
-          onkeydown={() => {}}
-        >
-          <span class="suggest__icon">
-            {#if s.key === "app" && s.icon}
-              <img src={s.icon} alt="" />
-            {:else}
-              <Ico name={suggestionIcon(s)} size={16} />
-            {/if}
-          </span>
-          <span class="suggest__label">{suggestionLabel(s)}</span>
-          <span class="suggest__token">{s.insert}</span>
-        </li>
-      {/each}
+      {#if keyList}
+        {#each TOKEN_KEYS as key, i (key)}
+          <li
+            id={`sug-${i}`}
+            role="option"
+            aria-selected={i === active}
+            class="suggest__item"
+            class:suggest__item--active={i === active}
+            onmousedown={(e) => e.preventDefault()}
+            onclick={() => acceptKey(key)}
+            onpointermove={() => (active = i)}
+            onkeydown={() => {}}
+          >
+            <span class="suggest__icon"><Ico name={KEY_ICON[key]} size={16} /></span>
+            <span class="suggest__label">{t(`picker.suggest.key.${key}`)}</span>
+            <span class="suggest__token">{t(`picker.v12.example.${key}`)}</span>
+          </li>
+        {/each}
+      {:else}
+        {#each suggestions as s, i (s.insert)}
+          <li
+            id={`sug-${i}`}
+            role="option"
+            aria-selected={i === active}
+            class="suggest__item"
+            class:suggest__item--active={i === active}
+            onmousedown={(e) => e.preventDefault()}
+            onclick={() => accept(s)}
+            onpointermove={() => (active = i)}
+            onkeydown={() => {}}
+          >
+            <span class="suggest__icon">
+              {#if s.key === "app" && s.icon}
+                <img src={s.icon} alt="" />
+              {:else}
+                <Ico name={suggestionIcon(s)} size={16} />
+              {/if}
+            </span>
+            <span class="suggest__label">{suggestionLabel(s)}</span>
+            <span class="suggest__token">{s.insert}</span>
+          </li>
+        {/each}
+      {/if}
     </ul>
   {/if}
 </div>
@@ -391,6 +471,10 @@
   }
   .hdrbtn:hover {
     background: var(--color-hover);
+    color: var(--color-ink);
+  }
+  .hdrbtn--on {
+    background: var(--color-selected);
     color: var(--color-ink);
   }
   .hdrbtn--ghost:hover {

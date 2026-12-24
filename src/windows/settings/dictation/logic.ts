@@ -1,0 +1,254 @@
+// Pure logic of Settings → Dictation (no Svelte, no IPC) — covered by
+// tests/dictationSettings.test.mjs. Components turn the returned i18n keys into text.
+import type { TranslationKey } from "$lib/i18n/en";
+import type { DictationErrorCode, DictationTrigger, HotkeySettings, Replacement, SttFamily, SttModel, SttModelState } from "$lib/ipc/types";
+import { ALL_HOTKEY_ACTIONS, type HotkeyAction } from "../logic";
+
+// ── errors ───────────────────────────────────────────────────────────────────
+
+/** `"failed: no_mic"` → `{ code: "failed", detail: "no_mic" }` (ARCHITECTURE §9.6). */
+export function splitError(e: unknown): { code: string; detail: string } {
+  const raw = typeof e === "string" ? e : e instanceof Error ? e.message : String(e ?? "");
+  const m = raw.match(/^\s*([a-z_]+)\s*(?::\s*(.*))?$/s);
+  return m ? { code: m[1], detail: (m[2] ?? "").trim() } : { code: "", detail: raw.trim() };
+}
+
+const DICT_ERRORS: readonly DictationErrorCode[] = [
+  "no_model", "model_loading", "model_failed", "no_mic", "mic_denied", "mic_lost", "too_short", "no_speech", "insert_failed", "elevated", "failed",
+];
+
+/** The dictation error inside a rejected command: the code or its detail, else `failed`. */
+export function dictErrorCode(e: unknown): DictationErrorCode {
+  const { code, detail } = splitError(e);
+  const word = detail.split(/[\s:]/, 1)[0];
+  return DICT_ERRORS.find((c) => c === word) ?? DICT_ERRORS.find((c) => c === code) ?? "failed";
+}
+
+export function modelErrorKey(error: string | null): TranslationKey {
+  switch (error) {
+    case "disk_full":
+    case "network":
+    case "checksum":
+    case "io":
+      return `settings.dict.model.error.${error}`;
+    default:
+      return error?.startsWith("http_") ? "settings.dict.model.error.http" : "settings.dict.model.error.other";
+  }
+}
+
+/** Why the key check or a Claude test failed. */
+export function claudeErrorKey(e: unknown): TranslationKey {
+  const { code, detail } = splitError(e);
+  if (/time_?out/.test(detail)) return "settings.dict.claude.error.timeout";
+  if (/network|offline/.test(detail)) return "settings.dict.claude.error.network";
+  if (code === "invalid" && /key/.test(detail)) return "settings.dict.claude.error.key";
+  return "settings.dict.claude.error.other";
+}
+
+// ── models ───────────────────────────────────────────────────────────────────
+
+export type ModelSort = "recommended" | "accuracy" | "speed" | "size" | "name";
+export const MODEL_SORTS: readonly ModelSort[] = ["recommended", "accuracy", "speed", "size", "name"];
+
+export interface ModelFilter {
+  text: string;
+  /** ISO 639-1 or `""` */
+  language: string;
+  family: SttFamily | "";
+  streaming: boolean;
+  gpu: boolean;
+  downloaded: boolean;
+}
+
+export const NO_FILTER: Readonly<ModelFilter> = { text: "", language: "", family: "", streaming: false, gpu: false, downloaded: false };
+
+export function filterActive(f: ModelFilter): boolean {
+  return f.text.trim() !== "" || f.language !== "" || f.family !== "" || f.streaming || f.gpu || f.downloaded;
+}
+
+/** Anything on disk or on its way there counts as "downloaded" (a paused one must be findable). */
+export const onDisk = (s: SttModelState): boolean => s !== "none";
+
+/** Every word of the search has to be in the name, family, notes, or a language (code or name). */
+export function filterModels(models: readonly SttModel[], f: ModelFilter, stateOf: (id: string) => SttModelState, langName: (code: string) => string): SttModel[] {
+  const words = f.text.toLocaleLowerCase().split(/\s+/).filter(Boolean);
+  return models.filter((m) => {
+    if (f.language && !m.languages.includes(f.language)) return false;
+    if (f.family && m.family !== f.family) return false;
+    if (f.streaming && !m.streaming) return false;
+    if (f.gpu && !m.gpu) return false;
+    if (f.downloaded && !onDisk(stateOf(m.id))) return false;
+    if (words.length === 0) return true;
+    const hay = [m.name, m.family, m.noteEn, m.noteRu, ...m.languages, ...m.languages.map(langName)].join(" ").toLocaleLowerCase();
+    return words.every((w) => hay.includes(w));
+  });
+}
+
+/** Ties keep a fixed order, so cards never jump while something downloads. */
+export function sortModels(models: readonly SttModel[], sort: ModelSort): SttModel[] {
+  const byName = (a: SttModel, b: SttModel) => a.name.localeCompare(b.name, "en", { numeric: true });
+  const order: Record<ModelSort, (a: SttModel, b: SttModel) => number> = {
+    recommended: (a, b) => Number(b.recommended) - Number(a.recommended) || b.accuracy + b.speed - (a.accuracy + a.speed),
+    accuracy: (a, b) => b.accuracy - a.accuracy || b.speed - a.speed,
+    speed: (a, b) => b.speed - a.speed || b.accuracy - a.accuracy,
+    size: (a, b) => a.sizeBytes - b.sizeBytes,
+    name: () => 0,
+  };
+  return [...models].sort((a, b) => order[sort](a, b) || byName(a, b));
+}
+
+/** What the first run offers: up to `max` recommended models that know the user's language,
+ *  then the other recommended ones; what is already on disk goes first. */
+export function starterModels(models: readonly SttModel[], language: string, stateOf: (id: string) => SttModelState, max = 4): SttModel[] {
+  const pool = models.some((m) => m.recommended) ? models.filter((m) => m.recommended || stateOf(m.id) === "ready") : [...models];
+  const rank = (m: SttModel) => (stateOf(m.id) === "ready" ? 2 : 0) + (m.languages.includes(language) ? 1 : 0);
+  return sortModels(pool, "recommended")
+    .map((m, i) => ({ m, i }))
+    .sort((a, b) => rank(b.m) - rank(a.m) || a.i - b.i)
+    .slice(0, max)
+    .map((x) => x.m);
+}
+
+/** Languages of the filter: the interface ones first, then by how many models know them. */
+export function catalogLanguages(models: readonly SttModel[]): string[] {
+  const count = new Map<string, number>();
+  for (const m of models) for (const l of m.languages) count.set(l, (count.get(l) ?? 0) + 1);
+  const first = (l: string) => (l === "ru" ? 2 : l === "en" ? 1 : 0);
+  return [...count.keys()].sort((a, b) => first(b) - first(a) || count.get(b)! - count.get(a)! || a.localeCompare(b));
+}
+
+/** `{ names: ["русский", "английский"], more: 23 }`; the user's language leads the list. */
+export function languageSummary(m: Pick<SttModel, "languages" | "languageCount">, own: string, max = 2): { codes: string[]; more: number } {
+  const codes = m.languages.includes(own) ? [own, ...m.languages.filter((l) => l !== own)] : [...m.languages];
+  const shown = codes.slice(0, max);
+  return { codes: shown, more: Math.max(0, Math.max(m.languageCount, codes.length) - shown.length) };
+}
+
+/** Disk use of what Liqlip itself downloaded (models of Liquid Tools are not ours). */
+export function diskUse(models: readonly SttModel[], stateOf: (id: string) => SttModelState, receivedOf: (id: string) => number): { bytes: number; count: number } {
+  let bytes = 0;
+  let count = 0;
+  for (const m of models) {
+    if (m.reused) continue;
+    const s = stateOf(m.id);
+    if (s === "ready") {
+      bytes += m.sizeBytes;
+      count++;
+    } else if (s !== "none") bytes += receivedOf(m.id);
+  }
+  return { bytes, count };
+}
+
+export type TimeLeft = { key: "settings.dict.eta.seconds" | "settings.dict.eta.minutes" | "settings.dict.eta.hours"; n: number };
+
+/** Rounded so it does not flicker: 5 s steps, then minutes, then hours. */
+export function timeLeft(receivedBytes: number, sizeBytes: number, bytesPerSec: number): TimeLeft | null {
+  if (!(bytesPerSec > 0) || receivedBytes >= sizeBytes) return null;
+  const sec = (sizeBytes - receivedBytes) / bytesPerSec;
+  if (sec <= 57) return { key: "settings.dict.eta.seconds", n: Math.max(5, Math.ceil(sec / 5) * 5) };
+  if (sec < 3570) return { key: "settings.dict.eta.minutes", n: Math.max(1, Math.round(sec / 60)) };
+  return { key: "settings.dict.eta.hours", n: Math.max(1, Math.round(sec / 3600)) };
+}
+
+export function percent(received: number, size: number): number {
+  return size > 0 ? Math.min(100, Math.max(0, Math.floor((received / size) * 100))) : 0;
+}
+
+// ── triggers ─────────────────────────────────────────────────────────────────
+
+export const TRIGGERS_MAX = 8;
+/** One-click triggers; the mouse and F13 ones cannot be typed on most keyboards. */
+export const QUICK_TRIGGERS: readonly string[] = ["RAlt", "RCtrl", "Mouse4", "Mouse5", "F13"];
+
+const NAMED = new Set(["LCtrl", "RCtrl", "LAlt", "RAlt", "LShift", "RShift", "LWin", "RWin", "Mouse4", "Mouse5", "MouseMiddle"]);
+
+export type TriggerPart = { key: TranslationKey } | { text: string };
+
+/** "Ctrl + RAlt" → what to print on the keycaps (sided keys and mouse buttons have names). */
+export function triggerParts(input: string): TriggerPart[] {
+  return input
+    .split(" + ")
+    .map((p) => p.trim())
+    .filter(Boolean)
+    .map((p) => (NAMED.has(p) ? { key: `settings.dict.key.${p}` as TranslationKey } : { text: p === "Super" ? "Win" : p }));
+}
+
+export type TriggerIssue = { kind: "duplicate" } | { kind: "hotkey"; action: HotkeyAction } | { kind: "typing" } | { kind: "limit" };
+
+const MODIFIER = /^([LR]?(Ctrl|Alt|Shift|Win)|Super)$/;
+const STANDALONE = /^(F([1-9]|1[0-9]|2[0-4])|Pause|ScrollLock|PrtSc|Insert|CapsLock|NumLock|Mouse(4|5|Middle))$/;
+
+/** Checks before `settings_set`: already here · a Liqlip shortcut · a plain typing key. */
+export function triggerIssue(input: string, current: readonly DictationTrigger[], hotkeys: HotkeySettings): TriggerIssue | null {
+  const v = input.trim();
+  if (current.some((x) => x.input.toLowerCase() === v.toLowerCase())) return { kind: "duplicate" };
+  if (current.length >= TRIGGERS_MAX) return { kind: "limit" };
+  const action = ALL_HOTKEY_ACTIONS.find((a) => (hotkeys[a] ?? "").trim().toLowerCase() === v.toLowerCase());
+  if (action) return { kind: "hotkey", action };
+  const parts = v.split(" + ");
+  const key = parts[parts.length - 1];
+  const strong = parts.slice(0, -1).some((p) => MODIFIER.test(p) && !/Shift$/.test(p));
+  if (!strong && !STANDALONE.test(key) && !(MODIFIER.test(key) && key !== "Super")) return { kind: "typing" };
+  return null;
+}
+
+// ── replacements and vocabulary (limits mirror settings.rs::validate_dictation) ──
+
+export const REPLACE_FROM_MAX = 200;
+export const REPLACE_TO_MAX = 2000;
+export const WORD_MAX = 100;
+export const LIST_MAX = 1000;
+const CONTROL = /[\u0000-\u001f\u007f-\u009f]/;
+
+export type ReplacementIssue = "empty" | "tooLong" | "exists" | "limit";
+
+/** `index` — the row being edited (`-1` for a new one). */
+export function replacementIssue(from: string, to: string, list: readonly Replacement[], index = -1): ReplacementIssue | null {
+  const v = from.trim();
+  if (!v || CONTROL.test(v)) return "empty";
+  if ([...v].length > REPLACE_FROM_MAX || [...to].length > REPLACE_TO_MAX) return "tooLong";
+  const lower = v.toLocaleLowerCase();
+  if (list.some((r, i) => i !== index && r.from.trim().toLocaleLowerCase() === lower)) return "exists";
+  if (index < 0 && list.length >= LIST_MAX) return "limit";
+  return null;
+}
+
+/** Adds typed or pasted terms (one per line, or separated by `,` / `;`): trimmed, without
+ *  repeats; `skipped` counts the ones that are too long or do not fit any more. */
+export function addWords(list: readonly string[], input: string): { words: string[]; added: number; skipped: number } {
+  const words = [...list];
+  const seen = new Set(words.map((w) => w.toLocaleLowerCase()));
+  let skipped = 0;
+  for (const raw of input.split(/[\n\r,;]+/)) {
+    const w = raw.replace(/\s+/g, " ").trim();
+    if (!w || seen.has(w.toLocaleLowerCase())) continue;
+    if ([...w].length > WORD_MAX || CONTROL.test(w) || words.length >= LIST_MAX) {
+      skipped++;
+      continue;
+    }
+    seen.add(w.toLocaleLowerCase());
+    words.push(w);
+  }
+  return { words, added: words.length - list.length, skipped };
+}
+
+// ── Claude ───────────────────────────────────────────────────────────────────
+
+export const PROMPT_MAX = 4000;
+/** Something that can be a key at all; Anthropic has the last word (`dictation_key_test`). */
+export function keyLooksValid(key: string): boolean {
+  const k = key.trim();
+  return k.length >= 20 && !/\s/.test(k);
+}
+
+/** "claude-haiku-5-5" → "Claude Haiku 5.5"; anything unfamiliar stays as it is. */
+export function claudeModelName(id: string): string {
+  const m = id.match(/^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?$/);
+  if (!m) return id;
+  return `Claude ${m[1][0].toUpperCase()}${m[1].slice(1)} ${m[3] ? `${m[2]}.${m[3]}` : m[2]}`;
+}
+
+// ── tabs ─────────────────────────────────────────────────────────────────────
+
+export const DICT_TABS = ["main", "models", "text", "claude"] as const;
+export type DictTab = (typeof DICT_TABS)[number];

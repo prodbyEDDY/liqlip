@@ -1,8 +1,9 @@
 <script lang="ts">
-  // Screenshots (SPEC §9.7, ARCHITECTURE §18.10 `settings.screenshot`): Capture (the region
-  // shortcut, quick shot, magnifier, dimensions, shutter sound + the Snipping Tool warning),
-  // After capture (clipboard, folder, file name with a live preview, PNG/JPG + quality, what to
-  // show, thumbnail corner and timeout) and Editor (reset tool defaults, key cheat sheet).
+  // Screenshots (SPEC §9.7, ARCHITECTURE §18.10 `settings.screenshot`), in the order of a shot
+  // (v1.2): Take a shot (the shortcut + the Snipping Tool warning, "without the tools") → Where it
+  // goes (clipboard, folder, file name with a live preview, PNG/JPG + quality) → What appears then
+  // (thumbnail, its corner and timeout — only with thumbnails) → While selecting (magnifier,
+  // dimensions, shutter sound) → Editor and keys (reset tool defaults, key cheat sheet).
   // The shortcuts themselves live in Hotkeys → Screenshots.
   import Button from "$lib/components/Button.svelte";
   import Dropdown from "$lib/components/Dropdown.svelte";
@@ -45,8 +46,7 @@
   $effect(() => shotStatusStore.watch());
   const snipping = $derived(snippingConflict(shotStatusStore.snippingKey, s.hotkeys));
 
-  const captureToggles = [
-    ["quick", "settings.shot.quick"],
+  const selectToggles = [
     ["magnifier", "settings.shot.magnifier"],
     ["dimensions", "settings.shot.dimensions"],
     ["sound", "settings.shot.sound"],
@@ -182,6 +182,21 @@
     [["C"], "crop"],
     [["I"], "picker"],
   ];
+  /** While the area is being picked. */
+  const PICK_KEYS: [string[][], TranslationKey][] = [
+    [[["Enter"]], "capture.v12.keys.take"],
+    [[["Ctrl"]], "capture.v12.keys.instant"],
+    [[["Ctrl", "C"]], "capture.v12.keys.copy"],
+    [[["F"]], "capture.hint.screen"],
+    [[["R"]], "capture.hint.last"],
+    [[["Shift"], ["Alt"]], "capture.v12.keys.shape"],
+    [[["Alt"]], "capture.v12.keys.whole"],
+    [[["Space"]], "capture.v12.keys.space"],
+    [[["←↑→↓"]], "capture.v12.keys.arrows"],
+    [[["C"]], "capture.v12.hint.color"],
+    [[["M"]], "capture.v12.keys.magnifier"],
+    [[["Esc"]], "common.cancel"],
+  ];
   const ACTION_KEYS: [string[][], string][] = [
     [[["Enter"]], "done"],
     [[["Esc"]], "escape"],
@@ -191,7 +206,7 @@
     [[["Ctrl", "P"]], "pin"],
     [[["Ctrl", "Z"], ["Ctrl", "Shift", "Z"]], "undo"],
     [[["Ctrl"]], "move"],
-    [[["Ctrl", "←↑→↓"]], "frameMove"],
+    [[["←↑→↓"]], "frameMove"],
     [[["Alt", "←↑→↓"]], "frameSize"],
     [[["1…5"], ["[", "]"]], "size"],
     [[["Shift", "1…8"]], "color"],
@@ -200,6 +215,29 @@
     [[["?"]], "help"],
   ];
 </script>
+
+{#snippet chords(caption: string, rows: [string[][], string][])}
+  <table class="keys">
+    <caption class="keys__cap">{caption}</caption>
+    <tbody>
+      {#each rows as [alts, label], r (r)}
+        <tr>
+          <td class="keys__combo">
+            {#each alts as chord, i (i)}
+              {#if i > 0}<span class="keys__or">/</span>{/if}
+              <span class="keys__chord">
+                {#each chord as k, j (j)}
+                  {#if j > 0}<span class="keys__plus">+</span>{/if}<Kbd size="sm">{k}</Kbd>
+                {/each}
+              </span>
+            {/each}
+          </td>
+          <td class="keys__action">{label}</td>
+        </tr>
+      {/each}
+    </tbody>
+  </table>
+{/snippet}
 
 <Group title={t("settings.shot.capture")}>
   {#if snipping}
@@ -221,16 +259,14 @@
       </div>
     {/snippet}
   </Row>
-  {#each captureToggles as [key, label] (key)}
-    <Row label={t(label)} desc={t(`${label}.desc`)} error={settings.message(`screenshot.${key}`)}>
-      {#snippet control(ids)}
-        <Toggle describedby={ids.describedby} checked={sh[key]} onChange={(v) => settings.set(`screenshot.${key}`, v)} ariaLabel={t(label)} />
-      {/snippet}
-    </Row>
-  {/each}
+  <Row label={t("settings.shot.quick")} desc={t("settings.shot.quick.desc")} error={settings.message("screenshot.quick")}>
+    {#snippet control(ids)}
+      <Toggle describedby={ids.describedby} checked={sh.quick} onChange={(v) => settings.set("screenshot.quick", v)} ariaLabel={t("settings.shot.quick")} />
+    {/snippet}
+  </Row>
 </Group>
 
-<Group title={t("settings.shot.after")}>
+<Group title={t("capture.v12.settings.where")} desc={t("capture.v12.settings.where.desc")}>
   <Row label={t("settings.shot.copy")} desc={t("settings.shot.copy.desc")} error={settings.message("screenshot.copy")}>
     {#snippet control(ids)}
       <Toggle describedby={ids.describedby} checked={sh.copy} onChange={(v) => settings.set("screenshot.copy", v)} ariaLabel={t("settings.shot.copy")} />
@@ -317,6 +353,9 @@
       {/snippet}
     </Row>
   {/if}
+</Group>
+
+<Group title={t("settings.shot.after")}>
   <Row label={t("settings.shot.afterCapture")} desc={t("settings.shot.afterCapture.desc")} error={settings.message("screenshot.afterCapture")} stack>
     {#snippet control(ids)}
       <SegmentedControl
@@ -328,33 +367,43 @@
       />
     {/snippet}
   </Row>
-  <Row label={t("settings.shot.corner")} desc={t("settings.shot.corner.desc")} error={settings.message("screenshot.corner")} disabled={!thumbs}>
-    {#snippet control(ids)}
-      <SegmentedControl
-        describedby={ids.describedby}
-        options={corners}
-        value={sh.corner}
-        onChange={(v) => settings.set("screenshot.corner", v)}
-        ariaLabel={t("settings.shot.corner")}
-        disabled={!thumbs}
-        full={false}
-      />
-    {/snippet}
-  </Row>
-  <Row label={t("settings.shot.timeout")} desc={t("settings.shot.timeout.desc")} error={settings.message("screenshot.timeout")} disabled={!thumbs}>
-    {#snippet control(ids)}
-      <div class="w-dd">
-        <Dropdown
+  {#if thumbs}
+    <Row label={t("settings.shot.corner")} desc={t("settings.shot.corner.desc")} error={settings.message("screenshot.corner")}>
+      {#snippet control(ids)}
+        <SegmentedControl
           describedby={ids.describedby}
-          options={timeoutOptions}
-          value={String(sh.timeout)}
-          onChange={(v) => settings.set("screenshot.timeout", Number(v))}
-          ariaLabel={t("settings.shot.timeout")}
-          disabled={!thumbs}
+          options={corners}
+          value={sh.corner}
+          onChange={(v) => settings.set("screenshot.corner", v)}
+          ariaLabel={t("settings.shot.corner")}
+          full={false}
         />
-      </div>
-    {/snippet}
-  </Row>
+      {/snippet}
+    </Row>
+    <Row label={t("settings.shot.timeout")} desc={t("settings.shot.timeout.desc")} error={settings.message("screenshot.timeout")}>
+      {#snippet control(ids)}
+        <div class="w-dd">
+          <Dropdown
+            describedby={ids.describedby}
+            options={timeoutOptions}
+            value={String(sh.timeout)}
+            onChange={(v) => settings.set("screenshot.timeout", Number(v))}
+            ariaLabel={t("settings.shot.timeout")}
+            />
+        </div>
+      {/snippet}
+    </Row>
+  {/if}
+</Group>
+
+<Group title={t("capture.v12.settings.selecting")}>
+  {#each selectToggles as [key, label] (key)}
+    <Row label={t(label)} desc={t(`${label}.desc`)} error={settings.message(`screenshot.${key}`)}>
+      {#snippet control(ids)}
+        <Toggle describedby={ids.describedby} checked={sh[key]} onChange={(v) => settings.set(`screenshot.${key}`, v)} ariaLabel={t(label)} />
+      {/snippet}
+    </Row>
+  {/each}
 </Group>
 
 <Group title={t("settings.shot.editor")}>
@@ -372,6 +421,7 @@
   </Row>
   {#if showKeys}
     <div class="sheet" id="{nameId}-keys">
+      {@render chords(t("capture.v12.settings.selecting"), PICK_KEYS.map(([alts, key]) => [alts, t(key)]))}
       <table class="keys">
         <caption class="keys__cap">{t("settings.shot.keys.tools")}</caption>
         <tbody>
@@ -387,26 +437,7 @@
           {/each}
         </tbody>
       </table>
-      <table class="keys">
-        <caption class="keys__cap">{t("settings.shot.keys.actions")}</caption>
-        <tbody>
-          {#each ACTION_KEYS as [alts, action] (action)}
-            <tr>
-              <td class="keys__combo">
-                {#each alts as chord, i (i)}
-                  {#if i > 0}<span class="keys__or">/</span>{/if}
-                  <span class="keys__chord">
-                    {#each chord as k, j (j)}
-                      {#if j > 0}<span class="keys__plus">+</span>{/if}<Kbd size="sm">{k}</Kbd>
-                    {/each}
-                  </span>
-                {/each}
-              </td>
-              <td class="keys__action">{t(`settings.shot.keys.action.${action}` as TranslationKey)}</td>
-            </tr>
-          {/each}
-        </tbody>
-      </table>
+      {@render chords(t("settings.shot.keys.actions"), ACTION_KEYS.map(([alts, action]) => [alts, t(`settings.shot.keys.action.${action}` as TranslationKey)]))}
     </div>
   {/if}
 </Group>
@@ -522,6 +553,10 @@
     grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
     gap: 4px 12px;
     padding: 4px 0 8px;
+  }
+  /* the actions have long chords: the whole width */
+  .sheet > .keys:last-child {
+    grid-column: 1 / -1;
   }
   .keys {
     width: 100%;

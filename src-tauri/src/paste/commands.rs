@@ -4,8 +4,8 @@
 //! `spawn_blocking`, never on the UI thread.
 //! Errors: `Err("<code>: …")` with code `not_found | busy | invalid | failed`.
 
-use super::{dragout, open, stack};
-use crate::model::{CopyRequest, DragOutcome, PasteOutcome, PasteRequest, Stack, TextPasteRequest};
+use super::{dragout, focus, open, stack};
+use crate::model::{CopyRequest, DragOutcome, HudKind, PasteOutcome, PasteRequest, PasteResult, Stack, TextPasteRequest};
 use tauri::AppHandle;
 
 /// Run blocking work off the async runtime's core threads.
@@ -19,10 +19,33 @@ pub async fn clip_paste(app: AppHandle, req: PasteRequest) -> Result<PasteOutcom
     blocking(move || super::paste_clips(&app, &req.ids, req.mode, req.separator.as_deref(), req.keep_open.unwrap_or(false))).await
 }
 
+/// A copy from the shelf that closes on copy: the shelf goes away with its toasts, so the HUD
+/// says it worked (and which keys paste) — as it already does when there is no paste target.
+/// Copies from other windows (a pin, the screenshot card) confirm themselves.
+fn confirm_shelf_copy(app: &AppHandle) {
+    #[cfg(windows)]
+    if focus::picker_hwnd(app) == Some(focus::foreground()) {
+        let picker = crate::settings::get(app).picker;
+        if picker.close_on_copy {
+            let keys = focus::current().map(|t| super::input::chord_label(super::input::resolve_chord(&t.info.exe, &picker.paste_keys)).to_string());
+            crate::picker::hud::show(app, HudKind::Copied, keys);
+        }
+    }
+    #[cfg(not(windows))]
+    let _ = app;
+}
+
 /// Put records on the clipboard only.
 #[tauri::command]
 pub async fn clip_copy(app: AppHandle, req: CopyRequest) -> Result<PasteOutcome, String> {
-    blocking(move || super::copy_clips(&app, &req.ids, req.mode, req.separator.as_deref())).await
+    blocking(move || {
+        let out = super::copy_clips(&app, &req.ids, req.mode, req.separator.as_deref())?;
+        if out.result == PasteResult::Copied {
+            confirm_shelf_copy(&app);
+        }
+        Ok(out)
+    })
+    .await
 }
 
 /// Paste arbitrary text (snippets, transforms); `caretBack` = ← presses after.
@@ -33,8 +56,13 @@ pub async fn text_paste(app: AppHandle, req: TextPasteRequest) -> Result<PasteOu
 
 /// Put arbitrary text on the clipboard.
 #[tauri::command]
-pub async fn text_copy(_app: AppHandle, text: String) -> Result<(), String> {
-    blocking(move || super::copy_text(&text)).await
+pub async fn text_copy(app: AppHandle, text: String) -> Result<(), String> {
+    blocking(move || {
+        super::copy_text(&text)?;
+        confirm_shelf_copy(&app);
+        Ok(())
+    })
+    .await
 }
 
 /// The clipboard's current `CF_UNICODETEXT` (`{clipboard}` in snippets), `None` when there is

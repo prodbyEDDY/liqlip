@@ -117,7 +117,8 @@ test("shot_commit without pixels crops the frame; text → OCR text, no record; 
 test("what follows a commit is Rust's plan (W7-R4): only Done shows the QAO / editor", async () => {
   // commit::plan + step (6): done → the setting; copy/save/save_as → nothing; pin → the pin
   for (const setting of ["overlay", "editor", "none"]) {
-    for (const a of ["copy", "save", "save_as"]) assert.equal(afterCommit(a, setting, true), "nothing", `${a} / ${setting}`);
+    for (const a of ["copy", "save_as"]) assert.equal(afterCommit(a, setting, true), "nothing", `${a} / ${setting}`);
+    assert.equal(afterCommit("save", setting, true), setting === "overlay" ? "qao" : "nothing", "the card says where the file went (v1.2)");
     assert.equal(afterCommit("pin", setting, true), "pin");
     assert.equal(afterCommit("pin", setting, false), "qao", "no record to pin — the QAO card (W7-R1 / W8-A)");
   }

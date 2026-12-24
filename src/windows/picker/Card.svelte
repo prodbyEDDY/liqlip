@@ -59,6 +59,7 @@
   const showActions = $derived((hovered || current) && !drag.active && !renaming && shelf.open);
 
   function onpointerdown(e: PointerEvent) {
+    drag.arm();
     if (e.ctrlKey || e.shiftKey || e.metaKey || !clip) return;
     drag.press(id, e);
   }

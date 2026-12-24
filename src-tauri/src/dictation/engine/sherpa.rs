@@ -22,7 +22,7 @@ fn silence(seconds: f32) -> Vec<f32> {
 }
 
 pub fn is_streaming(arch: Arch) -> bool {
-    matches!(arch, Arch::OnlineTransducer | Arch::OnlineNemoCtc | Arch::OnlineParaformer)
+    matches!(arch, Arch::OnlineTransducer | Arch::OnlineNemoCtc | Arch::OnlineToneCtc | Arch::OnlineParaformer)
 }
 
 /// Sequence-to-sequence models invent text for silence, the Chinese ones hear an "嗯" in noise.
@@ -115,7 +115,7 @@ pub fn offline(arch: Arch, spec: &LoadSpec, threads: usize) -> Result<OfflineRec
             };
         }
         Arch::Omnilingual => m.omnilingual.model = f("model.onnx")?,
-        Arch::OnlineTransducer | Arch::OnlineNemoCtc | Arch::OnlineParaformer | Arch::OrtNemoTdt => {
+        Arch::OnlineTransducer | Arch::OnlineNemoCtc | Arch::OnlineToneCtc | Arch::OnlineParaformer | Arch::OrtNemoTdt => {
             return Err(format!("{arch:?} is not an offline sherpa-onnx model"))
         }
     }
@@ -188,12 +188,65 @@ fn hotwords(vocabulary: &[String], pieces: &[(String, f32)]) -> String {
         .collect()
 }
 
-pub fn decode(r: &OfflineRecognizer, samples: &[f32]) -> Result<String, String> {
+/// Qwen3-ASR takes the language by its English name.
+fn qwen_language(code: &str) -> Option<&'static str> {
+    Some(match code {
+        "zh" => "Chinese",
+        "yue" => "Cantonese",
+        "en" => "English",
+        "ru" => "Russian",
+        "de" => "German",
+        "fr" => "French",
+        "es" => "Spanish",
+        "it" => "Italian",
+        "pt" => "Portuguese",
+        "ja" => "Japanese",
+        "ko" => "Korean",
+        "ar" => "Arabic",
+        "tr" => "Turkish",
+        "hi" => "Hindi",
+        "id" => "Indonesian",
+        "th" => "Thai",
+        "vi" => "Vietnamese",
+        "nl" => "Dutch",
+        "pl" => "Polish",
+        "cs" => "Czech",
+        "sv" => "Swedish",
+        "da" => "Danish",
+        "fi" => "Finnish",
+        "el" => "Greek",
+        "ro" => "Romanian",
+        "hu" => "Hungarian",
+        "fa" => "Persian",
+        "ms" => "Malay",
+        _ => return None,
+    })
+}
+
+pub fn decode(r: &OfflineRecognizer, arch: Arch, language: &str, samples: &[f32]) -> Result<String, String> {
     let s = r.create_stream();
+    match arch {
+        // The default of 6 cuts the end of Russian and Ukrainian sentences off: Cyrillic takes
+        // more tokens. The limit still ends a loop of repeated words.
+        Arch::Whisper => s.set_option("max_tokens_per_second", "15"),
+        Arch::Qwen3 => {
+            if let Some(name) = qwen_language(language) {
+                s.set_option("language", name);
+            }
+        }
+        _ => {}
+    }
     s.accept_waveform(RATE as i32, samples);
     r.decode(&s);
     let text = s.get_result().ok_or("no result")?.text;
     Ok(if is_whisper_noise(&text) { String::new() } else { text.trim().to_string() })
+}
+
+/// The model knows capital letters only: its text is written in lower case then.
+pub fn shouts(dir: &Path) -> bool {
+    let tokens = std::fs::read_to_string(dir.join("tokens.txt")).unwrap_or_default();
+    let names = || tokens.lines().filter_map(|l| l.split_whitespace().next()).filter(|t| !t.starts_with(['<', '['])).flat_map(str::chars);
+    names().any(char::is_uppercase) && !names().any(char::is_lowercase)
 }
 
 /// Credits of the subtitles Whisper was trained on: it "hears" them in breath and noise.
@@ -226,6 +279,7 @@ pub fn online(arch: Arch, spec: &LoadSpec, threads: usize) -> Result<OnlineRecog
             }
         }
         Arch::OnlineNemoCtc => m.nemo_ctc.model = f("model.onnx")?,
+        Arch::OnlineToneCtc => m.t_one_ctc.model = f("model.onnx")?,
         Arch::OnlineParaformer => {
             m.paraformer = OnlineParaformerModelConfig { encoder: f("encoder.onnx")?, decoder: f("decoder.onnx")? }
         }

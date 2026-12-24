@@ -3,7 +3,8 @@
   // sidebar: Welcome → Shortcut (conflict check through settings_set, change by recording,
   // free alternatives) → Privacy (what is never saved + ignored apps) → Import from Liquid
   // Tools (only when `import_lt_probe.found`) → Screenshots (the PrtSc shortcut, the Snipping
-  // Tool warning when Windows holds PrtSc, "Try it", W6-F) → Ready ("press Alt + V") →
+  // Tool warning when Windows holds PrtSc, "Try it", W6-F) → Dictation (v1.2, optional: "Set up"
+  // finishes and opens that section) → Ready ("press Alt + V") →
   // `general.onboardingDone = true`. "Skip setup" finishes at once. "Done" also hides the
   // window (W2-E, the one behaviour change of the design wave), so the very next thing the
   // user does is press the shortcut; the next time the window opens it shows the settings.
@@ -19,6 +20,7 @@
   import { comboKeys, comboLabel, formatCount, importErrorKey, sameExe, snippingConflict } from "../logic";
   import { shotStatusStore } from "../shotStatus.svelte";
   import SnippingWarning from "../ui/SnippingWarning.svelte";
+  import type { SectionKey } from "../sections";
   import { settings } from "../settings.svelte";
   import { toasts } from "../ui.svelte";
   import ExeList from "../ui/ExeList.svelte";
@@ -26,19 +28,19 @@
   import ImportProgressBar from "../ui/ImportProgressBar.svelte";
   import BrandMark from "../ui/BrandMark.svelte";
 
-  let { onFinish }: { onFinish: () => void } = $props();
+  let { onFinish }: { onFinish: (section?: SectionKey) => void } = $props();
 
-  type Step = "welcome" | "hotkey" | "privacy" | "import" | "shot" | "done";
-  const ICONS: Record<Step, IconName> = { welcome: "sparkles", hotkey: "keyboard", privacy: "shield", import: "download", shot: "camera", done: "checkCircle" };
-  /** Step names: `onboarding.step.<step>`; the screenshot step's lives in its own block. */
-  const stepLabel = (st: Step) => t(st === "shot" ? "onboarding.shot.step" : (`onboarding.step.${st}` as TranslationKey));
+  type Step = "welcome" | "hotkey" | "privacy" | "import" | "shot" | "dict" | "done";
+  const ICONS: Record<Step, IconName> = { welcome: "sparkles", hotkey: "keyboard", privacy: "shield", import: "download", shot: "camera", dict: "mic", done: "checkCircle" };
+  /** Step names: `onboarding.step.<step>`; the feature steps' live in their own blocks. */
+  const stepLabel = (st: Step) => t(st === "shot" || st === "dict" ? `onboarding.${st}.step` : (`onboarding.step.${st}` as TranslationKey));
 
   $effect(() => {
     void importer.check();
   });
 
   const steps = $derived<Step[]>(
-    importer.probeState === "found" ? ["welcome", "hotkey", "privacy", "import", "shot", "done"] : ["welcome", "hotkey", "privacy", "shot", "done"],
+    importer.probeState === "found" ? ["welcome", "hotkey", "privacy", "import", "shot", "dict", "done"] : ["welcome", "hotkey", "privacy", "shot", "dict", "done"],
   );
   let current = $state<Step>("welcome");
   const index = $derived(Math.max(0, steps.indexOf(current)));
@@ -90,7 +92,7 @@
   }
 
   let finishing = $state(false);
-  async function finish(hide = false) {
+  async function finish(hide = false, section?: SectionKey) {
     // Read now (W8-A): `onboardingDone = true` unmounts this component at once (the window
     // switches to the settings), and a derived of a destroyed component must not be read after
     // the await — Svelte warns `derived_inert` (stale values).
@@ -101,15 +103,14 @@
     finishing = false;
     // Not saved → the onboarding simply shows again next time; say why now.
     const failed = settings.message("general.onboardingDone");
-    toasts.show(
-      failed
-        ? { message: failed, icon: "warning" }
-        : {
-            message: hotkey ? t("onboarding.done.toast", { hotkey: comboLabel(hotkey) }) : t("onboarding.done.toastNoHotkey"),
-            icon: "check",
-          },
-    );
-    onFinish();
+    if (failed) toasts.show({ message: failed, icon: "warning" });
+    else if (!section) {
+      toasts.show({
+        message: hotkey ? t("onboarding.done.toast", { hotkey: comboLabel(hotkey) }) : t("onboarding.done.toastNoHotkey"),
+        icon: "check",
+      });
+    }
+    onFinish(section);
     // Saved → step out of the way: hide the window so the shortcut is the next thing to try.
     if (hide && !failed && isTauri()) {
       try {
@@ -246,6 +247,21 @@
             <Button variant="secondary" icon="camera" onclick={() => void tryShot()}>
               {shotKeys.length ? t("onboarding.shot.try", { keys: shotKeys.join(" + ") }) : t("onboarding.shot.tryNoKeys")}
             </Button>
+          </div>
+        {:else if current === "dict"}
+          <h1 class="ob__title" id={titleId}>{t("onboarding.dict.title")}</h1>
+          <p class="ob__desc">{t("onboarding.dict.desc")}</p>
+          <ul class="ob__list">
+            <li><Ico name="lock" size={16} />{t("onboarding.dict.p1")}</li>
+            <li><Ico name="download" size={16} />{t("onboarding.dict.p2")}</li>
+            <li><Ico name="keyboard" size={16} />{t("onboarding.dict.p3")}</li>
+          </ul>
+          <div class="ob__try">
+            {#if s.dictation.enabled}
+              <p class="ob__found"><Ico name="checkCircle" size={16} />{t("onboarding.dict.on")}</p>
+            {:else}
+              <Button variant="secondary" icon="mic" disabled={finishing} onclick={() => finish(false, "dictation")}>{t("onboarding.dict.setup")}</Button>
+            {/if}
           </div>
         {:else}
           <h1 class="ob__title" id={titleId}>{t("onboarding.done.title")}</h1>

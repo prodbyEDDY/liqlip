@@ -11,7 +11,7 @@
   // (as Done, the window stays), then pins. Closing with unsaved changes (`onCloseRequested`)
   // and `shot:editor` (another picture, `dirtyGuard: true`) ask "Save / Don't save / Cancel".
   // Browser preview on the mock: /editor.html?clip=<id>.
-  import { onMount } from "svelte";
+  import { onMount, tick } from "svelte";
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import type { UnlistenFn } from "@tauri-apps/api/event";
   import Ico from "$lib/components/Ico.svelte";
@@ -32,6 +32,7 @@
   import Tip from "$lib/editor/Tip.svelte";
   import UnsavedDialog, { type Answer } from "./UnsavedDialog.svelte";
   import { LoadOrder } from "./loadOrder";
+  import { clearDraft, fingerprint, readDraft, saveDraft } from "./draft";
 
   type Phase = "loading" | "ready" | "empty" | "error";
 
@@ -61,6 +62,9 @@
   async function load(p: ShotEditorPayload | null, ticket = order.begin()): Promise<void> {
     if (!order.current(ticket)) return;
     dialog = null;
+    draftFrom = ""; // no draft of the old picture under the new one's id
+    clearTimeout(draftTimer);
+    draftTimer = undefined;
     payload = p;
     if (!p) {
       phase = "empty";
@@ -86,11 +90,47 @@
       base = bmp;
       doc = res.doc;
       phase = "ready";
+      await restoreDraft(p.clipId, res.doc, ticket);
     } catch (e) {
       if (!order.current(ticket)) return;
       console.error("[editor] cannot open the picture", e);
       phase = "error";
     }
+  }
+
+  // ── unsaved work survives a crash or an app exit (draft.ts) ────────────────
+  const DRAFT_MS = 600;
+  let draftFrom = "";
+  let draftTimer: ReturnType<typeof setTimeout> | undefined;
+
+  async function restoreDraft(clipId: number, from: AnnotDoc, ticket: number): Promise<void> {
+    draftFrom = fingerprint(from);
+    const d = readDraft(localStorage, clipId, draftFrom);
+    if (!d) return;
+    await tick(); // the editor is mounted with the stored document
+    if (!order.current(ticket) || !api) return;
+    api.restore(d);
+    say(t("editor.v12.toast.restored"), "refresh");
+  }
+
+  function keepDraft(): void {
+    clearTimeout(draftTimer);
+    draftTimer = undefined;
+    if (!api || !payload || !draftFrom) return;
+    if (api.dirty()) saveDraft(localStorage, payload.clipId, draftFrom, api.doc());
+    else clearDraft(localStorage);
+  }
+
+  function draftSoon(): void {
+    draftTimer ??= setTimeout(keepDraft, DRAFT_MS);
+  }
+
+  /** Saved or deliberately discarded: no draft, and none is written on the way out. */
+  function dropDraft(): void {
+    clearTimeout(draftTimer);
+    draftTimer = undefined;
+    draftFrom = "";
+    clearDraft(localStorage);
   }
 
   async function reload(): Promise<void> {
@@ -112,33 +152,50 @@
     if (isTauri()) await getCurrentWindow().destroy();
   }
 
+  /** The save that waits for the running one ("Ctrl+C, Enter" on a 4K picture: both happen). */
+  let running: Promise<boolean> | null = null;
+
   async function commit(action: ShotEditorAction): Promise<boolean> {
-    if (!api || !payload || busy) return false;
-    const dirty = api.dirty();
+    if (busy === action) return running ?? false; // the same button twice
+    while (running) await running;
+    running = commitNow(action);
+    try {
+      return await running;
+    } finally {
+      running = null;
+    }
+  }
+
+  async function commitNow(action: ShotEditorAction): Promise<boolean> {
+    if (!api || !payload) return false;
     busy = action;
     try {
+      // one document for everything: what is decided, exported, sent and marked as saved. Edits
+      // made while the save runs are not in it and stay unsaved.
+      api.settle();
+      const d = api.doc();
       // Done / Pin without changes send no pixels: the record stays as it is (no rewrite, no
       // duplicate — LT П-23); Copy / Save as always send what the editor shows.
-      const unchanged = !dirty && (action === "done" || action === "pin");
-      let px: { width: number; height: number; data: Uint8Array } | null = null;
-      if (!unchanged) {
-        const d = api.doc();
-        px = await api.exportRGBA(d.crop ?? { x: 0, y: 0, w: d.w, h: d.h });
-      }
-      const head = { clipId: payload.clipId, action, doc: api.doc(), width: px?.width ?? 0, height: px?.height ?? 0 };
+      const unchanged = !api.dirty() && (action === "done" || action === "pin");
+      const px = unchanged ? null : await api.exportRGBA(d.crop ?? { x: 0, y: 0, w: d.w, h: d.h });
+      const head = { clipId: payload.clipId, action, doc: d, width: px?.width ?? 0, height: px?.height ?? 0 };
       // `null` — "Save as…" was cancelled (W7-R2; the contract answers it since W8-A): no toast
       // (the record may have had a saved path before, so the path alone doesn't tell a cancel)
       const clip: Clip | null = await shotEditorCommit(head, px?.data ?? null);
       if (action === "done") {
-        api.markSaved();
+        api?.markSaved(d);
+        dropDraft();
         // Rust closes the window; the browser preview stays and says what happened.
         say(t(unchanged ? "editor.toast.nothing" : "editor.toast.saved"), "check");
       } else if (action === "copy") say(t("editor.toast.copied"), "copy");
       else if (action === "pin") {
-        if (!unchanged) api.markSaved(); // the edit went into the record before the pin
+        if (!unchanged) {
+          api?.markSaved(d); // the edit went into the record before the pin
+          draftFrom = fingerprint(loadDoc(d, d.w, d.h, d.unit).doc); // as it will be read back
+          keepDraft();
+        }
         say(t("editor.toast.pinned"), "check");
-      }
-      else if (action === "save_as" && clip) say(t("editor.toast.savedAs"), "download");
+      } else if (action === "save_as" && clip) say(t("editor.toast.savedAs"), "download");
       return true;
     } catch (e) {
       console.error(`[editor] shot_editor_commit ${action} failed`, e);
@@ -150,7 +207,7 @@
   }
 
   function onIntent(i: EditorIntent): void {
-    if (dialog) return;
+    if (dialog || busy === "done") return;
     if (i === "done" || i === "save") void commit("done");
     else if (i === "copy") void commit("copy");
     else if (i === "save_as") void commit("save_as");
@@ -176,6 +233,7 @@
       if (!ok) return; // the error toast is up; the dialog stays
     }
     dialog = null;
+    if (a === "discard") dropDraft();
     if (d.switching) {
       await shotEditorSwitch(true).catch((e) => console.error("[editor] switch", e));
       await load(d.switching);
@@ -198,6 +256,7 @@
   }
 
   function onKeydown(e: KeyboardEvent): void {
+    if (busy === "done") return e.preventDefault(); // the picture is final, the window is closing
     if (dialog) return; // the dialog owns the keyboard (Esc = its `cancel`)
     const target = e.target as HTMLElement | null;
     const pressable = target?.tagName === "BUTTON" || target?.tagName === "A";
@@ -232,12 +291,15 @@
         getCurrentWindow().onCloseRequested(async (ev) => {
           if (api?.dirty()) {
             ev.preventDefault();
-            dialog = { switching: null };
+            dialog ??= { switching: null }; // a question about another picture stays the question
           }
         }),
       );
     }
+    window.addEventListener("pagehide", keepDraft);
     return () => {
+      window.removeEventListener("pagehide", keepDraft);
+      clearTimeout(draftTimer);
       clearTimeout(toastTimer);
       for (const o of offs) void Promise.resolve(o).then((f) => f());
     };
@@ -253,28 +315,28 @@
        minimum for a small picture) gets three: tools / properties / zoom · actions -->
   <header class="bar">
     <!-- tools and properties wait for a picture (inert + dimmed while loading / empty / error) -->
-    <div class="bar__tools bar__tools--tools" class:is-idle={!ready} inert={!ready}><Toolbar state={ed} /></div>
+    <div class="bar__tools bar__tools--tools" class:is-idle={!ready} inert={!ready || busy === "done"}><Toolbar state={ed} /></div>
     <div class="bar__end" role="group" aria-label={t("editor.actions")}>
-      <button type="button" class="act" disabled={!ready || !!busy} aria-label={`${t("editor.action.copy")} (Ctrl+C)`} onmousedown={keep} onclick={() => void commit("copy")}>
+      <button type="button" class="act" disabled={!ready || busy === "done"} aria-label={`${t("editor.action.copy")} (Ctrl+C)`} onmousedown={keep} onclick={() => void commit("copy")}>
         <Ico name={busy === "copy" ? "loaderCircle" : "copy"} size={18} />
         <Tip label={t("editor.action.copy")} keys={["Ctrl", "C"]} />
       </button>
-      <button type="button" class="act" disabled={!ready || !!busy} aria-label={`${t("editor.action.pin")} (Ctrl+P)`} onmousedown={keep} onclick={() => void commit("pin")}>
+      <button type="button" class="act" disabled={!ready || busy === "done"} aria-label={`${t("editor.action.pin")} (Ctrl+P)`} onmousedown={keep} onclick={() => void commit("pin")}>
         <Ico name="pin" size={18} />
         <Tip label={t("editor.action.pin")} keys={["Ctrl", "P"]} />
       </button>
-      <button type="button" class="act" disabled={!ready || !!busy} aria-label={`${t("editor.action.saveAs")} (Ctrl+Shift+S)`} onmousedown={keep} onclick={() => void commit("save_as")}>
+      <button type="button" class="act" disabled={!ready || busy === "done"} aria-label={`${t("editor.action.saveAs")} (Ctrl+Shift+S)`} onmousedown={keep} onclick={() => void commit("save_as")}>
         <Ico name={busy === "save_as" ? "loaderCircle" : "download"} size={18} />
         <Tip label={t("editor.action.saveAs")} keys={["Ctrl", "Shift", "S"]} />
       </button>
       <span class="done">
-        <Button icon="check" disabled={!ready || (!!busy && busy !== "done")} loading={busy === "done"} onmousedown={keep} onclick={() => void commit("done")}>
+        <Button icon="check" disabled={!ready} loading={busy === "done"} onmousedown={keep} onclick={() => void commit("done")}>
           {t("editor.action.done")}
         </Button>
         <Tip label={t("editor.action.done")} keys={["Enter"]} />
       </span>
     </div>
-    <div class="bar__tools bar__tools--props" class:is-idle={!ready} inert={!ready}><PropsBar state={ed} /></div>
+    <div class="bar__tools bar__tools--props" class:is-idle={!ready} inert={!ready || busy === "done"}><PropsBar state={ed} /></div>
     <div class="zoom" role="group" aria-label={t("editor.zoom.label")}>
       <button type="button" class="act act--sm" disabled={!ready} aria-label={t("editor.zoom.out")} onmousedown={keep} onclick={() => ed.viewAction("out")}>
         <Glyph name="zoomOut" size={16} />
@@ -295,7 +357,8 @@
     </div>
   </header>
 
-  <main class="stage" aria-busy={phase === "loading"}>
+  <!-- while Done runs the picture is final: a stroke added now would be lost with the window -->
+  <main class="stage" aria-busy={phase === "loading" || busy === "done"} inert={busy === "done"}>
     {#if phase === "loading"}
       <div class="stage__skel" style:aspect-ratio={payload && payload.width && payload.height ? `${payload.width} / ${payload.height}` : "16 / 10"}>
         <Skeleton width="100%" height="100%" radius={12} />
@@ -311,7 +374,7 @@
         </EmptyState>
       </div>
     {:else if base && doc}
-      <Editor bind:this={api} {base} {doc} mode="window" state={ed} onintent={onIntent} />
+      <Editor bind:this={api} {base} {doc} mode="window" state={ed} onintent={onIntent} onchange={draftSoon} onpastefail={(w) => say(t(w === "big" ? "editor.v12.toast.pasteBig" : "editor.v12.toast.pasteBad"), "warning", true)} />
     {/if}
   </main>
 

@@ -9,9 +9,9 @@
 //! One model is loaded at a time, in a process of its own (`worker` says why). A thread here
 //! owns everything that happens by itself: status events, unloading, reacting to settings.
 
-#![allow(dead_code)] // the callers (`session`, `files`) land with their own branches
-
 pub mod catalog;
+mod catalog_data;
+mod download;
 mod features;
 pub mod files;
 mod gpu;
@@ -27,8 +27,10 @@ pub mod worker;
 
 #[cfg(test)]
 mod live_tests;
+#[cfg(test)]
+mod load_test;
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
@@ -37,7 +39,7 @@ use parking_lot::Mutex;
 use tauri::{AppHandle, Manager};
 
 use crate::model::*;
-use crate::{events, logx, settings};
+use crate::{events, i18n_native, logx, settings};
 use catalog::Arch;
 use host::{HostStream, State, Worker};
 use wire::LoadSpec;
@@ -119,11 +121,6 @@ pub fn init(app: &AppHandle) {
     }
 }
 
-/// These models can use the video card (`SttModel.gpu`).
-pub fn supports_gpu(arch: Arch) -> bool {
-    ort_nemo::supports(arch)
-}
-
 /// The active model is downloaded (it may still have to be loaded).
 pub fn is_ready(app: &AppHandle) -> bool {
     wanted(app).is_ok()
@@ -149,29 +146,19 @@ pub fn open_stream(app: &AppHandle) -> Result<Box<dyn SttStream>, DictationError
     Ok(Box::new(Stream { app: app.clone(), host: HostStream::open(ready(app)?, true) }))
 }
 
-/// Before the files of a model are deleted: Windows does not delete what a process has open.
-/// Blocks for the moment the process takes to end.
-pub fn release(app: &AppHandle, id: &str) {
-    let Some(dir) = files::ready_dir(app, id) else { return };
-    let worker = core(|c| c.worker.take_if(|w| w.spec.dir == dir));
-    if let Some(w) = worker {
-        w.close();
-        w.wait_gone(Duration::from_secs(3));
-    }
-}
-
 /// App exit: stop downloads (keeping partial files) and free native handles.
-pub fn stop(app: &AppHandle) {
-    let _ = app;
+pub fn stop(_app: &AppHandle) {
+    models::stop();
     unload();
 }
 
-fn unload() {
+fn unload() -> Option<Arc<Worker>> {
     // Closed outside the lock: closing reports the status, which takes it.
     let worker = core(|c| c.worker.take());
-    if let Some(w) = worker {
+    if let Some(w) = &worker {
         w.close();
     }
+    worker
 }
 
 struct Stream {
@@ -239,40 +226,41 @@ fn resources(app: &AppHandle) -> PathBuf {
 
 /// What should be loaded, by the settings.
 fn wanted(app: &AppHandle) -> Result<LoadSpec, DictationErrorCode> {
-    let s = settings::get(app).dictation;
+    let all = settings::get(app);
+    let interface = match i18n_native::resolve(all.general.language) {
+        i18n_native::Lang::Ru => "ru",
+        i18n_native::Lang::En => "en",
+    };
+    let s = all.dictation;
     let entry = catalog::find(&s.model).ok_or(DictationErrorCode::NoModel)?;
     let dir = files::ready_dir(app, entry.id).ok_or(DictationErrorCode::NoModel)?;
-    let res = resources(app);
-    // Only the models that listen to them: a change must not reload the others.
-    let vocabulary = if matches!(entry.arch, Arch::Qwen3 | Arch::Transducer) { s.vocabulary } else { Vec::new() };
-    Ok(LoadSpec {
-        arch: format!("{:?}", entry.arch),
-        dir,
-        language: language(entry, &s.language, ui_language()),
-        device: s.device,
-        threads: s.threads,
-        vocabulary,
-        directml_dir: res.join("directml"),
-        vad: res.join("silero_vad.onnx"),
-    })
+    Ok(spec(entry, dir, &s, interface, &resources(app)))
 }
 
-fn ui_language() -> &'static str {
-    match crate::i18n_native::resolve(Language::System) {
-        crate::i18n_native::Lang::Ru => "ru",
-        crate::i18n_native::Lang::En => "en",
+fn spec(entry: &catalog::Entry, dir: PathBuf, s: &DictationSettings, interface: &str, res: &Path) -> LoadSpec {
+    LoadSpec {
+        arch: format!("{:?}", entry.arch),
+        dir,
+        language: language(entry, &s.language, interface),
+        device: s.device,
+        threads: s.threads,
+        // Only the models that listen to it: a change must not reload the others.
+        vocabulary: if matches!(entry.arch, Arch::Qwen3 | Arch::Transducer) { s.vocabulary.clone() } else { Vec::new() },
+        directml_dir: res.join("directml"),
+        vad: res.join("silero_vad.onnx"),
     }
 }
 
-/// `""` = the model decides. Canary and Cohere cannot: they get the language of Windows.
-fn language(entry: &catalog::Entry, setting: &str, ui: &str) -> String {
+/// `""` = the model decides. Canary and Cohere cannot: they get the
+/// language of the interface.
+fn language(entry: &catalog::Entry, setting: &str, interface: &str) -> String {
     let code = setting.split('-').next().unwrap_or_default();
     if !entry.takes_language {
         String::new()
     } else if code != "auto" && !code.is_empty() {
         code.to_string()
     } else if matches!(entry.arch, Arch::Canary | Arch::Cohere) {
-        let pick = [ui, "en"].into_iter().find(|l| entry.languages.contains(l));
+        let pick = [interface, "en"].into_iter().find(|l| entry.languages.contains(l));
         pick.or(entry.languages.first().copied()).unwrap_or("en").to_string()
     } else {
         String::new()
@@ -320,7 +308,7 @@ fn ready(app: &AppHandle) -> Result<Arc<Worker>, DictationErrorCode> {
             }
             State::Closed | State::Loading => {}
             State::Failed(why) => {
-                let gpu = w.spec.device != DictationDevice::Cpu && w.spec.arch().is_some_and(supports_gpu);
+                let gpu = w.spec.device != DictationDevice::Cpu && w.spec.arch().is_some_and(Arch::gpu);
                 if !gpu || !matches!(why, "crashed" | "timeout" | "out_of_memory") {
                     return Err(DictationErrorCode::ModelFailed);
                 }
@@ -463,11 +451,12 @@ pub async fn dictation_engine_load(app: AppHandle) -> Result<SttEngineStatus, St
     }
 }
 
-/// Free the memory.
+/// Free the memory. Returns when the process has let go of the model files, so that they can be
+/// deleted.
 #[tauri::command]
 pub async fn dictation_engine_unload(_app: AppHandle) -> Result<(), String> {
-    unload();
-    Ok(())
+    let gone = || unload().inspect(|w| w.wait_gone(Duration::from_secs(3)));
+    tauri::async_runtime::spawn_blocking(move || drop(gone())).await.map_err(|e| e.to_string())
 }
 
 #[cfg(test)]

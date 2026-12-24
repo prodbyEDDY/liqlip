@@ -28,7 +28,7 @@ fn worker_entry() {
 }
 
 /// `STT_EXE`: a built `liqlip.exe` serves instead (its DLLs are delay-loaded).
-fn launch(_spec: &LoadSpec) -> std::io::Result<Command> {
+pub fn launch(_spec: &LoadSpec) -> std::io::Result<Command> {
     if let Some(exe) = env("STT_EXE") {
         let mut c = Command::new(exe);
         c.arg(worker::FLAG);
@@ -93,7 +93,7 @@ fn cases(device: DictationDevice) -> Vec<Case> {
                 vad: rt.join("silero_vad.onnx"),
             };
             let arch = spec.arch()?;
-            (name.contains(&only) && (device == DictationDevice::Cpu || ort_nemo::supports(arch))).then_some(Case { name, spec })
+            (name.contains(&only) && (device == DictationDevice::Cpu || arch.gpu())).then_some(Case { name, spec })
         })
         .collect();
     out.sort_by(|a, b| a.name.cmp(&b.name));
