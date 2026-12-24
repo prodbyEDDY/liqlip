@@ -11,7 +11,9 @@
 //     features, so a few crates only `tauri-build` needs may still be listed — harmless;
 //   • npm — `pnpm licenses list --json --prod` (dependencies, including peers such as the
 //     Svelte runtime that bits-ui pulls in), plus build tools whose output is copied into the
-//     bundle (`EMITTED_BY_BUILD`).
+//     bundle (`EMITTED_BY_BUILD`);
+//   • native files of dictation (`NATIVE`, fetched by scripts/fetch-stt-runtime.mjs), whose
+//     texts are kept in public/licenses/native/.
 // Each package's own license file(s) are quoted; identical texts are printed once with the
 // list of packages using them. The output is deterministic (sorted, no timestamps).
 
@@ -25,6 +27,14 @@ const TARGET = "x86_64-pc-windows-msvc";
 
 /** Dev dependencies whose generated output ships: Tailwind's preflight is copied into the CSS. */
 const EMITTED_BY_BUILD = ["tailwindcss"];
+
+/** What scripts/fetch-stt-runtime.mjs puts into the installer: keep the versions in step. */
+const NATIVE = [
+  { name: "sherpa-onnx", version: "2.0.4", license: "Apache-2.0", url: "https://github.com/k2-fsa/sherpa-onnx", file: "sherpa-onnx.txt" },
+  { name: "ONNX Runtime", version: "1.28.2, 1.24.4 (DirectML)", license: "MIT", url: "https://github.com/microsoft/onnxruntime", file: "onnxruntime.txt" },
+  { name: "DirectML", version: "1.15.4", license: "Microsoft Software License Terms", url: "https://www.nuget.org/packages/Microsoft.AI.DirectML/1.15.4", file: "directml.txt" },
+  { name: "Silero VAD", version: "4", license: "MIT", url: "https://github.com/snakers4/silero-vad", file: "silero-vad.txt" },
+];
 
 const LICENSE_FILE = /^(licen[cs]e|copying|notice|copyright|unlicense)/i;
 /** For "A OR B" pick one alternative — the first of these that has its own file. */
@@ -114,7 +124,8 @@ function npmPackages() {
 const normalize = (s) => s.replace(/\r\n?/g, "\n").replace(/[ \t]+\n/g, "\n").trim();
 
 function main() {
-  const all = [...rustPackages(), ...npmPackages()].sort(
+  const native = NATIVE.map((n) => ({ ...n, eco: "native", dir: join(root, "public", "licenses", "native"), files: [n.file] }));
+  const all = [...native, ...rustPackages(), ...npmPackages()].sort(
     (a, b) => a.eco.localeCompare(b.eco) || a.name.localeCompare(b.name) || a.version.localeCompare(b.version, undefined, { numeric: true }),
   );
   const unique = all.filter((p, i) => i === 0 || p.eco !== all[i - 1].eco || p.name !== all[i - 1].name || p.version !== all[i - 1].version);
@@ -134,6 +145,7 @@ function main() {
   }
 
   const rust = unique.filter((p) => p.eco === "rust");
+  const libs = unique.filter((p) => p.eco === "native");
   const npm = unique.filter((p) => p.eco === "npm");
   const line = (p) => `  ${p.name} ${p.version} — ${p.license}${p.url ? ` — ${p.url}` : ""}${p.refs.length ? ` [text ${p.refs.join(", ")}]` : ""}`;
   const rule = "=".repeat(78);
@@ -145,6 +157,8 @@ function main() {
   s += "uses. Interface icons: Heroicons (MIT, see heroicons.txt).\n\n";
   s += `${rule}\nRust crates (${rust.length})\n${rule}\n${rust.map(line).join("\n")}\n\n`;
   s += `${rule}\nJavaScript packages (${npm.length})\n${rule}\n${npm.map(line).join("\n")}\n\n`;
+  s += `${rule}\nNative libraries and models of dictation (${libs.length})\n${rule}\n${libs.map(line).join("\n")}\n`;
+  s += "  Notices of the parts of ONNX Runtime: stt/licenses/ in the installation folder.\n\n";
   if (missing.length) {
     s += `${rule}\nPublished without a license file (license per package metadata)\n${rule}\n`;
     s += missing.map((p) => `  ${p.name} ${p.version} — ${p.license}${p.url ? ` — ${p.url}` : ""}`).join("\n") + "\n\n";

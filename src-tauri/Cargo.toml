@@ -136,6 +136,11 @@ windows = { version = "0.62", features = [
     "Win32_System_SystemInformation",
     # W8-A: PlaySoundW (winmm) — the shutter click from memory (screenshot/sound.rs).
     "Win32_Media_Audio",
+    # v1.2 dictation: the video card for DirectML (engine/gpu.rs).
+    "Win32_Graphics_Dxgi",
+    "Win32_Graphics_Dxgi_Common",
+    # …and the module list in its live test.
+    "Win32_System_ProcessStatus",
     # v1.2 dictation: DPAPI for the API key;
     # default-device and endpoint-volume (mute while listening).
     "Win32_Security_Cryptography",

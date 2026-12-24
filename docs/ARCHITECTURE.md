@@ -2416,7 +2416,10 @@ ROADMAP §11). Где: `LICENSE` в корне; его копия для окн�
 - одинаковые тексты печатаются один раз;
 - пакеты без файла лицензии вынесены отдельным списком с лицензией из метаданных.
 
-На 2026-11-26: 234 крейта + 36 npm-пакетов, 131 уникальный текст, 285 КБ.
+- **Нативные файлы диктовки** (sherpa-onnx, ONNX Runtime, DirectML, Silero VAD) — список `NATIVE` в скрипте, тексты в
+  `public/licenses/native/`. Уведомления о частях ONNX Runtime ставятся в `stt/licenses/`.
+
+На 2026-12-24: 314 крейтов + 36 npm-пакетов, 190 уникальных текстов, 397 КБ.
 
 **Где лежит.** Vite копирует `public/licenses/` в `dist`, и Tauri вшивает файлы в exe. Раздел «О
 Liqlip» показывает все три текста (`LICENSE.txt`, `THIRD-PARTY.txt`, `heroicons.txt`) внутри окна.
@@ -2427,7 +2430,7 @@ Liqlip» показывает все три текста (`LICENSE.txt`, `THIRD-
 pnpm install
 node scripts/brand.mjs        # только после правки знака
 node scripts/licenses.mjs     # после изменения зависимостей
-CARGO_TARGET_DIR=… pnpm tauri build   # beforeBuildCommand = pnpm build
+CARGO_TARGET_DIR=… pnpm tauri build   # beforeBuildCommand = fetch-stt-runtime.mjs (DLL диктовки) + pnpm build
 ```
 
 **Результат:** `<target>/release/bundle/nsis/Liqlip_1.0.0_x64-setup.exe`. NSIS и плагин

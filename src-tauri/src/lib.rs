@@ -36,6 +36,10 @@ const PICKER_BLEED: f64 = 72.0;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // `liqlip --stt-worker`: the recognition process of dictation (docs/dictation.md §4).
+    if dictation::engine::worker::run_if_worker() {
+        return;
+    }
     let app = tauri::Builder::default()
         // MUST be the first plugin (its docs): a second launch summons the running
         // instance's shelf and exits, instead of a second tray icon / hook set.
