@@ -1,16 +1,14 @@
 <script lang="ts">
-  // Text recognition (SPEC §3.12, §4; engine W2-A). On/off and language are ordinary
-  // settings. Status and "Recognize again" come from `ocr_status` / `ocr_reindex` +
-  // `ocr:progress`. `ocr_status` is reloaded quietly on `clips:changed` (debounced 1 s) while
-  // the section is open, so "In the queue: N" stays live. "Recognize again" needs an
-  // installed language (`available`). Turning recognition off mid-reindex pauses it (no
-  // "cancelled" event exists): the bar shows "paused" and resumes when it is turned back on.
-  // `unimplemented` (only `?mock-unimpl=ocr` now) still shows the calm "arrives in an
-  // update" state.
+  // Text in images (SPEC §3.12, §4; engine W2-A), two parts of the Screenshots section: the
+  // switch and the language, and (`part="again"`, under Advanced) recognizing everything anew.
+  // `ocr_status` is reloaded quietly on `clips:changed` (debounced 1 s), so "In the queue: N"
+  // stays live. Recognition needs a language installed in Windows (`available`); without one the
+  // switch says where to get it. Turning recognition off mid-reindex pauses it (no "cancelled"
+  // event exists): the bar shows "paused" and resumes when it is turned back on. `unimplemented`
+  // (only `?mock-unimpl=ocr` now) shows the calm "arrives in an update".
   import Button from "$lib/components/Button.svelte";
   import Dropdown from "$lib/components/Dropdown.svelte";
   import Ico from "$lib/components/Ico.svelte";
-  import Skeleton from "$lib/components/Skeleton.svelte";
   import Toggle from "$lib/components/Toggle.svelte";
   import { ocrReindex, ocrStatus } from "$lib/ipc/commands";
   import { errorCode, errorMessage } from "$lib/ipc/errors";
@@ -22,6 +20,8 @@
   import { toasts } from "../ui.svelte";
   import Group from "../ui/Group.svelte";
   import Row from "../ui/Row.svelte";
+
+  let { part = "main" }: { part?: "main" | "again" } = $props();
 
   const s = $derived(settings.value!);
   let status = $state<OcrStatus | null>(null);
@@ -123,47 +123,47 @@
     }
   }
 
+  const list = $derived((status?.languages ?? []).map(langName).join(", "));
+  const none = $derived(phase === "ready" && (!status?.available || status.languages.length === 0));
+  const againDesc = $derived(
+    status && status.pending > 0 ? t("settings.ocr.status.pending", { n: formatCount(status.pending, getLocale()) }) : t("settings.ocr.reindex.desc"),
+  );
+
   const pct = $derived(progress ? Math.round((progress.done / Math.max(1, progress.total)) * 100) : 0);
 </script>
 
-<Group title={t("settings.ocr.recognition")}>
-  <Row label={t("settings.ocr.enabled")} desc={t("settings.ocr.enabled.desc")} icon="ocr" error={settings.message("ocr.enabled")}>
-    {#snippet control(ids)}
-      <Toggle describedby={ids.describedby} checked={s.ocr.enabled} onChange={(v) => settings.set("ocr.enabled", v)} ariaLabel={t("settings.ocr.enabled")} />
-    {/snippet}
-  </Row>
-  <Row
-    label={t("settings.ocr.language")}
-    desc={t("settings.ocr.language.desc")}
-    icon="languages"
-    disabled={!s.ocr.enabled}
-    error={settings.message("ocr.language")}
-  >
-    {#snippet control(ids)}
-      <div class="w-dd">
-        <Dropdown describedby={ids.describedby}
-          options={languages}
-          value={s.ocr.language}
-          disabled={!s.ocr.enabled}
-          onChange={(v) => settings.set("ocr.language", v)}
-          ariaLabel={t("settings.ocr.language")}
-        />
-      </div>
-    {/snippet}
-  </Row>
-  <Row
-    label={t("settings.ocr.reindex")}
-    desc={t("settings.ocr.reindex.desc")}
-    icon="refresh"
-    disabled={!canReindex && !running}
-    note={phase === "unavailable"
-      ? t("settings.import.unavailable")
-      : phase === "ready" && status && !status.available
-        ? t("settings.ocr.reindex.needsLanguage")
-        : null}
-  >
+{#if part === "main"}
+  <Group title={t("settings.ocr.group")}>
+    <Row
+      label={t("settings.ocr.enabled")}
+      desc={t("settings.ocr.enabled.desc")}
+      error={settings.message("ocr.enabled")}
+      note={phase === "unavailable" ? t("settings.ocr.unavailable") : phase === "error" ? t("settings.ocr.status.error") : none ? t("settings.ocr.status.none") : null}
+    >
+      {#snippet control(ids)}
+        <Toggle describedby={ids.describedby} checked={s.ocr.enabled} onChange={(v) => settings.set("ocr.enabled", v)} ariaLabel={t("settings.ocr.enabled")} />
+      {/snippet}
+    </Row>
+    {#if s.ocr.enabled && !none}
+      <Row label={t("settings.ocr.language")} desc={list ? t("settings.ocr.status.ready", { list }) : null} error={settings.message("ocr.language")}>
+        {#snippet control(ids)}
+          <div class="w-dd">
+            <Dropdown
+              describedby={ids.describedby}
+              options={languages}
+              value={s.ocr.language}
+              onChange={(v) => settings.set("ocr.language", v)}
+              ariaLabel={t("settings.ocr.language")}
+            />
+          </div>
+        {/snippet}
+      </Row>
+    {/if}
+  </Group>
+{:else}
+  <Row label={t("settings.ocr.reindex")} desc={againDesc} disabled={!canReindex && !running} note={none ? t("settings.ocr.reindex.needsLanguage") : null}>
     {#snippet control()}
-      <Button variant="secondary" icon="refresh" loading={starting || running} disabled={!canReindex} onclick={reindex}>
+      <Button variant="secondary" size="sm" loading={starting || running} disabled={!canReindex} onclick={reindex}>
         {running ? t("settings.ocr.reindex.running") : t("settings.ocr.reindex.button")}
       </Button>
     {/snippet}
@@ -191,32 +191,7 @@
       </div>
     {/if}
   </Row>
-</Group>
-
-<Group title={t("settings.ocr.status")}>
-  <div class="status" aria-live="polite">
-    {#if phase === "loading"}
-      <Skeleton width="18px" height="18px" circle />
-      <div class="status__sk"><Skeleton width="55%" height="12px" /><Skeleton width="35%" height="10px" /></div>
-    {:else if phase === "unavailable"}
-      <Ico name="clock" size={18} />
-      <span class="status__text">{t("settings.ocr.unavailable")}</span>
-    {:else if phase === "error"}
-      <Ico name="warning" size={18} />
-      <span class="status__text">{t("settings.ocr.status.error")}</span>
-      <Button variant="secondary" size="sm" icon="refresh" onclick={() => load()}>{t("common.retry")}</Button>
-    {:else if status && status.available && status.languages.length > 0}
-      <Ico name="checkCircle" size={18} />
-      <span class="status__text">
-        {t("settings.ocr.status.ready", { list: status.languages.map(langName).join(", ") })}
-        {#if status.pending > 0}<span class="status__sub">{t("settings.ocr.status.pending", { n: formatCount(status.pending, getLocale()) })}</span>{/if}
-      </span>
-    {:else}
-      <Ico name="info" size={18} />
-      <span class="status__text">{t("settings.ocr.status.none")}</span>
-    {/if}
-  </div>
-</Group>
+{/if}
 
 <style>
   .w-dd {
@@ -255,34 +230,5 @@
     color: var(--color-ink-2);
     font-size: var(--text-secondary);
     font-variant-numeric: tabular-nums;
-  }
-  .status {
-    display: flex;
-    align-items: flex-start;
-    gap: 12px;
-    padding: 12px;
-    color: var(--color-ink-2);
-  }
-  .status :global(.ico) {
-    margin-top: 1px;
-  }
-  .status__text {
-    display: flex;
-    flex: 1 1 auto;
-    flex-direction: column;
-    gap: 2px;
-    color: var(--color-ink);
-    font-size: var(--text-row);
-    line-height: var(--text-row--line-height);
-  }
-  .status__sub {
-    color: var(--color-ink-3);
-    font-size: var(--text-secondary);
-  }
-  .status__sk {
-    display: flex;
-    flex: 1 1 auto;
-    flex-direction: column;
-    gap: 8px;
   }
 </style>

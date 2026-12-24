@@ -91,7 +91,6 @@
 
 <Row
   label={t("settings.dict.mic")}
-  desc={t("settings.dict.mic.desc")}
   error={testError ?? settings.message("dictation.mic")}
   note={testing && silent
     ? t("settings.dict.mic.silent")
@@ -103,6 +102,7 @@
   stack
 >
   {#snippet control(ids)}
+    <!-- Names of microphones are long: the list takes the whole width. -->
     <div class="mic">
       <div class="mic__dd">
         {#if status === "loading"}
@@ -114,31 +114,22 @@
       {#if status === "error" || (status === "ready" && mics.length === 0)}
         <Button variant="secondary" icon="refresh" onclick={retry}>{t("common.retry")}</Button>
       {:else}
-        <div class="mic__test">
-          <LevelMeter on={testing} bars={20} onSilence={(s) => (silent = s)} />
-          <Button variant="secondary" icon={testing ? "stop" : "mic"} disabled={busy || status === "loading"} onclick={() => (testing ? stopTest() : startTest())}>
-            {t(testing ? "settings.dict.mic.stop" : "settings.dict.mic.check")}
-          </Button>
-        </div>
+        <Button variant="secondary" disabled={busy || status === "loading"} onclick={() => (testing ? stopTest() : startTest())}>
+          {t(testing ? "settings.dict.mic.stop" : "settings.dict.mic.check")}
+        </Button>
       {/if}
     </div>
   {/snippet}
+  {#if testing}<div class="reveal"><LevelMeter on bars={64} onSilence={(s) => (silent = s)} /></div>{/if}
 </Row>
 
 <style>
   .mic {
     display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px 16px;
+    gap: 8px;
   }
   .mic__dd {
-    flex: 1 1 240px;
+    flex: 1 1 auto;
     min-width: 0;
-  }
-  .mic__test {
-    display: flex;
-    align-items: center;
-    gap: 12px;
   }
 </style>

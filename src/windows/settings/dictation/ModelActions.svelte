@@ -11,12 +11,12 @@
 
   interface Props {
     model: SttModel;
-    /** First-run cards: ink buttons, no delete. */
-    starter?: boolean;
-    onUse?: (id: string) => void;
-    onDownload?: (id: string) => void;
+    /** The way into dictation: getting the model also turns dictation on (`dict.begin`). */
+    begin?: boolean;
+    primary?: boolean;
   }
-  let { model, starter = false, onUse, onDownload }: Props = $props();
+  let { model, begin = false, primary = false }: Props = $props();
+  const variant = $derived(primary ? "primary" : "secondary");
   const id = $derived(model.id);
   const name = $derived(model.name);
   const phase = $derived(dict.stateOf(id));
@@ -35,10 +35,7 @@
     }
   }
 
-  function download() {
-    onDownload?.(id);
-    void run(dict.download);
-  }
+  const download = () => run((x) => (begin ? dict.begin(x) : dict.download(x)));
 
   async function remove() {
     const ok = await dialogs.confirm({
@@ -53,18 +50,18 @@
 
 <div class="acts">
   {#if phase === "none"}
-    <Button variant={starter ? "primary" : "secondary"} size="sm" icon="download" loading={busy} aria-label={t("settings.dict.model.downloadName", { name })} onclick={download}>
-      {t("settings.dict.model.download")}
+    <Button {variant} size={primary ? "md" : "sm"} icon={primary ? "download" : undefined} loading={busy} aria-label={t("settings.dict.model.downloadName", { name })} onclick={download}>
+      {t(begin && primary ? "settings.dict.model.begin" : "settings.dict.model.download")}
     </Button>
   {:else if phase === "ready"}
-    {#if active && !starter}
+    {#if active && !begin}
       <span class="acts__on"><Ico name="check" size={14} />{t("settings.dict.model.active")}</span>
     {:else}
-      <Button variant={starter ? "primary" : "secondary"} size="sm" aria-label={t("settings.dict.model.useName", { name })} onclick={() => (onUse ? onUse(id) : dict.use(id))}>
-        {t("settings.dict.model.use")}
+      <Button {variant} size={primary ? "md" : "sm"} loading={busy} aria-label={t("settings.dict.model.useName", { name })} onclick={() => run(async (x) => (begin ? dict.begin(x) : dict.use(x)))}>
+        {t(begin && primary ? "settings.dict.model.turnOn" : "settings.dict.model.use")}
       </Button>
     {/if}
-    {#if !starter && !model.reused}
+    {#if !begin && !model.reused}
       <Button variant="ghost" size="sm" icon="trash" loading={busy} aria-label={t("settings.dict.model.deleteName", { name })} title={t("common.delete")} onclick={remove} />
     {/if}
   {:else}
@@ -88,15 +85,14 @@
     align-items: center;
     gap: 4px;
   }
+  /* A state, not a button: no fill to press. */
   .acts__on {
     display: inline-flex;
     align-items: center;
     gap: 6px;
     height: var(--h-md);
-    padding: 0 13px 0 10px;
-    border-radius: 999px;
-    background: var(--color-ink);
-    color: var(--color-paper);
+    padding: 0 8px;
+    color: var(--color-ink);
     font-size: var(--text-secondary);
     font-weight: 600;
     white-space: nowrap;

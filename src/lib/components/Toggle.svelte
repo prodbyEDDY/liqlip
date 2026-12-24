@@ -39,6 +39,12 @@
     background: var(--color-toggle-track);
     transition: var(--tr-control);
   }
+  /* The switch is 24 px tall, the place to hit is 44. */
+  .toggle::after {
+    position: absolute;
+    inset: -10px -12px;
+    content: "";
+  }
   .toggle:hover:not(:disabled) {
     background: color-mix(in srgb, var(--color-ink) 28%, transparent);
   }

@@ -164,10 +164,10 @@ test("options keep a custom current value; navigation helpers", () => {
   assert.equal(L.stepIndex(0, -1, 9), 8);
   assert.equal(L.stepIndex(8, 1, 9), 0);
   assert.equal(L.stepIndex(3, 1, 0), 0);
-  const keys = ["general", "picker", "about"];
-  assert.equal(L.resolveSection("Picker", keys), "picker");
-  assert.equal(L.resolveSection("nope", keys), null);
-  assert.equal(L.resolveSection(null, keys), null);
+  const keys = ["main", "models"];
+  assert.equal(L.resolveKey("Models", keys), "models");
+  assert.equal(L.resolveKey("nope", keys), null);
+  assert.equal(L.resolveKey(null, keys), null);
   assert.deepEqual(L.moveBefore([1, 2, 3, 4], 4, 2), [1, 4, 2, 3]);
   assert.deepEqual(L.moveBefore([1, 2, 3, 4], 1, null), [2, 3, 4, 1]);
   assert.deepEqual(L.moveBefore([1, 2, 3], 2, 9), [1, 2, 3], "unknown anchor → unchanged");
@@ -228,10 +228,12 @@ test("screenshot hotkeys: their own group, labels from the screenshot block, dup
   assert.equal(L.hotkeyLabelKey("shotRegion"), "settings.shot.hotkey.shotRegion");
   assert.equal(L.hotkeyDescKey("shotText"), "settings.shot.hotkey.shotText.desc");
   assert.equal(L.hotkeyLabelKey("summon"), "settings.hotkeys.summon");
+  assert.equal(L.hotkeyDescKey("summon"), null, "a name that says it all has no explanation");
   const en = await readFile(new URL("../src/lib/i18n/en.ts", import.meta.url), "utf8");
   for (const a of L.ALL_HOTKEY_ACTIONS) {
     assert.ok(en.includes(`"${L.hotkeyLabelKey(a)}":`), a);
-    assert.ok(en.includes(`"${L.hotkeyDescKey(a)}":`), `${a}.desc`);
+    const desc = L.hotkeyDescKey(a);
+    if (desc) assert.ok(en.includes(`"${desc}":`), desc);
   }
   assert.deepEqual(L.hotkeyIssue("PrtSc", "shotScreen", HK9), { kind: "duplicate", other: "shotRegion" });
   assert.deepEqual(L.hotkeyIssue("Alt + V", "shotText", HK9), { kind: "duplicate", other: "summon" }, "global and screenshot slots share one pool");

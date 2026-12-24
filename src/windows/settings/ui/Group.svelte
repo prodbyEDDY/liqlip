@@ -11,9 +11,11 @@
     aside?: Snippet;
     /** Content that is not made of rows (lists, stats): padded like a row. */
     plain?: boolean;
+    /** Heading only: the content brings its own tiles. */
+    bare?: boolean;
     children: Snippet;
   }
-  let { title, desc, aside, plain = false, children }: Props = $props();
+  let { title, desc, aside, plain = false, bare = false, children }: Props = $props();
   const id = $props.id();
 </script>
 
@@ -27,9 +29,13 @@
       {#if aside}<div class="group__aside">{@render aside()}</div>{/if}
     </header>
   {/if}
-  <div class="group__body squircle" class:group__body--plain={plain}>
-    {@render children()}
-  </div>
+  {#if bare}
+    <div>{@render children()}</div>
+  {:else}
+    <div class="group__body squircle" class:group__body--plain={plain}>
+      {@render children()}
+    </div>
+  {/if}
 </section>
 
 <style>
@@ -39,7 +45,7 @@
     gap: 8px;
   }
   .group + :global(.group) {
-    margin-top: 24px;
+    margin-top: 20px;
   }
   .group__head {
     display: flex;
@@ -66,6 +72,10 @@
   }
   .group__aside {
     flex: 0 0 auto;
+  }
+  /* Folds under a heading start right below it. */
+  .group > div > :global(.fold:first-child) {
+    margin-top: 0;
   }
   .group__body {
     display: flex;

@@ -131,8 +131,8 @@
 | 98 | пин | Pin `.menu` | ПКМ | иногда | `menu-in 200 out-soft` | 4 · 6 · 7 | растёт из курсора |
 | 99 | пин | Pin `.menu__icon` | наведение, нажатие | иногда | `background-color 150 out-soft` | 3 | `tr-control` |
 | 100 | настройки | SettingsWindow `.section` | раздел | десятки/день | `section-in 200 out-soft` | 2 | сдвиг убран, осталось затухание |
-| 101 | настройки · диктовка | Advanced `.fold` | наведение, нажатие | иногда | `background-color 150 out-soft` | 3 | `tr-control` |
-| 102 | настройки · диктовка | Advanced `.fold__chev` | раскрытие | редко | `transform 200 out-soft` | 5 | `transform move ease-in-out` |
+| 101 | настройки | Fold `.fold__head` | наведение, нажатие | иногда | `background-color 150 out-soft` | 3 | `tr-control` |
+| 102 | настройки | Fold `.fold__chev` | раскрытие | редко | `transform 200 out-soft` | 5 | `transform move ease-in-out` |
 | 103 | настройки · диктовка | Claude `.key__input` | наведение, нажатие | иногда | `background-color 150 out-soft` | 3 | `tr-control` |
 | 104 | настройки · диктовка | Claude `.preset` | наведение, нажатие | иногда | `background-color 150 out-soft` | 3 | `tr-control` |
 | 105 | настройки · диктовка | Claude `.area` | наведение, нажатие | иногда | `background-color 150 out-soft` | 3 | `tr-control` |
@@ -143,20 +143,20 @@
 | 110 | настройки · диктовка | ModelProgress `.bar--check span` | проверка модели | пока идёт работа | `check 1.2s in-out infinite` | 10 | `pulse pulse ease-in-out infinite` |
 | 111 | настройки · диктовка | Models `.chip` | наведение, нажатие | иногда | `background-color 150 out-soft, color 150 out-soft` | 3 | `tr-control` |
 | 112 | настройки · диктовка | Replacements `.cell` | наведение, нажатие | иногда | `background-color 150 out-soft` | 3 | `tr-control` |
-| 113 | настройки · диктовка | Setup `.meter span` | шаг | редко | `width 250 out-soft` | 5 · 11 | `width` → `translateX` |
+| 113 | настройки · диктовка | ~~Setup `.meter span`~~ | шаг | — | `width 250 out-soft` | 5 · 11 | удалён вместе с мастером (V12-20) |
 | 114 | настройки · диктовка | Tabs `.tab` | вкладка | иногда | `background-color 200 out-soft, color 200 out-soft` | 3 · 5 | + скользящий бегунок, как у сегментов |
 | 115 | настройки · диктовка | Triggers `.rec, .chip` | наведение, нажатие | иногда | `background-color 150 out-soft, color 150 out-soft` | 3 | `tr-control` |
 | 116 | настройки · диктовка | Vocabulary `.chip__x` | наведение, нажатие | иногда | `background-color 150 out-soft, color 150 out-soft` | 3 | `tr-control` |
-| 117 | знакомство | Onboarding `.ob__step` | шаг | редко | `background-color 200 out-soft, color 200 out-soft` | 3 | `tr-control` |
+| 117 | знакомство | ~~Onboarding `.ob__step`~~ | шаг | редко | `background-color 200 out-soft, color 200 out-soft` | 3 | `tr-control` |
 | 118 | знакомство | Onboarding `.ob__body` | шаг | редко | `step-in 200 out-soft` | 4 · 15 | каскад со стороны движения (вперёд — справа, назад — слева) |
 | 119 | знакомство | Onboarding `.ob__bar span` | шаг | редко | `width 250 out-soft` | 5 · 11 | `width` → `translateX`; раньше не игралась вовсе |
 | 120 | настройки | Folders `.folder` | наведение, нажатие | иногда | `background-color 150 out-soft, opacity 150 out-soft` | 3 | `tr-control` |
 | 121 | настройки | Folders `.folder__grip` | наведение | иногда | `opacity 150 out-soft` | 3 | `opacity press ease` |
 | 122 | настройки | Folders `.folder__tools` | наведение | иногда | `opacity 150 out-soft` | 3 | `opacity press ease` |
 | 123 | настройки | Folders `.tool` | наведение, нажатие | иногда | `background-color 150 out-soft, color 150 out-soft` | 3 | `tr-control` |
-| 124 | настройки | Ocr `.progress__bar span` | распознавание | пока идёт работа | `width 250 out-soft, opacity 200 out-soft` | 10 · 11 | `width` → `translateX` |
-| 125 | настройки | Privacy `.state` | пауза записи | редко | `background-color 200 out-soft, color 200 out-soft` | 3 | `tr-control` |
-| 126 | настройки | Screenshot `.chip` | наведение, нажатие | иногда | `background-color 150 out-soft, color 150 out-soft, transform 150 out-soft` | 3 | `tr-control` |
+| 124 | настройки | ImageText `.progress__bar span` | распознавание | пока идёт работа | `width 250 out-soft, opacity 200 out-soft` | 10 · 11 | `width` → `translateX` |
+| 125 | настройки | ~~Privacy `.state`~~ | пауза записи | — | `background-color 200 out-soft, color 200 out-soft` | 3 | удалён: состояние — текст строки (V12-20) |
+| 126 | настройки | FileName `.chip` | наведение, нажатие | иногда | `background-color 150 out-soft, color 150 out-soft, transform 150 out-soft` | 3 | `tr-control` |
 | 127 | настройки | Snippets `.item` | наведение, нажатие | иногда | `background-color 150 out-soft` | 3 | `tr-control` |
 | 128 | настройки | BodyEditor `.body` | наведение, нажатие | иногда | `background-color 150 out-soft` | 3 | `tr-control` |
 | 129 | настройки | Reference `.ref__chev` | раскрытие | редко | `transform 200 out-soft` | 5 | `transform move ease-in-out` |
@@ -178,7 +178,7 @@
 | 145 | настройки | Row `.row__error` | ошибка поля | редко | `err-in 200 out-soft` | 4 · 7 | `.reveal` |
 | 146 | настройки | RunningAppsDialog `.dlg[open]` | «Добавить из запущенных» | редко | `dlg-in 250 liquid` | 4 · 7 · 8 | общий `dialog.modal` |
 | 147 | настройки | RunningAppsDialog `.app` | наведение, нажатие | иногда | `background-color 150 out-soft` | 3 | `tr-control` |
-| 148 | настройки | SidebarNav `.nav__item` | наведение, нажатие | иногда | `background-color 150 out-soft, box-shadow 150 out-soft, color 150 out-soft` | 3 | `tr-control` |
+| 148 | настройки | Sidebar `.item, .hit` | наведение, нажатие | иногда | `background-color 150 out-soft, box-shadow 150 out-soft, color 150 out-soft` | 3 | `tr-control` |
 | 149 | настройки | TextInput `.input` | наведение, нажатие | иногда | `background-color 150 out-soft` | 3 | `tr-control` |
 | 150 | миниатюры | ShotCard `.card` | перетаскивание наружу | иногда | `opacity 150 out-soft` | 3 | `opacity press ease` |
 | 151 | миниатюры | ShotCard `.skeleton` | ожидание | пока идёт работа | `pulse 1.4s in-out infinite` | 10 | `pulse pulse ease-in-out infinite` |
@@ -206,7 +206,7 @@
 | общее | `SegmentedControl` взводит переход на втором кадре (rAF) | — | — | остаётся: без «приезда» бегунка при открытии |
 | общее | `scrollFade` (rAF) | — | — | остаётся: замер |
 | редактор | отрисовка холста (rAF) | — | — | остаётся: 1:1 за рукой |
-| настройки | прокрутка к сочетанию (rAF) | редко | — | остаётся: ожидание разметки |
+| настройки | переход к строке из поиска (таймер) | редко | — | остаётся: ожидание разметки и списков |
 | съёмка | лупа, рамка, затемнение; призрак перетаскивания в шелфе | десятки/день | без перехода | остаётся: 1:1 за курсором |
 
 ## 4. Добавлено
@@ -233,10 +233,11 @@
 | шелф | LayerSurface `.layer` | `opacity pop ease-out, transform pop ease-out` |
 | настройки · диктовка | ModelItem `.more__chev` | `transform move ease-in-out` |
 | настройки · диктовка | Tabs `.thumb` | `transform move ease-in-out` |
-| знакомство | Onboarding `.ob__body > :not(.ob__meta)` | `opacity modal ease-out, transform modal ease-out` |
-| знакомство | Onboarding `.ob__body > :nth-child(3)` | `calc(modal * 0.15)` |
-| знакомство | Onboarding `.ob__body > :nth-child(4)` | `calc(modal * 0.28)` |
-| знакомство | Onboarding `.ob__body > :nth-child(n + 5)` | `calc(modal * 0.38)` |
+| настройки | SettingsWindow `.row[data-spot]`, `.group[data-spot]` — найденная строка | `background-color modal ease` |
+| знакомство | Onboarding `.ob__body > *` | `opacity modal ease-out, transform modal ease-out` |
+| знакомство | Onboarding `.ob__body > :nth-child(2)` | `calc(modal * 0.15)` |
+| знакомство | Onboarding `.ob__body > :nth-child(3)` | `calc(modal * 0.28)` |
+| знакомство | Onboarding `.ob__body > :nth-child(n + 4)` | `calc(modal * 0.38)` |
 
 ## 5. Чего сознательно нет
 

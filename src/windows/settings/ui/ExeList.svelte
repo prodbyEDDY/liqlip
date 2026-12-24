@@ -18,7 +18,8 @@
   interface Props {
     items: string[];
     label: string;
-    empty: string;
+    /** Said while the list is empty; leave out when the row already explains it. */
+    empty?: string;
     onAdd: (exe: string) => void;
     onRemove: (exe: string) => void;
     /** Extra control per row (e.g. the paste chord). */
@@ -68,7 +69,7 @@
 
 <div class="exe">
   {#if items.length === 0}
-    <p class="exe__empty">{empty}</p>
+    {#if empty}<p class="exe__empty">{empty}</p>{/if}
   {:else}
     <ul class="exe__list" aria-label={label}>
       <!-- Keyed by position too: a hand-edited settings.json may repeat a name. -->

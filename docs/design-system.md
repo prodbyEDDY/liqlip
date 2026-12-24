@@ -158,7 +158,7 @@ Inter — интерфейс; JetBrains Mono — только функциона
 | `--shadow-pop` | меню, выпадающие списки, поповеры, тосты, HUD, плашка «Новые записи» |
 | `--shadow-card-lg` | диалоги (лист тени не имеет: он на месте панели) |
 | `--shadow-lift` | текущая карточка (вместе с `card-lift` и подъёмом на 2 px) |
-| `--shadow-card` | выбранный пункт сайдбара / шага, выбранная плитка расположения, иконка пустого состояния |
+| `--shadow-card` | выбранная плитка расположения, знак в «О Liqlip», иконка пустого состояния |
 | `--shadow-on-lift` | бегунок сегмента, ручка тумблера, kbd в записи хоткея |
 
 В тёмной теме тени глубже, но различимость держится тоном поверхности.
@@ -264,7 +264,7 @@ Inter — интерфейс; JetBrains Mono — только функциона
 |---|---|---|
 | `Button` | капсула; без подписи — круг | `primary` (ink) · `secondary` (track) · `ghost` · `danger` (track + danger); `sm` 32 / `md` 36; `loading` (вращение иконки, `aria-busy`) |
 | `Kbd` | капсула | `sm` 20 · `md` 24 · `lg` 32; `strong` — инверсный ink |
-| `Toggle` | 40 × 24 капсула | `id`, `describedby`; ручка белая (светлая) / ink-2 → paper (тёмная) |
+| `Toggle` | 40 × 24 капсула, мишень 64 × 44 | `id`, `describedby`; ручка белая (светлая) / ink-2 → paper (тёмная) |
 | `SegmentedControl` | капсула 36, бегунок `--color-thumb` | `id`, `describedby`; стрелки ←/→ двигают выбор, табом — только выбранный |
 | `Dropdown` | капсула-триггер 36; список `raised` r22/pad 6, пункты-капсулы 32 | `id`, `describedby`; портал, `collisionPadding` |
 | `SearchField` | капсула 36 | кольцо фокуса на капсуле, когда у поля `:focus-visible` |
@@ -283,7 +283,7 @@ Inter — интерфейс; JetBrains Mono — только функциона
 ### 8.3. Окно настроек
 
 `Group` (заголовок + одна плитка), `Row` (подпись/пояснение/контрол; передаёт контролу
-`{labelledby, describedby}`), `SidebarNav`, `PositionPicker`, `HotkeyRow`, `ExeList`, `TextInput`
+`{labelledby, describedby}`), `Fold`, `Sidebar`, `PositionPicker`, `HotkeyRow`, `ExeList`, `TextInput`
 — [`settings.md`](settings.md) §7.
 
 ## 9. Состояния (сводка)
@@ -293,7 +293,7 @@ Inter — интерфейс; JetBrains Mono — только функциона
 | hover | смывка `track` (контролы), `card-hover` (карточка) |
 | active | `hover`/`selected` + сжатие до `--press` у кнопок (§6.3) |
 | focus-visible | одно концентричное кольцо 2 px ink |
-| selected / текущее | инверсия ink (пилюля, сегмент — бегунок), поднятая поверхность (`raised` + `shadow-card`: сайдбар, шаг, плитка расположения), текущая карточка — `card-lift` + `shadow-lift` + подъём 2 px + ink-капсула меты |
+| selected / текущее | инверсия ink (пилюля, сегмент — бегунок), поднятая поверхность (`raised` + `shadow-card`: плитка расположения; пункт сайдбара — `raised` без тени: навигация не спорит с содержимым), текущая карточка — `card-lift` + `shadow-lift` + подъём 2 px + ink-капсула меты |
 | мультивыбор | `wash-sel` поверх `card` + круг ✓ на месте иконки |
 | disabled | `opacity .45` (подписи строки — `.55`) |
 | loading | скелетоны той же геометрии; в кнопке — вращающийся `loaderCircle` |

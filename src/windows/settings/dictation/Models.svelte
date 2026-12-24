@@ -1,52 +1,68 @@
 <script lang="ts">
-  // The catalog: search, filters and sorting over 80–90 models. Cards subscribe to their own
-  // progress only (dict.svelte.ts), the list itself changes with the filters.
+  // The catalog without the wall: what is on this computer, up to three suggestions for this
+  // computer and language, and the rest as a calm list — in the person's own language, the first
+  // rows of it. Searching looks through all models of all languages at once.
   import Button from "$lib/components/Button.svelte";
   import Dropdown from "$lib/components/Dropdown.svelte";
   import EmptyState from "$lib/components/EmptyState.svelte";
   import Ico from "$lib/components/Ico.svelte";
   import SearchField from "$lib/components/SearchField.svelte";
-  import Skeleton from "$lib/components/Skeleton.svelte";
-  import { getLocale, t } from "$lib/i18n/index.svelte";
+  import { t } from "$lib/i18n/index.svelte";
   import { dictationModelsFolder } from "$lib/ipc/commands";
-  import type { SttFamily } from "$lib/ipc/types";
-  import Group from "../ui/Group.svelte";
   import { settings } from "../settings.svelte";
   import { toasts } from "../ui.svelte";
+  import Group from "../ui/Group.svelte";
+  import SkeletonRows from "../ui/SkeletonRows.svelte";
   import { dict, langName, langTitle } from "./dict.svelte";
   import { size } from "./format";
-  import { catalogLanguages, diskUse, filterActive, filterModels, MODEL_SORTS, NO_FILTER, sortModels, type ModelFilter, type ModelSort } from "./logic";
+  import { adviseModels, catalogLanguages, diskUse, filterModels, isWeak, MODEL_SORTS, onDisk, sortModels, type Advice, type ModelSort } from "./logic";
   import ModelItem from "./ModelItem.svelte";
 
-  let filter = $state<ModelFilter>({ ...NO_FILTER });
+  const FIRST = 8;
+  let text = $state("");
+  /** Chosen by hand; `null` — the person's own language, or any while searching. */
+  let language = $state<string | null>(null);
+  let streaming = $state(false);
   let sort = $state<ModelSort>("recommended");
+  let all = $state(false);
 
-  const shown = $derived(sortModels(filterModels(dict.models, filter, dict.stateOf, langName), sort, getLocale()));
+  // Set once per visit: rows must not jump between the groups while something downloads.
+  let mine = $state.raw<string[]>([]);
+  let advice = $state.raw<Advice[]>([]);
+  let placed = $state(false);
+  $effect(() => {
+    if (placed || dict.status !== "ready" || !dict.engineKnown) return;
+    mine = sortModels(dict.models.filter((m) => onDisk(dict.stateOf(m.id))), "recommended", dict.language).map((m) => m.id);
+    // As if nothing were here yet: a better model than the one in use is worth knowing about.
+    advice = adviseModels(dict.models, dict.language, dict.machine, () => "none").filter((a) => !mine.includes(a.model.id));
+    placed = true;
+  });
+
+  const searching = $derived(text.trim() !== "" || streaming);
+  const shownLanguage = $derived(language ?? (searching ? "" : dict.language));
+  const above = $derived(searching ? [] : [...mine, ...advice.map((a) => a.model.id)]);
+  const list = $derived(
+    sortModels(filterModels(dict.models, { text, language: shownLanguage, streaming }, langName), sort, dict.language).filter((m) => !above.includes(m.id)),
+  );
+  const shown = $derived(all ? list : list.slice(0, FIRST));
+  const byId = (id: string) => dict.models.find((m) => m.id === id)!;
   const used = $derived(diskUse(dict.models, dict.stateOf, dict.receivedOf));
-  const filtered = $derived(filterActive(filter));
 
+  const gpuName = $derived(dict.engine?.gpuName);
+  const adviceDesc = $derived(
+    t(isWeak(dict.machine) ? "settings.dict.advice.weak" : gpuName ? "settings.dict.advice.gpu" : "settings.dict.advice.cpu", {
+      language: langName(dict.language),
+      name: gpuName ?? "",
+    }),
+  );
   const languages = $derived([{ value: "", label: t("settings.dict.filter.anyLanguage") }, ...catalogLanguages(dict.models).map((c) => ({ value: c, label: langTitle(c) }))]);
-  const FAMILY_NAMES: Record<SttFamily, string> = {
-    parakeet: "Parakeet",
-    gigaam: "GigaAM",
-    whisper: "Whisper",
-    nemotron: "Nemotron",
-    canary: "Canary",
-    sensevoice: "SenseVoice",
-    moonshine: "Moonshine",
-    zipformer: "Zipformer",
-    fastconformer: "FastConformer",
-    qwen: "Qwen",
-    cohere: "Cohere",
-    tinyasr: "TinyASR",
-    other: "",
-  };
-  const families = $derived([
-    { value: "", label: t("settings.dict.filter.anyFamily") },
-    ...[...new Set(dict.models.map((m) => m.family))].map((f) => ({ value: f, label: FAMILY_NAMES[f] || t("settings.dict.filter.otherFamily") })),
-  ]);
-  const chips = ["downloaded", "streaming", "gpu"] as const;
+  const sorts = $derived(MODEL_SORTS.map((v) => ({ value: v, label: t(`settings.dict.sort.${v}`) })));
 
+  function reset() {
+    text = "";
+    language = null;
+    streaming = false;
+  }
   function openFolder() {
     void dictationModelsFolder().catch(() => toasts.show({ message: t("settings.dict.folderFailed"), icon: "warning" }));
   }
@@ -70,117 +86,104 @@
       <Button variant="primary" icon="refresh" onclick={() => dict.load()}>{t("common.retry")}</Button>
     </EmptyState>
   </Group>
-{:else}
-  <div class="tools">
-    <div class="tools__row">
-      <div class="tools__search">
-        <SearchField bind:value={filter.text} placeholder={t("settings.dict.filter.search")} disabled={dict.status === "loading"} />
-      </div>
-      <div class="tools__dd">
-        <Dropdown options={languages} value={filter.language} onChange={(v) => (filter.language = v)} ariaLabel={t("settings.dict.filter.language")} disabled={dict.status === "loading"} />
-      </div>
-      <div class="tools__dd">
-        <Dropdown options={families} value={filter.family} onChange={(v) => (filter.family = v as SttFamily | "")} ariaLabel={t("settings.dict.filter.family")} disabled={dict.status === "loading"} />
-      </div>
-    </div>
-    <div class="tools__row">
-      <div class="chips" role="group" aria-label={t("settings.dict.filter.label")}>
-        {#each chips as c (c)}
-          <button type="button" class="chip" class:chip--on={filter[c]} aria-pressed={filter[c]} onclick={() => (filter[c] = !filter[c])}>{t(`settings.dict.filter.${c}`)}</button>
-        {/each}
-      </div>
-      <div class="tools__sort">
-        <Dropdown
-          options={MODEL_SORTS.map((v) => ({ value: v, label: t(`settings.dict.sort.${v}`) }))}
-          value={sort}
-          onChange={(v) => (sort = v as ModelSort)}
-          ariaLabel={t("settings.dict.sort")}
-          disabled={dict.status === "loading"}
-        />
-      </div>
-    </div>
-  </div>
-
-  <div class="foot">
-    <span class="foot__text" aria-live="polite">
-      {#if dict.status === "ready"}
-        {t("settings.dict.models.count", { n: shown.length, total: dict.models.length })}
-        <span class="foot__sub">{used.bytes > 0 ? t("settings.dict.models.disk", { size: size(used.bytes) }) : t("settings.dict.models.diskEmpty")}</span>
-      {/if}
-    </span>
-    <Button variant="ghost" size="sm" icon="folderOpen" onclick={openFolder}>{t("settings.dict.models.folder")}</Button>
-  </div>
-
-  {#if settings.message("dictation.model")}
-    <p class="err" role="alert"><Ico name="warning" size={14} />{settings.message("dictation.model")}</p>
-  {/if}
-
-  <Group>
-    {#if dict.status === "loading"}
-      <div class="sk" aria-hidden="true">
-        {#each [0, 1, 2, 3, 4] as i (i)}
-          <div class="sk__item">
-            <div class="sk__head"><Skeleton width="{34 - i * 3}%" height="13px" /><Skeleton width="96px" height="32px" circle /></div>
-            <Skeleton width="62%" height="11px" />
-            <Skeleton width="78%" height="11px" />
-          </div>
-        {/each}
-      </div>
-    {:else if shown.length === 0}
-      <div class="none">
-        {#if filtered}
-          <EmptyState compact icon="search" title={t("settings.dict.models.none")} desc={t("settings.dict.models.noneDesc")}>
-            <Button variant="secondary" size="sm" icon="x" onclick={() => (filter = { ...NO_FILTER })}>{t("settings.dict.filter.reset")}</Button>
-          </EmptyState>
-        {:else}
-          <EmptyState compact icon="archive" title={t("settings.dict.models.empty")} desc={t("settings.dict.models.emptyDesc")}>
-            <Button variant="secondary" size="sm" icon="refresh" onclick={() => dict.load()}>{t("common.retry")}</Button>
-          </EmptyState>
-        {/if}
-      </div>
-    {:else}
-      <!-- svelte-ignore a11y_no_noninteractive_element_interactions (arrow keys only move focus between its buttons) -->
-      <ul class="list" aria-label={t("settings.dict.tab.models")} onkeydown={onListKey}>
-        {#each shown as model (model.id)}<ModelItem {model} />{/each}
-      </ul>
-    {/if}
+{:else if dict.status === "loading" || !placed}
+  <SkeletonRows rows={3} />
+  <SkeletonRows rows={4} />
+{:else if dict.models.length === 0}
+  <Group plain>
+    <EmptyState icon="archive" title={t("settings.dict.models.empty")} desc={t("settings.dict.models.emptyDesc")}>
+      <Button variant="secondary" icon="refresh" onclick={() => dict.load()}>{t("common.retry")}</Button>
+    </EmptyState>
   </Group>
+{:else}
+  <!-- svelte-ignore a11y_no_static_element_interactions (arrow keys only move focus between its buttons) -->
+  <div class="page" onkeydown={onListKey}>
+    {#if settings.message("dictation.model")}
+      <p class="err" role="alert"><Ico name="warning" size={14} />{settings.message("dictation.model")}</p>
+    {/if}
+    {#if !searching}
+      {#if mine.length > 0}
+        <Group title={t("settings.dict.models.mine")} desc={used.bytes > 0 ? t("settings.dict.models.disk", { size: size(used.bytes) }) : undefined}>
+          {#snippet aside()}<Button variant="ghost" size="sm" onclick={openFolder}>{t("settings.dict.models.folder")}</Button>{/snippet}
+          <ul class="list">{#each mine as id (id)}<ModelItem model={byId(id)} />{/each}</ul>
+        </Group>
+      {/if}
+      {#if advice.length > 0}
+        <Group title={t("settings.dict.advice")} desc={adviceDesc}>
+          <ul class="list">{#each advice as a (a.model.id)}<ModelItem model={a.model} advice={a.role} />{/each}</ul>
+        </Group>
+      {/if}
+    {/if}
+
+    <section class="more" class:more--first={searching || (mine.length === 0 && advice.length === 0)}>
+      <h2 class="more__title group__title">{searching ? t("settings.dict.models.count", { n: list.length }) : t("settings.dict.models.more")}</h2>
+      <div class="tools">
+        <div class="tools__search"><SearchField bind:value={text} placeholder={t("settings.dict.filter.search")} /></div>
+        <div class="tools__dd"><Dropdown options={languages} value={shownLanguage} onChange={(v) => (language = v)} ariaLabel={t("settings.dict.filter.language")} /></div>
+        <div class="tools__dd"><Dropdown options={sorts} value={sort} onChange={(v) => (sort = v as ModelSort)} ariaLabel={t("settings.dict.sort")} /></div>
+        <button type="button" class="chip" class:chip--on={streaming} aria-pressed={streaming} title={t("settings.dict.tag.streaming.desc")} onclick={() => (streaming = !streaming)}>{t("settings.dict.filter.streaming")}</button>
+      </div>
+      <Group>
+        {#if list.length === 0}
+          <div class="none">
+            <EmptyState compact icon="search" title={t("settings.dict.models.none")} desc={t("settings.dict.models.noneDesc")}>
+              <Button variant="secondary" size="sm" onclick={reset}>{t("settings.dict.filter.reset")}</Button>
+            </EmptyState>
+          </div>
+        {:else}
+          <ul class="list" aria-label={t("settings.dict.models.more")}>
+            {#each shown as model (model.id)}<ModelItem {model} rating={sort === "accuracy" || sort === "speed" ? sort : undefined} />{/each}
+          </ul>
+        {/if}
+        {#if list.length > FIRST}
+          <div class="rest">
+            <Button variant="ghost" size="sm" aria-expanded={all} onclick={() => (all = !all)}>{t(all ? "settings.dict.models.less" : "settings.dict.models.all", { n: list.length })}</Button>
+          </div>
+        {/if}
+      </Group>
+      <p class="sr" role="status">{searching ? t("settings.dict.models.count", { n: list.length }) : ""}</p>
+    </section>
+  </div>
 {/if}
 
 <style>
-  .tools {
+  .list {
     display: flex;
     flex-direction: column;
-    gap: 8px;
-    margin-bottom: 12px;
+    margin: 0;
+    padding: 0;
   }
-  .tools__row {
+  .more {
+    margin-top: 28px;
+  }
+  .more--first {
+    margin-top: 0;
+  }
+  .more__title {
+    margin: 0 0 8px;
+    padding: 0 4px;
+    color: var(--color-ink);
+    font-size: var(--text-row);
+    font-weight: 600;
+    line-height: var(--text-row--line-height);
+  }
+  .tools {
     display: flex;
     flex-wrap: wrap;
-    align-items: center;
     gap: 8px;
+    margin-bottom: 8px;
   }
   .tools__search {
-    flex: 1 1 200px;
+    flex: 1 1 180px;
     min-width: 0;
   }
   .tools__dd {
-    flex: 0 1 172px;
+    flex: 0 1 160px;
     min-width: 0;
   }
-  .tools__sort {
-    flex: 0 1 200px;
-    min-width: 0;
-    margin-left: auto;
-  }
-  .chips {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-  }
-  /* Filter pills: the chosen one inverts to ink, like the shelf's pills. */
+  /* Filter pill: the chosen one inverts to ink, like the shelf's pills. */
   .chip {
-    height: var(--h-md);
+    height: var(--h-lg);
     padding: 0 14px;
     border: 0;
     border-radius: 999px;
@@ -204,45 +207,18 @@
     background: var(--color-ink);
     color: var(--color-paper);
   }
-  .list {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    margin: 0;
-    padding: 0;
+  .rest {
+    padding: 4px 0 4px 2px;
   }
   .none {
     padding: 12px;
   }
-  .sk__item {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    padding: 10px 12px 14px;
-  }
-  .sk__head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-  }
-  .foot {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 4px 16px;
-    margin-bottom: 4px;
-    padding: 0 0 0 4px;
-  }
-  .foot__text {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 2px 14px;
-    color: var(--color-ink-2);
-    font-size: var(--text-secondary);
-  }
-  .foot__sub {
-    color: var(--color-ink-3);
+  .sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
   .err {
     display: flex;

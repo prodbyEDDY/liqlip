@@ -11,7 +11,7 @@
   }
   let { ctx, onInsert }: Props = $props();
 
-  let open = $state(true);
+  let open = $state(false);
   const id = $props.id();
 
   // [inserted text, description key, show an example]
@@ -73,7 +73,8 @@
     align-items: center;
     justify-content: space-between;
     width: 100%;
-    padding: 4px 0;
+    height: var(--h-md);
+    padding: 0;
     border: 0;
     background: transparent;
     color: var(--color-ink);

@@ -1,7 +1,7 @@
 // Pure logic of Settings → Dictation (no Svelte, no IPC) — covered by
 // tests/dictationSettings.test.mjs. Components turn the returned i18n keys into text.
 import type { TranslationKey } from "$lib/i18n/en";
-import type { DictationErrorCode, DictationTrigger, HotkeySettings, Replacement, SttFamily, SttModel, SttModelState } from "$lib/ipc/types";
+import type { DictationErrorCode, DictationTrigger, HotkeySettings, Replacement, SttModel, SttModelState } from "$lib/ipc/types";
 import { ALL_HOTKEY_ACTIONS, type HotkeyAction } from "../logic";
 
 // ── errors ───────────────────────────────────────────────────────────────────
@@ -52,32 +52,21 @@ export const MODEL_SORTS: readonly ModelSort[] = ["recommended", "accuracy", "sp
 
 export interface ModelFilter {
   text: string;
-  /** ISO 639-1 or `""` */
+  /** ISO 639-1 or `""` (any) */
   language: string;
-  family: SttFamily | "";
+  /** Only models that write while the person speaks. */
   streaming: boolean;
-  gpu: boolean;
-  downloaded: boolean;
 }
 
-export const NO_FILTER: Readonly<ModelFilter> = { text: "", language: "", family: "", streaming: false, gpu: false, downloaded: false };
-
-export function filterActive(f: ModelFilter): boolean {
-  return f.text.trim() !== "" || f.language !== "" || f.family !== "" || f.streaming || f.gpu || f.downloaded;
-}
-
-/** Anything on disk or on its way there counts as "downloaded" (a paused one must be findable). */
+/** Anything on disk or on its way there (a paused download must be findable). */
 export const onDisk = (s: SttModelState): boolean => s !== "none";
 
 /** Every word of the search has to be in the name, family, notes, or a language (code or name). */
-export function filterModels(models: readonly SttModel[], f: ModelFilter, stateOf: (id: string) => SttModelState, langName: (code: string) => string): SttModel[] {
+export function filterModels(models: readonly SttModel[], f: ModelFilter, langName: (code: string) => string): SttModel[] {
   const words = f.text.toLocaleLowerCase().split(/\s+/).filter(Boolean);
   return models.filter((m) => {
     if (f.language && !m.languages.includes(f.language)) return false;
-    if (f.family && m.family !== f.family) return false;
     if (f.streaming && !m.streaming) return false;
-    if (f.gpu && !m.gpu) return false;
-    if (f.downloaded && !onDisk(stateOf(m.id))) return false;
     if (words.length === 0) return true;
     const hay = [m.name, m.family, m.noteEn, m.noteRu, ...m.languages, ...m.languages.map(langName)].join(" ").toLocaleLowerCase();
     return words.every((w) => hay.includes(w));
@@ -99,16 +88,58 @@ export function sortModels(models: readonly SttModel[], sort: ModelSort, languag
   return [...models].sort((a, b) => order[sort](a, b) || byName(a, b));
 }
 
-/** What the first run offers: up to `max` recommended models that know the user's language,
- *  then the other recommended ones; what is already on disk goes first. */
-export function starterModels(models: readonly SttModel[], language: string, stateOf: (id: string) => SttModelState, max = 4): SttModel[] {
-  const pool = models.some((m) => m.recommended) ? models.filter((m) => m.recommended || stateOf(m.id) === "ready") : [...models];
-  const rank = (m: SttModel) => (stateOf(m.id) === "ready" ? 2 : 0) + (m.languages.includes(language) ? 1 : 0);
-  return sortModels(pool, "recommended")
-    .map((m, i) => ({ m, i }))
-    .sort((a, b) => rank(b.m) - rank(a.m) || a.i - b.i)
-    .slice(0, max)
-    .map((x) => x.m);
+/** What is known about this computer without asking anybody. */
+export interface Machine {
+  /** A video card the engine can use (`SttEngineStatus.gpuName`). */
+  gpu: boolean;
+  /** `navigator.hardwareConcurrency` */
+  cores: number;
+}
+
+/** An old or small computer: nothing but a few processor threads to work with. */
+export const isWeak = (pc: Machine): boolean => !pc.gpu && pc.cores <= 4;
+
+export type AdviceRole = "best" | "light" | "wide";
+export interface Advice {
+  role: AdviceRole;
+  model: SttModel;
+}
+
+/**
+ * Up to three models to choose from, each for its own reason, instead of a list of 84:
+ * `best` — for this language on this computer (a model already on disk wins: nothing to
+ * download), `light` — the smallest that still writes properly, `wide` — for many languages.
+ */
+export function adviseModels(models: readonly SttModel[], language: string, pc: Machine, stateOf: (id: string) => SttModelState): Advice[] {
+  const knows = models.filter((m) => m.languages.includes(language));
+  const known = knows.length > 0 ? knows : [...models];
+  const chosen = (list: SttModel[]) => (list.some((m) => m.recommended) ? list.filter((m) => m.recommended) : list);
+  const weak = isWeak(pc);
+  const score = (m: SttModel) =>
+    (stateOf(m.id) === "ready" ? 100 : 0) +
+    (m.languages[0] === language ? 3 : 0) +
+    (m.punctuation ? 2 : 0) +
+    m.accuracy * 2 +
+    m.speed * (weak ? 2 : 1) -
+    (weak ? m.sizeBytes / 2 ** 28 : 0);
+  const first = (list: SttModel[], order: (a: SttModel, b: SttModel) => number): SttModel | undefined =>
+    [...list].sort((a, b) => order(a, b) || a.name.localeCompare(b.name, "en", { numeric: true }))[0];
+
+  const ready = known.filter((m) => stateOf(m.id) === "ready");
+  const best = first([...new Set([...chosen(known), ...ready])], (a, b) => score(b) - score(a));
+  if (!best) return [];
+  const out: Advice[] = [{ role: "best", model: best }];
+  const light = first(
+    chosen(known.filter((m) => m !== best && m.punctuation && m.accuracy >= 3 && m.sizeBytes < best.sizeBytes / 2)),
+    (a, b) => a.sizeBytes - b.sizeBytes,
+  );
+  if (light) out.push({ role: "light", model: light });
+  const wide = first(
+    chosen(models.filter((m) => m !== best && m !== light && m.languageCount >= 20)),
+    (a, b) => b.accuracy - a.accuracy || b.speed - a.speed || b.languageCount - a.languageCount,
+  );
+  if (wide && best.languageCount < 20) out.push({ role: "wide", model: wide });
+  return out;
 }
 
 /** Languages of the filter: the interface ones first, then by how many models know them. */

@@ -3,7 +3,7 @@
 </script>
 
 <script lang="ts">
-  // "Try it": speak and see the text; nothing is inserted anywhere (`dictation_try_*`). The
+  // The "Try it" row: speak and see the text; nothing is inserted anywhere (`dictation_try_*`). The
   // words come live (`dictation:partial`) when the settings show them. The session may also end
   // by itself — the time limit or silence (→ fetch the text), Esc or the tray (→ start over).
   import { onDestroy } from "svelte";
@@ -14,18 +14,17 @@
   import { onDictationPartial, onDictationState } from "$lib/ipc/events";
   import type { DictationErrorCode, DictationPartial, DictationResult } from "$lib/ipc/types";
   import { seconds } from "./format";
+  import Row from "../ui/Row.svelte";
   import LevelMeter from "./LevelMeter.svelte";
   import { dictErrorCode } from "./logic";
 
   interface Props {
-    disabled?: boolean;
-    /** Shown instead of the hint while `disabled`. */
-    disabledHint?: string;
-    primary?: boolean;
-    /** Lets the page free the microphone / react to a first success. */
+    /** Why it cannot run yet (no model); the button is off while this is set. */
+    blocked?: string | null;
+    /** Lets the page free the microphone . */
     onPhase?: (phase: TryPhase) => void;
   }
-  let { disabled = false, disabledHint, primary = false, onPhase }: Props = $props();
+  let { blocked = null, onPhase }: Props = $props();
 
   let phase = $state<TryPhase>("idle");
   let partial = $state.raw<DictationPartial | null>(null);
@@ -130,49 +129,45 @@
 
 <svelte:window onkeydown={onKey} />
 
-<div class="try">
-  <div class="screen squircle" class:screen--quiet={!result && !partial} aria-live="polite" aria-busy={phase === "working"}>
-    {#if phase === "error" && error}
-      <span class="screen__err"><Ico name="warning" size={16} />{t(`settings.dict.error.${error}`)}</span>
-    {:else if result}
-      <span class="selectable">{result.text}</span>
-    {:else if partial && (partial.committed || partial.tentative)}
-      <span>{partial.committed} <span class="screen__guess">{partial.tentative}</span></span>
-    {:else if phase === "listening"}
-      {t(silent ? "settings.dict.try.silent" : "settings.dict.try.listening")}
-    {:else if phase === "working"}
-      {t("settings.dict.try.working")}
-    {:else}
-      {disabled && disabledHint ? disabledHint : t("settings.dict.try.hint")}
-    {/if}
-  </div>
-  <div class="bar">
+<Row label={t("settings.dict.try")} desc={blocked ?? t("settings.dict.try.desc")}>
+  {#snippet control()}
     {#if phase === "listening"}
-      <Button variant="primary" icon="stop" onclick={stop}>{t("settings.dict.try.stop")}</Button>
-      <span class="clock">{clock}</span>
       <LevelMeter on onSilence={(s) => (silent = s)} />
+      <span class="clock">{clock}</span>
+      <Button variant="primary" onclick={stop}>{t("settings.dict.try.stop")}</Button>
     {:else}
-      <Button variant={primary ? "primary" : "secondary"} icon="mic" loading={phase === "starting" || phase === "working"} {disabled} onclick={start}>
+      <Button variant="secondary" icon="mic" loading={phase === "starting" || phase === "working"} disabled={!!blocked} onclick={start}>
         {t(phase === "done" || phase === "error" ? "settings.dict.try.again" : phase === "working" ? "settings.dict.try.recognizing" : "settings.dict.try.start")}
       </Button>
-      {#if result}
+    {/if}
+  {/snippet}
+  {#if phase !== "idle"}
+    <div class="screen squircle reveal" class:screen--quiet={!result && !partial} aria-live="polite" aria-busy={phase === "working"}>
+      {#if phase === "error" && error}
+        <span class="screen__err"><Ico name="warning" size={16} />{t(`settings.dict.error.${error}`)}</span>
+      {:else if result}
+        <span class="selectable">{result.text}</span>
         <span class="meta">
           {t("settings.dict.try.time", { rec: seconds(result.recognitionMs), audio: seconds(result.audioMs) })}
           {#if result.polishMs > 0}<span>{t("settings.dict.try.polish", { n: seconds(result.polishMs) })}</span>{/if}
         </span>
+      {:else if partial && (partial.committed || partial.tentative)}
+        <span>{partial.committed} <span class="screen__guess">{partial.tentative}</span></span>
+      {:else if phase === "working"}
+        {t("settings.dict.try.working")}
+      {:else}
+        {t(silent ? "settings.dict.try.silent" : "settings.dict.try.listening")}
       {/if}
-    {/if}
-  </div>
-</div>
+    </div>
+  {/if}
+</Row>
 
 <style>
-  .try {
+  .screen {
     display: flex;
     flex-direction: column;
-    gap: 12px;
-  }
-  .screen {
-    min-height: 76px;
+    gap: 6px;
+    min-height: 68px;
     padding: 12px 14px;
     border-radius: var(--r-field);
     background: var(--color-track);
@@ -198,12 +193,6 @@
   }
   .screen__err :global(.ico) {
     margin-top: 2px;
-  }
-  .bar {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    min-height: var(--h-lg);
   }
   .clock {
     min-width: 34px;

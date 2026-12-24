@@ -92,7 +92,7 @@ Version 1.1 added screenshots.
   That text becomes searchable, and **Copy text from image** puts it on the clipboard.
 
 **Everything else**
-- A classic settings window with ten sections, and a short onboarding.
+- A classic settings window with eight sections and a search (`Ctrl + F`), and a three-step onboarding.
 - Retention by age, by item count and by disk space.
 - Backups to a single `.liqlip` file, restored by replacing or by merging without duplicates.
 - Read-only import of history from Liquid Tools, screenshots included, safe to repeat.
@@ -233,7 +233,7 @@ window*, *Repeat last region* and *Copy text from the screen*.
 
 > **Windows 11 and `PrtSc`.** Windows can hand the Print Screen key to its Snipping Tool, and
 > then Liqlip doesn't get it. When that happens, Settings → Screenshots and the onboarding show
-> a notice with **Open Windows Settings** and **Assign another shortcut**. To give the key back,
+> a notice with **Open settings** and offer free shortcuts instead. To give the key back,
 > turn off *Use the Print screen key to open screen capture* in Windows Settings →
 > Accessibility → Keyboard (older builds call it *screen snipping*). Liqlip never changes this
 > setting for you.
@@ -359,8 +359,8 @@ Liqlip is private by default. Every protection below is on out of the box:
 2. Run it. No administrator rights are needed: it installs per user into `%LOCALAPPDATA%\Liqlip`.
    The installer isn't code-signed, so SmartScreen may warn you. Choose **More info → Run
    anyway**.
-3. Press `Alt + V`. The first launch opens a short onboarding: hotkey, privacy, screenshots and
-   an optional import.
+3. Press `Alt + V`. The first launch opens a short onboarding: the clipboard, screenshots and,
+   if you want it, dictation.
 
 Liqlip starts with Windows; you can turn that off in Settings → General. WebView2 is part of
 Windows 10 and 11. If it's missing, the installer downloads it.
@@ -448,11 +448,11 @@ Developer docs are in [`docs/`](docs/), written in Russian:
   one; your history is kept.
 - **OCR quality depends on the Windows language pack.** In *System* mode, Windows may pick a
   non-English engine that misreads Latin text. For English screenshots, choose English in
-  Settings → Text recognition.
+  Settings → Screenshots → Text in images.
 - **Very short search terms.** Terms of one or two characters match titles and previews rather
   than the full text, because the full-text index works on trigrams.
 - **Built-in `Shift + Insert` paste** applies only to mintty and PuTTY. For other terminals,
-  set a per-app paste shortcut in Settings.
+  set a per-app paste shortcut in Settings → Clipboard → Advanced.
 - **Screenshots are still images.** There is no scrolling capture, no video or GIF recording and
   no cloud upload, and the mouse cursor isn't captured. An area can't span two monitors.
 - **Capture uses GDI.** On HDR displays and for DRM-protected video, parts of a shot may come
