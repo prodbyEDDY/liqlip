@@ -3,7 +3,11 @@
 #![allow(dead_code)] // foundation stub: remove when implemented
 
 pub mod catalog;
+mod catalog_data;
+mod download;
 pub mod files;
+#[cfg(test)]
+mod load_test;
 pub mod models;
 
 #[allow(unused_imports)]
