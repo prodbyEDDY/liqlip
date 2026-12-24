@@ -133,7 +133,7 @@ pub fn run() {
             picker::init(&handle);
 
             // 7. Global hotkeys.
-            for e in hotkeys::start(&handle, &current.hotkeys) {
+            for e in hotkeys::start(&handle, &hotkeys::active(&current)) {
                 logx::warn("hotkeys", &format!("start: {} {:?}", e.field, e.code));
             }
 

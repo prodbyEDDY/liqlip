@@ -91,6 +91,7 @@ pub enum Key {
     /// Tray, dictation (v1.2): start / stop
     TrayDictationStart,
     TrayDictationStop,
+    TrayDictationLast,
     /// "Save as…" dialog of a screenshot (W6-A, §18.4)
     ShotSaveAsTitle,
     ShotFilterPng,
@@ -197,6 +198,8 @@ pub fn tr(lang: Lang, key: Key) -> &'static str {
         (Lang::Ru, TrayDictationStart) => "Начать диктовку",
         (Lang::En, TrayDictationStop) => "Stop dictation",
         (Lang::Ru, TrayDictationStop) => "Остановить диктовку",
+        (Lang::En, TrayDictationLast) => "Insert the last dictation",
+        (Lang::Ru, TrayDictationLast) => "Вставить последнюю диктовку",
         (Lang::En, ShotSaveAsTitle) => "Save screenshot as",
         (Lang::Ru, ShotSaveAsTitle) => "Сохранить снимок как",
         (Lang::En, ShotFilterPng) => "PNG image",
@@ -228,7 +231,7 @@ mod tests {
             ConfirmDeleteRecentBody, ConfirmDelete, Cancel, PickExeTitle, PickExeFilter, SaveTextTitle, SaveTextFilter,
             BackupExportTitle, BackupRestoreTitle, BackupFilter, TrayShotRegion, TrayShotScreen,
             TrayShotWindow, TrayShotRepeat, TrayShotDelay, TrayShotDelay3s, TrayShotDelay5s,
-            TrayShotDelay10s, TrayShotText, TrayDictationStart, TrayDictationStop, ShotSaveAsTitle, ShotFilterPng, ShotFilterJpg,
+            TrayShotDelay10s, TrayShotText, TrayDictationStart, TrayDictationStop, TrayDictationLast, ShotSaveAsTitle, ShotFilterPng, ShotFilterJpg,
             EditorUntitledShot, EditorUntitledImage, PickFolderTitle,
         ];
         for k in keys {

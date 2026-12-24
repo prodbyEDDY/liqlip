@@ -149,6 +149,7 @@ fn rebuild(app: &AppHandle) {
 struct TrayState {
     lang: Lang,
     summon: String,
+    dictation_last: String,
     /// `hotkeys.shot*` in `SHOTS` order (the right-aligned chord hints).
     shot_keys: [String; 5],
     paused: bool,
@@ -171,6 +172,7 @@ impl TrayState {
             lang: i18n_native::resolve(s.general.language),
             shot_keys,
             summon: s.hotkeys.summon,
+            dictation_last: s.hotkeys.dictation_last,
             paused: status.paused_until.is_some(),
             paused_until: status.paused_until,
             skip_next: status.ignore_next,
@@ -299,7 +301,12 @@ fn build_menu(app: &AppHandle, st: &TrayState) -> tauri::Result<Menu<tauri::Wry>
     let dictation = match st.dictation {
         Some(recording) => {
             let key = if recording { Key::TrayDictationStop } else { Key::TrayDictationStart };
-            Some((MenuItem::with_id(app, "dictation", st.t(key), true, None::<&str>)?, PredefinedMenuItem::separator(app)?))
+            let last = with_chord(st.t(Key::TrayDictationLast), &st.dictation_last);
+            Some((
+                MenuItem::with_id(app, "dictation", st.t(key), true, None::<&str>)?,
+                MenuItem::with_id(app, "dictation_last", last, true, None::<&str>)?,
+                PredefinedMenuItem::separator(app)?,
+            ))
         }
         None => None,
     };
@@ -312,9 +319,8 @@ fn build_menu(app: &AppHandle, st: &TrayState) -> tauri::Result<Menu<tauri::Wry>
         items.push(item);
     }
     items.extend([&delay as &dyn IsMenuItem<tauri::Wry>, &shot_items[4]]);
-    if let Some((item, sep)) = &dictation {
-        items.push(sep);
-        items.push(item);
+    if let Some((item, last, sep)) = &dictation {
+        items.extend([sep as &dyn IsMenuItem<tauri::Wry>, item, last]);
     }
     items.extend([&sep1 as &dyn IsMenuItem<tauri::Wry>, pause_or_resume.as_ref(), &ignore, &delete]);
     if st.stack > 0 {
@@ -337,6 +343,15 @@ fn on_menu_event(app: &AppHandle, event: MenuEvent) {
         "ignore_next" => capture::ignore_next(app).map(|_| ()),
         "dictation" => {
             dictation::session::toggle(app);
+            Ok(())
+        }
+        "dictation_last" => {
+            // The insertion waits for the window in front and for the model: not here.
+            let app = app.clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(MENU_SETTLE);
+                dictation::session::repeat_last(&app);
+            });
             Ok(())
         }
         "settings" => {

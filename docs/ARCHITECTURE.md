@@ -1314,7 +1314,7 @@ Esc-перехвата, кнопок мыши, «голых» модификат
 ```rust
 enum HotkeyAction { Summon, StackNext, PauseToggle, IgnoreNext,                  // слоты = поля hotkeys.* по порядку
                     ShotRegion, ShotScreen, ShotWindow, ShotRepeat, ShotText }   // W6-A
-// combo::SLOTS = 9, Slots<T> = [T; SLOTS], combo::FIELDS — "hotkeys.summon" … "hotkeys.shotText"
+// combo::SLOTS = 10 (десятый — hotkeys.dictationLast), Slots<T> = [T; SLOTS], combo::FIELDS — "hotkeys.summon" … "hotkeys.shotText"
 ```
 
 - **Нотация** `"Alt + V"` (модификаторы Ctrl · Alt · Shift · Super, затем одна клавиша) ⇄ VK-коды
@@ -1485,7 +1485,8 @@ export interface Settings {
     pasteKeys: { exe: string; chord: 'ctrl+v' | 'shift+insert' | 'ctrl+shift+v' }[];
   };
   hotkeys: { summon: string; stackNext: string; pauseToggle: string; ignoreNext: string;   // "" = не задан
-             shotRegion: string; shotScreen: string; shotWindow: string; shotRepeat: string; shotText: string }; // W5
+             shotRegion: string; shotScreen: string; shotWindow: string; shotRepeat: string; shotText: string; // W5
+             dictationLast: string }; // «вставить последнюю диктовку»; привязано, только пока диктовка включена
   storage: { retention: '1d' | '1w' | '1m' | '3m' | '6m' | '1y' | 'forever';
              maxEntries: number; maxSizeMb: number;          // 0 = без ограничения
              types: Record<Kind, boolean> };                 // + screenshot (W5)
@@ -1603,7 +1604,7 @@ export interface ImportReport { imported: number; skipped: number; folders: numb
 | `dictation_state` | → `DictationState` — Current phase (the overlay and settings ask on load) | dictation · session (v1.2) |
 | `dictation_toggle` | → `()` — Start / stop, as a toggle trigger does | dictation · session (v1.2) |
 | `dictation_cancel` | → `()` — Drop the current dictation | dictation · session (v1.2) |
-| `dictation_repeat_last` | → `()` — Insert the last dictated text again | dictation · session (v1.2) |
+| `dictation_repeat_last` | → `()` — Insert the last dictated text again, or bring back a cancelled dictation (dictation.md §3.8) | dictation · session (v1.2) |
 | `dictation_try_start` | → `()` — "Try it": record without inserting | dictation · session (v1.2) |
 | `dictation_try_stop` | → `DictationResult` — Finish "try it" and return the text | dictation · session (v1.2) |
 | `dictation_mics` | → `MicInfo[]` — Input devices | dictation · audio (v1.2) |
@@ -1642,7 +1643,7 @@ export interface ImportReport { imported: number; skipped: number; folders: numb
 | `settings:changed` ⚑ | `Settings` | settings → все |
 | `settings:navigate` | `{ section: string }` | picker (`settings_open`) → settings |
 | `hotkeys:captured` | `{ combo: string }` | hotkeys → settings |
-| `hud:show` | `{ kind: 'copied'\|'stack_empty'\|'paused'\|'elevated'\|'resumed'\|'skip_next'\|'countdown'\|'shot_failed'\|'text_copied'\|'text_empty'\|'text_unavailable'\|'save_failed'\|'copy_failed'\|'dictation_ready'; text?: string }` (`resumed`/`skip_next` — W1-D, аддитивно; `text` — подпись чипа сочетания `{keys}`, напр. «Shift+Insert», W2-F; нет — «Ctrl+V»; W5: `countdown` — `text` = оставшиеся секунды в том же чипе, `shot_failed` / `text_copied` / `text_empty` — §18.3–18.4; INT-5: `text_unavailable` — «Текст с экрана» без языковых пакетов OCR; W8-A: `save_failed` — «Сохранить как…» из шелфа не записал файл, шелф к этому моменту спрятан; v1.2: `copy_failed` — буфер не принял снимок; `dictation_ready` — диктовка включилась после скачивания при закрытых настройках, `text` = первая клавиша запуска) | picker/paste/hotkeys/screenshot → hud |
+| `hud:show` | `{ kind: 'copied'\|'stack_empty'\|'paused'\|'elevated'\|'resumed'\|'skip_next'\|'countdown'\|'shot_failed'\|'text_copied'\|'text_empty'\|'text_unavailable'\|'save_failed'\|'copy_failed'\|'dictation_ready'\|'dictation_kept'\|'dictation_none'; text?: string }` (`resumed`/`skip_next` — W1-D, аддитивно; `text` — подпись чипа сочетания `{keys}`, напр. «Shift+Insert», W2-F; нет — «Ctrl+V»; W5: `countdown` — `text` = оставшиеся секунды в том же чипе, `shot_failed` / `text_copied` / `text_empty` — §18.3–18.4; INT-5: `text_unavailable` — «Текст с экрана» без языковых пакетов OCR; W8-A: `save_failed` — «Сохранить как…» из шелфа не записал файл, шелф к этому моменту спрятан; v1.2: `copy_failed` — буфер не принял снимок; `dictation_ready` — диктовка включилась после скачивания при закрытых настройках, `text` = первая клавиша запуска) | picker/paste/hotkeys/screenshot → hud |
 | `update:progress` | `UpdateProgress` | update → settings (1.2.1) |
 | `ocr:progress` | `{ done: number; total: number }` | ocr → settings |
 | `import:progress` | `{ phase: string; done: number; total: number }` | import → settings |

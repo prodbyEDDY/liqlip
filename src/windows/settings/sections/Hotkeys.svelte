@@ -133,6 +133,7 @@
       <Button variant="secondary" size="sm" onclick={() => nav.go({ section: "dictation", tab: "main", label: "settings.dict.triggers" })}>{t("settings.hotkeys.dictation.change")}</Button>
     {/snippet}
   </Row>
+  {#if s.dictation.enabled}<HotkeyRow action="dictationLast" />{/if}
 </Group>
 
 <Group title={t("settings.hotkeys.sheets")} desc={t("settings.hotkeys.sheets.desc")} bare>

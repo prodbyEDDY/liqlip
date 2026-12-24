@@ -50,6 +50,8 @@ pub enum Event {
     Release { mode: TriggerMode, held: Ms },
     /// Tray, command.
     Toggle { cfg: Cfg },
+    /// Recognise the kept recording of a cancelled or failed dictation again.
+    Redo { cfg: Cfg, ms: Ms },
     /// Escape.
     Cancel,
     /// Dictation was switched off, or the app exits.
@@ -96,6 +98,8 @@ pub enum Effect {
     Prepare { id: u32 },
     /// Stop recording → `Recorded`.
     CloseMic { id: u32 },
+    /// Give the kept recording to this session; always followed by `Recognize`.
+    Restore { id: u32 },
     Recognize { id: u32 },
     Polish { id: u32 },
     Insert { id: u32 },
@@ -262,6 +266,7 @@ impl Machine {
                     self.start(now, TriggerMode::Toggle, false, cfg, &mut fx);
                 }
             }
+            Event::Redo { cfg, ms } => self.redo(cfg, ms, &mut fx),
             Event::Cancel => self.cancel(&mut fx),
             Event::Abort => {
                 self.cancel(&mut fx);
@@ -380,6 +385,27 @@ impl Machine {
             deadline: now + CLOSE_LIMIT_MS,
         });
         fx.push(Effect::CloseMic { id: r.id });
+    }
+
+    /// A job without a recording of its own. It waits for its turn like the others.
+    fn redo(&mut self, cfg: Cfg, ms: Ms, fx: &mut Vec<Effect>) {
+        if !cfg.enabled || self.rec.is_some() {
+            return;
+        }
+        self.done = false;
+        let id = self.next_id();
+        self.jobs.push_back(Job {
+            id,
+            mode: TriggerMode::Toggle,
+            cfg,
+            stage: Stage::Ready,
+            meant_it: true,
+            lost: false,
+            audio_ms: ms,
+            notice: None,
+            deadline: 0,
+        });
+        fx.push(Effect::Restore { id });
     }
 
     /// Escape: the recording if there is one (texts already spoken stay), otherwise the rest.
