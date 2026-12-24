@@ -92,13 +92,13 @@ liqlip/
 
 ## 2. Окна
 
-Все четыре окна (с W5 — и оверлей `capture`) **создаются заранее скрытыми в `setup()`** и только показываются (правило Liquid
-Tools: ленивый `.build()` из команды/хоткея дедлочит event loop на Windows).
+Окна быстрого показа — `picker`, `hud` и оверлей `capture` (W5) — **создаются заранее скрытыми в `setup()`** и только показываются (правило Liquid
+Tools: ленивый `.build()` из синхронной команды/хоткея дедлочит event loop на Windows). С v1.2 (оптимизация запуска) `settings` при `onboardingDone == true` и оверлей `dictation` при выключенной диктовке (или `overlay == hidden`) строятся **лениво на рабочем потоке** при первом обращении (`lib.rs::build_settings_window`, `dictation/overlay.rs`) — при обычном запуске создаётся **3** окна WebView2 вместо 5; `CloseRequested → hide` сохраняется после первого создания.
 
 | Окно | Свойства | Кто показывает |
 |---|---|---|
 | `picker` | прозрачное, без рамки, always-on-top, skip-taskbar, не в Alt+Tab (`WS_EX_TOOLWINDOW`), `disable_drag_drop_handler`, размер по расположению + прозрачное поле `BLEED` под тень | хоткей, трей, наведение на край |
-| `settings` | обычное окно Windows: системный заголовок, `decorations: true`, мин. 720×520, запоминает размер/позицию (`settings.json` → `window`), **CloseRequested → hide**, а не уничтожение | трей, `Ctrl+,` в шелфе, онбординг при первом запуске |
+| `settings` | обычное окно Windows: системный заголовок, `decorations: true`, мин. 720×520, запоминает размер/позицию (`settings.json` → `window`), **CloseRequested → hide**, а не уничтожение; при `onboardingDone == true` строится лениво на рабочем потоке при первом открытии сразу с `?section=…` (`SETTINGS_HWND` обновляется динамически) | трей, `Ctrl+,` в шелфе, онбординг при первом запуске |
 | `hud` | прозрачное, без рамки, always-on-top, skip-taskbar, **неактивируемое** (`WS_EX_NOACTIVATE`), click-through, ~320×56 | Rust: `hud::show(kind, text)` у курсора, автоскрытие 1.6 с |
 | `capture` (W5) | оверлей захвата: прозрачное, без рамки, always-on-top, skip-taskbar, focusable, `shadow(false)`, `disable_drag_drop_handler`, `WDA_EXCLUDEFROMCAPTURE`; заранее размер основного монитора | сессия скриншота (W6-A, §18.3) |
 
@@ -137,7 +137,7 @@ Alt+Tab, а tao пересчитывает `GWL_EXSTYLE` из своих фла�
 5. `capture::start` (listener-поток) · `paste::init` · `ocr::start` (W2) · W5:
    `manage(screenshot::ScreenshotState)` + `screenshot::init` (до окон: оверлей может спросить
    `shot_session` сразу при загрузке).
-6. Окна `picker`, `hud`, `settings`, W5: `capture` (скрытые).
+6. Окна `picker`, `hud`, `capture` (скрытые); `settings` — только при `!onboardingDone` (иначе лениво при первом `show_settings`); `dictation` — только при включённой диктовке и видимом режиме оверлея (иначе лениво из `dictation::overlay`).
 7. `hotkeys::start` + применение `settings.hotkeys`.
 8. `tray::build` (подписи из `i18n_native` по языку).
 9. `theme::apply`.
@@ -202,9 +202,10 @@ Alt+Tab, а tao пересчитывает `GWL_EXSTYLE` из своих фла�
 **Соединение** (`schema::open_db`, на каждое открытие): `busy_timeout = 3000` →
 `auto_vacuum = INCREMENTAL` (только у пустой базы — до первой таблицы) → `journal_mode = WAL` →
 `synchronous = NORMAL` · `foreign_keys = ON` · `secure_delete = FAST` ·
-`journal_size_limit = 16 МБ` → функция `liq_icontains` → (маркер `.check` → `quick_check`) →
-миграции → ремонт инварианта `fav_order` → `PRAGMA optimize = 0x10002`. Одно соединение под
-`parking_lot::Mutex` (без отравления); команды работают через `spawn_blocking`.
+`journal_size_limit = 16 МБ` · `temp_store = MEMORY` · `cache_size = -8000` (8 МиБ кэша страниц, v1.2) →
+функция `liq_icontains` → (маркер `.check` → `quick_check`) →
+миграции (+ идемпотентный покрывающий индекс `idx_clips_app_live ON clips(app_id, deleted_at) WHERE deleted_at IS NULL AND app_id IS NOT NULL` без подъёма `user_version`, v1.2) → ремонт инварианта `fav_order` → `PRAGMA optimize = 0x10002`. Одно соединение под
+`parking_lot::Mutex` (без отравления); команды работают через `spawn_blocking`, горячие чтения (`clips_list`, `counts`, `folders_list`, `apps_list`, `ocr_next`) используют `prepare_cached`.
 
 ```sql
 CREATE TABLE apps (id INTEGER PRIMARY KEY AUTOINCREMENT, exe TEXT NOT NULL UNIQUE /*lower*/,
@@ -405,7 +406,9 @@ PRAGMA user_version = 2;
   пользователя — просто символы. trigram регистронезависим и для кириллицы (зонд W0 + тесты).
 - Терм < 3 символов trigram обслужить не может (fts5.html §4.3.5) → `liq_icontains(preview|title, терм)`:
   своя SQL-функция (rusqlite `functions`), регистронезависимая по Unicode (`LIKE`/`lower()` SQLite
-  сворачивают только ASCII). Ищет по превью (≤ 512 символов) и заголовку.
+  сворачивают только ASCII). Ищет по превью (≤ 512 символов) и заголовку. С v1.2 работает без выделений
+  памяти на строку (`std::str::from_utf8` без копии, быстрые байтовые пути для ASCII и двухбайтовой
+  кириллицы с `ё` → `е`, запасной путь для редких многосимвольных разложений вроде `İ`).
 - `exclude` — **каждый элемент — один терм** (W3: фронт присылает `-"два слова"` элементом `два слова`;
   раньше он снова резался на слова, и исключалась любая запись с любым из них; мок так и работал):
   кавычки по краям и управляющие символы снимаются; длинные одним `NOT IN (… MATCH "a" OR "b")`,
@@ -434,7 +437,11 @@ PRAGMA user_version = 2;
 ### 4.6. Фоновый поток (`maint.rs`, `store::init`)
 
 Поток `liqlip-store`, сигналы по каналу (`Wake::Inserted` — после вставки, `Wake::Settings` — смена
-`storage.*`): каждые 30 с — истёкшие токены, чистка мягко удалённых (> 2 мин), маркер повреждения;
+`storage.*`, `Wake::Purge` — мягкое удаление / токен отмены, v1.2): 30-секундный таймер чистки
+истёкших токенов и мягко удалённых строк (> 2 мин) взводится **только пока есть живые токены отмены
+или мягко удалённые записи** (`has_pending_purge`), поэтому в спокойном простое поток просыпается
+лишь раз в час (1 пробуждение/ч вместо 120/ч и ноль фоновых write-транзакций SQLite); маркер
+повреждения проверяется на каждом пробуждении;
 ретенция — на старте, раз в час, после вставки (≥ 30 с от прошлой), по смене настроек; раз в час —
 `PRAGMA optimize` и `incremental_vacuum` при ≥ 4 МБ свободных страниц; на старте — уборка сирот
 (файлы `media`/`thumbs`/`icons` без строки, `media\base\<id>.png` без строки `shot_docs` с `has_base = 1`
@@ -462,7 +469,7 @@ JSON `meta`, без миграции; при изменениях — `clips:cha
 | `since`/`until` | `SEARCH … idx_clips_feed (copied_at>? AND copied_at<?)` |
 | поиск FTS | `SCAN clips_fts VIRTUAL TABLE` → `SEARCH c USING INTEGER PRIMARY KEY` + сортировка; с типом — `idx_clips_kind` + bloom-фильтр |
 | короткий терм / исключения | `SCAN c USING INDEX idx_clips_feed` (по порядку ленты до заполнения страницы) |
-| счётчики | `SCAN clips USING COVERING INDEX idx_clips_kind` + `idx_clips_favfirst (favorite=?)`; папки — `idx_clips_folder (folder_id=?)` |
+| счётчики | `SCAN clips USING COVERING INDEX idx_clips_kind` + `idx_clips_favfirst (favorite=?)`; папки — `idx_clips_folder (folder_id=?)`; приложения (`apps_list`, v1.2) — `COVERING INDEX idx_clips_app_live` с одним `GROUP BY` |
 | ретенция (возраст / старейшие / итоги) | `COVERING INDEX idx_clips_history` (`INDEXED BY`) |
 | чистка / удалить недавнее | `idx_clips_deleted (deleted_at<?)` / `idx_clips_feed (copied_at>?)` ∪ `idx_clips_deleted` |
 | дедупликация | `sqlite_autoindex_clips_1 (hash=?)` |
@@ -786,8 +793,9 @@ PNG (media\<id>.png) → image: декод → наложение на белы�
 
 - **Пробуждение:** вставка картинки (хук хранилища); смена `ocr.enabled`/`ocr.language`
   (`settings::subscribe` — только флаги и сигнал, подписчик работает под замком настроек);
-  `ocr_reindex`; старт; `ocr::wake(app)` (для импорта W2-B: будит и взводит догон); плюс сон не
-  дольше 5 мин в простое.
+  `ocr_reindex`; старт; `ocr::wake(app)` (для импорта W2-B: будит и взводит догон). В простое
+  (выключено или очередь пуста) поток спит на condvar без таймера (v1.2: 0 пробуждений/ч вместо
+  опроса раз в 5 мин; 60-секундная перепроверка сохранена, только если задания ждут языковой пакет).
 - **Догон** (`none` → `pending`): на старте при включённом OCR, при включении OCR, по
   `ocr::wake`. Поэтому картинки, снятые при выключенном OCR или импортированные, распознаются,
   как только OCR включён.
@@ -1178,7 +1186,8 @@ v1.2), снимается, и берётся следующий — раньше
 и bleed) — после каждого докинга, до показа.
 
 Без перезапуска: опрос сравнивает сигнатуру дисплеев (`SM_CMONITORS`, виртуальный экран,
-`rcMonitor`/`rcWork`/эффективный DPI докованного монитора) → `Redock`; во взведённом состоянии с
+`rcMonitor`/`rcWork`/эффективный DPI докованного монитора) → `Redock` (при открытом шелфе проверка
+идёт раз в 1 с, а не на каждом 30-мс тике, v1.2); во взведённом состоянии с
 `monitor: cursor` край следует за монитором курсора. `settings.picker.{position, centerRow, monitor,
 hoverOpen}` применяются на лету (`settings::subscribe` → `Config`).
 
@@ -2994,8 +3003,13 @@ synchronous command or event handlers»; у `build` своего раздела 
   `cargo test freeze_timing -- --ignored --nocapture` (пиксели остаются в памяти). На нескольких мониторах
   не мерено.
 - **Деревья окон** — по монитору (`Active::trees`): остальные читает поток `liqlip-shot-trees` сразу
-  после показа, переход на монитор не ждёт обхода (до 120 мс). При переходе сначала `shot:session`, потом
+  после показа, переход на монитор не ждёт обхода (до 120 мс). На системе с одним монитором потоки
+  `liqlip-shot-follow` (60 Гц) и `liqlip-shot-trees` не запускаются (v1.2). При переходе сначала `shot:session`, потом
   перенос окна.
+- **Производительность медиа и click-through (v1.2):** `frame::crop_rgba` пишет напрямую в предвыделенный буфер;
+  `paste::writer::dib_from_rgba` использует быстрый путь без делений для непрозрачных пикселей (`a == 255`);
+  `capture::imaging::thumbnail_png` строит миниатюру по ссылке `&[u8]` без клонирования RGBA-кадра;
+  `screenshot/clickthrough.rs` (`pin.rs`/`qao.rs`) переведён на `Hit` без аллокаций `Vec` и с кэшем `scale_factor` на `rect`.
 - **`ShotSession.cursor`** (`ShotPoint | null`, px кадра; аддитивно): подсветка и лупа верны до первого
   движения мыши и сразу после перехода на другой монитор.
 - **Фокус оверлея**: после показа — `bring_to_front` (≤ 300 мс, `confirm_focus`): без фокуса `Esc` и
@@ -3432,6 +3446,8 @@ PNG data URL, по центру видимого, ≤ 60 % видимого, н�
   CPU ×1/6: медиана кадра 33 → 9 мс; программный рендер — 81 → 18 мс. В покое слой освобождается.
 - **Размытие необратимо**: область сначала усредняется ячейками `blurCell` (0,6 радиуса), затем размывается;
   радиус `(3·TABLE + 4)·unit`. Пиксели и размытие не имеют цвета, плашка — силы: лишние свойства не показываются.
+  В v1.2 `effects.ts` переведён на плотный 3-канальный RGB `Float32Array`, совмещённую пикселизацию без временного
+  RGBA-буфера и построчный вертикальный проход `boxPassV` (в 2,6–4,3 раза быстрее на 4K); пипетка переиспользует один `OffscreenCanvas` 1×1.
 - **Счётчик**: цифра по центру (метрики снимались при другом `textBaseline`). Наконечник стрелки — `4,5` толщины
   (было 3,5).
 
@@ -3589,7 +3605,7 @@ null` (Rust режет кадр сам) → `shotCommit(header, rgba)` → `idle
   на пользовательском содержимом, а не рамка интерфейса); цвет в лупе — только снимок.
 
 **Опора на API редактора (§18.6) — сверено с W6-C на INT-5, расхождений нет.** Оверлей импортирует
-редактор в **одном месте** (`Capture.svelte`, `$lib/editor`). Что используется:
+редактор в **одном месте** (`Capture.svelte`, динамический `import("$lib/editor")`, предзагрузка запускается в фоне сразу при `shot:session` в режиме с этапом 2, чтобы не тянуть 81 КБ редактора при старте окна `capture`, v1.2). Также в v1.2 словари i18n (`en`/`ru`) разделены на отдельные чанки, разделы настроек грузятся лениво, а браузерный мок вырезается из сборок Tauri через `__TAURI_BUILD__`. Что используется:
 1. `createEditorState()` — один на сессию; передаётся пропом **`state`** в `Editor`, `Toolbar`,
    `PropsBar` (в списке пропов `Editor` в §18.6 его нет — имя `state` выбрано оверлеем).
 2. `<Editor bind:this state base doc mode="overlay" clip onintent>`; `onchange` не используется.
