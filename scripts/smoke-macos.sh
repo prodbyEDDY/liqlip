@@ -20,6 +20,17 @@ fail() {
   exit 1
 }
 
+# A small copy goes into the log too: agents that review a run can read the log, not the artifacts.
+shoot() {
+  screencapture -x "$shots/$1.png" || return 0
+  sips -s format jpeg -s formatOptions 45 -Z 1100 "$shots/$1.png" --out "$shots/$1.jpg" >/dev/null || return 0
+  echo "::group::$1.jpg (base64)"
+  base64 -i "$shots/$1.jpg" | fold -w 400
+  echo
+  echo "::endgroup::"
+  osascript -e 'tell application "System Events" to get {name, position, size} of windows of process "liqlip"' || true
+}
+
 echo "== bundle"
 codesign --verify --deep --strict --verbose=2 "$app" || fail "the signature does not verify"
 exe="$app/Contents/MacOS/liqlip"
@@ -37,7 +48,7 @@ if [ -d "$data" ]; then fail "$data exists: this script is for a clean machine";
 open -n "$app"
 sleep 12
 pid=$(pgrep -f "$exe" | head -1) || fail "the app is not running"
-screencapture -x "$shots/1-start.png" || true
+shoot 1-start
 
 echo "== a copy gets into the history"
 printf 'liqlip smoke %s' "$pid" | pbcopy
@@ -48,7 +59,7 @@ found=$(sqlite3 "$data/liqlip.db" "SELECT count(*) FROM clips WHERE text = 'liql
 echo "== Option + V"
 osascript -e 'tell application "System Events" to key code 9 using option down' || true
 sleep 3
-screencapture -x "$shots/2-shelf.png" || true
+shoot 2-shelf
 osascript -e 'tell application "System Events" to key code 53' || true
 sleep 1
 
