@@ -7,6 +7,8 @@ import type { SectionKey, Target } from "./sections";
 
 export interface Place extends Target {
   label: TranslationKey;
+  /** Title of its group, for a label that is only half a sentence without it. */
+  group?: TranslationKey;
   words?: string;
 }
 
@@ -52,9 +54,9 @@ export const PLACES: readonly Place[] = [
     { label: "settings.privacy.secretPatterns", words: "карта секрет пароль api token приватность privacy secret card" },
     { label: "settings.privacy.ignored", words: "исключения игнорировать банк приватность privacy ignore exclude" },
     { label: "settings.privacy.pause", words: "остановить не записывать приватность privacy stop" },
-    { label: "settings.privacy.recent", words: "стереть последнее erase last" },
-    { label: "settings.storage.clearHistory", words: "стереть удалить erase delete" },
-    { label: "settings.storage.clearAll", words: "стереть сброс erase reset" },
+    { label: "settings.privacy.recent", group: "settings.storage.clear", words: "стереть последнее erase last" },
+    { label: "settings.storage.clearHistory", group: "settings.storage.clear", words: "стереть удалить erase delete" },
+    { label: "settings.storage.clearAll", group: "settings.storage.clear", words: "стереть сброс erase reset" },
   ]),
   { section: "snippets", label: "settings.section.snippets", words: "шаблон заготовка подпись автотекст template signature" },
   ...inSection("screenshot", [
@@ -74,10 +76,10 @@ export const PLACES: readonly Place[] = [
     { label: "settings.ocr.language", words: "ocr распознавание recognition" },
     ...folded("screenshot", [
       { label: "settings.shot.magnifier", words: "увеличение пипетка zoom pixel colour color" },
-      { label: "settings.shot.dimensions", words: "пиксели ширина высота width height pixels" },
+      { label: "settings.shot.dimensions", group: "capture.v12.settings.selecting", words: "пиксели ширина высота width height pixels" },
       { label: "settings.shot.sound", words: "щелчок click" },
       { label: "settings.shot.fileName", words: "название шаблон дата template date" },
-      { label: "settings.shot.format", words: "png jpg jpeg" },
+      { label: "settings.shot.format", group: "settings.shot.file", words: "png jpg jpeg" },
       { label: "settings.shot.quality", near: "settings.shot.format", words: "jpg jpeg сжатие compression" },
       { label: "settings.shot.editor.reset", words: "редактор стрелка editor arrow" },
       { label: "settings.ocr.reindex", words: "ocr распознавание recognition" },
@@ -140,7 +142,7 @@ export function searchPlaces(query: string, t: (key: TranslationKey) => string, 
   const scored: { place: Place; score: number; i: number }[] = [];
   PLACES.forEach((place, i) => {
     const fields: [string, number][] = [
-      [fold(t(place.label)), 0],
+      [fold(`${t(place.label)} ${place.group ? t(place.group) : ""}`), 0],
       [fold(place.words ?? ""), 1],
       [fold(t(`settings.section.${place.section}`)), 2],
       [fold(desc(place.label)), 3],

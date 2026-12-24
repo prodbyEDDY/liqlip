@@ -35,7 +35,7 @@ test("every place of the search exists: its title is a text the settings show, i
   const seen = new Set();
   const dynamic = [...ui.matchAll(/t\(`(settings\.[\w.]*)\$\{/g)].map((m) => m[1]);
   for (const p of [...L.PLACES, ...Object.values(L.ALIASES)]) {
-    for (const key of [p.label, p.near].filter(Boolean)) {
+    for (const key of [p.label, p.near, p.group].filter(Boolean)) {
       assert.ok(L.en[key] && L.ru[key], `${key} has a text`);
       assert.ok(ui.includes(`"${key}"`) || dynamic.some((d) => key.startsWith(d)) || key.startsWith("settings.hotkeys.") || key.startsWith("settings.shot.hotkey."), `${key} is shown`);
     }
@@ -56,6 +56,7 @@ test("search: words people use, in both languages, whatever the case and ё", ()
   assert.equal(first("автозагрузка"), "settings.general.autostart");
   assert.equal(first("видеокарта"), "settings.dict.device");
   assert.equal(first("микрофон"), "settings.dict.mic");
+  assert.equal(first("стереть"), "settings.privacy.recent", "the group title counts too");
   assert.equal(first("папка скриншоты"), "settings.shot.folder", "words may come from the title and the section");
   assert.ok(find("startup", L.en).slice(0, 2).some((p) => p.label === "settings.general.autostart"));
   assert.equal(first("dark", L.en), "settings.general.theme");

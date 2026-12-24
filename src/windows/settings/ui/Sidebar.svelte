@@ -20,7 +20,11 @@
   let root = $state<HTMLElement>();
   const uid = $props.id();
 
-  const tabName = (p: Place) => (p.tab && p.tab !== "main" ? ` · ${t(`settings.dict.tab.${p.tab}`)}` : "");
+  /** "History and privacy · Erase"; the section itself needs no address. */
+  const where = (p: Place) =>
+    p.label === sectionTitleKey(p.section)
+      ? ""
+      : [t(sectionTitleKey(p.section)), p.tab && p.tab !== "main" ? t(`settings.dict.tab.${p.tab}`) : "", p.group ? t(p.group) : ""].filter(Boolean).join(" · ");
 
   export function focusSearch() {
     const input = root?.querySelector("input");
@@ -75,7 +79,7 @@
           <li>
             <button type="button" id="{uid}-{i}" class="hit" class:hit--at={i === at} aria-current={i === at ? "true" : undefined} onclick={() => open(p)}>
               <span class="hit__name">{t(p.label)}</span>
-              {#if p.label !== sectionTitleKey(p.section)}<span class="hit__where">{t(sectionTitleKey(p.section))}{tabName(p)}</span>{/if}
+              {#if where(p)}<span class="hit__where">{where(p)}</span>{/if}
             </button>
           </li>
         {/each}
@@ -173,9 +177,7 @@
     color: var(--color-ink);
     font-weight: 600;
   }
-  .item__label,
-  .hit__name,
-  .hit__where {
+  .item__label {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
