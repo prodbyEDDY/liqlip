@@ -8,9 +8,11 @@
 //!
 //! Typed characters are never stored, logged or sent anywhere.
 
-mod engine;
+pub(crate) mod engine;
 #[cfg(windows)]
 mod native;
+#[cfg(target_os = "macos")]
+use crate::mac::expand as native;
 
 use crate::model::{PasteOutcome, SnippetExpand, SnippetExpandRequest};
 use crate::paste::direct;
@@ -26,7 +28,7 @@ use tauri::{AppHandle, Manager};
 const ANSWER_LIMIT: Duration = Duration::from_millis(1500);
 
 /// Keys pressed so far. One more after the keyword, and its characters are not the last ones.
-static STROKES: AtomicU64 = AtomicU64::new(0);
+pub(crate) static STROKES: AtomicU64 = AtomicU64::new(0);
 static FOUND: OnceLock<mpsc::Sender<Found>> = OnceLock::new();
 static PENDING: Mutex<Option<Pending>> = Mutex::new(None);
 static TOKENS: AtomicU64 = AtomicU64::new(0);
@@ -34,12 +36,12 @@ static TOKENS: AtomicU64 = AtomicU64::new(0);
 static REFRESH: Mutex<()> = Mutex::new(());
 
 /// A keyword typed in `window`.
-#[cfg_attr(not(windows), allow(dead_code))]
+#[cfg_attr(not(native), allow(dead_code))]
 pub(crate) struct Found {
-    snippet: i64,
-    erase: u32,
-    window: isize,
-    strokes: u64,
+    pub(crate) snippet: i64,
+    pub(crate) erase: u32,
+    pub(crate) window: isize,
+    pub(crate) strokes: u64,
 }
 
 struct Pending {
@@ -82,13 +84,13 @@ pub fn stop() {
 }
 
 fn watch(keywords: Vec<(i64, String)>) {
-    #[cfg(windows)]
+    #[cfg(native)]
     if let Some(tx) = FOUND.get() {
         if let Err(e) = native::apply(keywords, tx) {
             logx::warn("expand", &e);
         }
     }
-    #[cfg(not(windows))]
+    #[cfg(not(native))]
     let _ = keywords;
 }
 

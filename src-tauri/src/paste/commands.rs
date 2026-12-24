@@ -23,7 +23,7 @@ pub async fn clip_paste(app: AppHandle, req: PasteRequest) -> Result<PasteOutcom
 /// says it worked (and which keys paste) — as it already does when there is no paste target.
 /// Copies from other windows (a pin, the screenshot card) confirm themselves.
 fn confirm_shelf_copy(app: &AppHandle) {
-    #[cfg(windows)]
+    #[cfg(native)]
     if focus::picker_hwnd(app) == Some(focus::foreground()) {
         let picker = crate::settings::get(app).picker;
         if picker.close_on_copy {
@@ -31,7 +31,7 @@ fn confirm_shelf_copy(app: &AppHandle) {
             crate::picker::hud::show(app, HudKind::Copied, keys);
         }
     }
-    #[cfg(not(windows))]
+    #[cfg(not(native))]
     let _ = app;
 }
 

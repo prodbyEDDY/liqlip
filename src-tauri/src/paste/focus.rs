@@ -70,7 +70,7 @@ pub fn classify(is_picker: bool, own_process: bool, class: &str, visible: bool, 
 /// overwritten with nothing.
 #[allow(dead_code)] // W1-D calls it from `picker::summon`
 pub fn capture_target(app: &AppHandle) -> Option<TargetInfo> {
-    #[cfg(windows)]
+    #[cfg(native)]
     {
         let fg = win::foreground();
         let verdict = if fg == 0 {
@@ -93,7 +93,7 @@ pub fn capture_target(app: &AppHandle) -> Option<TargetInfo> {
             }
         }
     }
-    #[cfg(not(windows))]
+    #[cfg(not(native))]
     {
         let _ = app;
         None
@@ -121,7 +121,7 @@ pub fn current() -> Option<Target> {
 /// Describe an arbitrary window as a target (the stack hotkey pastes into the CURRENT
 /// foreground window). `None` for own / shell / hidden / minimized windows.
 pub fn target_for(app: &AppHandle, hwnd: isize) -> Option<Target> {
-    #[cfg(windows)]
+    #[cfg(native)]
     {
         if hwnd == 0 {
             return None;
@@ -132,7 +132,7 @@ pub fn target_for(app: &AppHandle, hwnd: isize) -> Option<Target> {
             _ => None,
         }
     }
-    #[cfg(not(windows))]
+    #[cfg(not(native))]
     {
         let _ = (app, hwnd);
         None
@@ -143,7 +143,7 @@ pub fn target_for(app: &AppHandle, hwnd: isize) -> Option<Target> {
 /// editor when the user works there (they have text fields; every other own window — the
 /// dictation overlay, the HUD, the capture overlay — has none).
 pub fn dictation_target(app: &AppHandle, hwnd: isize) -> Option<Target> {
-    #[cfg(windows)]
+    #[cfg(native)]
     {
         use tauri::Manager;
         if hwnd == 0 {
@@ -153,14 +153,14 @@ pub fn dictation_target(app: &AppHandle, hwnd: isize) -> Option<Target> {
         let with_fields = probe.own_process
             && [crate::events::PICKER, crate::events::SETTINGS, crate::events::EDITOR]
                 .iter()
-                .filter_map(|l| app.get_webview_window(l)?.hwnd().ok())
-                .any(|h| h.0 as isize == hwnd);
+                .filter_map(|l| crate::screenshot::windows::hwnd(&app.get_webview_window(l)?))
+                .any(|h| h == hwnd);
         match classify(false, probe.own_process && !with_fields, &probe.class, probe.visible, probe.minimized) {
             Verdict::Accept => win::describe(hwnd),
             _ => None,
         }
     }
-    #[cfg(not(windows))]
+    #[cfg(not(native))]
     {
         let _ = (app, hwnd);
         None
@@ -180,11 +180,11 @@ pub(crate) fn set_handoff(on: bool) {
 }
 
 fn is_usable(t: &Target) -> bool {
-    #[cfg(windows)]
+    #[cfg(native)]
     {
         win::is_alive(t.hwnd, t.pid)
     }
-    #[cfg(not(windows))]
+    #[cfg(not(native))]
     {
         let _ = t;
         false
@@ -200,16 +200,16 @@ pub fn picker_hwnd(app: &AppHandle) -> Option<isize> {
         return Some(*h);
     }
     let win = app.get_webview_window(crate::events::PICKER)?;
-    #[cfg(windows)]
+    #[cfg(native)]
     {
-        let h = win.hwnd().ok()?.0 as isize;
+        let h = crate::screenshot::windows::hwnd(&win)?;
         if h != 0 {
             let _ = PICKER.set(h);
             return Some(h);
         }
         None
     }
-    #[cfg(not(windows))]
+    #[cfg(not(native))]
     {
         let _ = win;
         None
@@ -217,25 +217,28 @@ pub fn picker_hwnd(app: &AppHandle) -> Option<isize> {
 }
 
 fn is_picker(app: &AppHandle, hwnd: isize) -> bool {
-    #[cfg(windows)]
+    #[cfg(native)]
     {
         picker_hwnd(app).is_some_and(|p| p == hwnd || win::root_owner(hwnd) == p)
     }
-    #[cfg(not(windows))]
+    #[cfg(not(native))]
     {
         let _ = (app, hwnd);
         false
     }
 }
 
-#[cfg(windows)]
+#[cfg(native)]
 pub use win::{bring_to_front, foreground};
 
 /// A window of this process.
-#[cfg(windows)]
+#[cfg(native)]
 pub fn is_own(hwnd: isize) -> bool {
     win::probe(hwnd).own_process
 }
+
+#[cfg(target_os = "macos")]
+use crate::mac::focus as win;
 
 #[cfg(windows)]
 mod win {

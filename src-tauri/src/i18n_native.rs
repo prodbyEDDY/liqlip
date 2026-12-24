@@ -34,7 +34,12 @@ fn system_lang() -> Lang {
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+fn system_lang() -> Lang {
+    if crate::mac::locale::preferred_language().starts_with("ru") { Lang::Ru } else { Lang::En }
+}
+
+#[cfg(not(native))]
 fn system_lang() -> Lang {
     Lang::En
 }

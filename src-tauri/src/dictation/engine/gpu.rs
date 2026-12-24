@@ -2,8 +2,11 @@
 
 use std::path::Path;
 
+#[cfg(windows)]
 use windows::core::HSTRING;
+#[cfg(windows)]
 use windows::Win32::Graphics::Dxgi::{CreateDXGIFactory1, IDXGIFactory1, DXGI_ADAPTER_FLAG_SOFTWARE};
+#[cfg(windows)]
 use windows::Win32::System::LibraryLoader::{GetModuleFileNameW, GetModuleHandleW, LoadLibraryW};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -25,6 +28,7 @@ impl Adapter {
 }
 
 /// The hardware adapter with the most memory of its own.
+#[cfg(windows)]
 pub fn best() -> Option<Adapter> {
     let factory: IDXGIFactory1 = unsafe { CreateDXGIFactory1() }.ok()?;
     let mut best: Option<Adapter> = None;
@@ -52,7 +56,7 @@ pub fn best() -> Option<Adapter> {
 /// Loads our `onnxruntime.dll` and `sherpa-onnx-c-api.dll` from the folder of the exe before
 /// anything calls sherpa-onnx (a delay-loaded import, see `build.rs`). Windows has an older
 /// `onnxruntime.dll` of its own in System32 and would take that one if ours were gone.
-#[cfg(not(test))]
+#[cfg(all(windows, not(test)))]
 pub fn bind_runtime() -> Result<(), String> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     for name in ["onnxruntime.dll", "sherpa-onnx-c-api.dll"] {
@@ -70,6 +74,7 @@ fn start(dll: &Path) -> Result<(), String> {
 /// ONNX Runtime with DirectML, from its own folder by full path. sherpa-onnx must have been
 /// called before: its `onnxruntime.dll` is found by bare name, and Windows would hand it this
 /// one if it were in the process already.
+#[cfg(windows)]
 pub fn start_directml(dir: &Path) -> Result<(), String> {
     sherpa_runtime()?;
     // onnxruntime.dll asks for DirectML.dll by name: ours goes first, or the older copy of
@@ -89,6 +94,7 @@ pub fn start_cpu() -> Result<(), String> {
 }
 
 /// The path of the `onnxruntime.dll` that belongs to sherpa-onnx, loaded.
+#[cfg(windows)]
 fn sherpa_runtime() -> Result<std::path::PathBuf, String> {
     let _ = sherpa_onnx::onnxruntime_version();
     let mut path = [0u16; 1024];
@@ -100,4 +106,49 @@ fn sherpa_runtime() -> Result<std::path::PathBuf, String> {
         return Err("onnxruntime.dll has no path".into());
     }
     Ok(String::from_utf16_lossy(&path[..n]).into())
+}
+
+// ── macOS: the processor only ───────────────────────────────────────────────
+
+/// Core ML would have to compile every model on the user's Mac first, and the models here are
+/// quantized for the processor.
+#[cfg(not(windows))]
+pub fn best() -> Option<Adapter> {
+    None
+}
+
+/// The libraries lie in the app bundle and are bound at launch (`build.rs`).
+#[cfg(all(not(windows), not(test)))]
+pub fn bind_runtime() -> Result<(), String> {
+    Ok(())
+}
+
+#[cfg(not(windows))]
+pub fn start_directml(_dir: &Path) -> Result<(), String> {
+    Err("DirectML is Windows-only".into())
+}
+
+/// The ONNX Runtime that sherpa-onnx brought into the process.
+/// https://developer.apple.com/library/archive/documentation/System/Conceptual/ManPages_iPhoneOS/man3/dyld.3.html
+#[cfg(target_os = "macos")]
+fn sherpa_runtime() -> Result<std::path::PathBuf, String> {
+    use std::ffi::{c_char, CStr};
+    extern "C" {
+        fn _dyld_image_count() -> u32;
+        fn _dyld_get_image_name(image_index: u32) -> *const c_char;
+    }
+    let _ = sherpa_onnx::onnxruntime_version();
+    // SAFETY: an index past the end gives null; libraries of the bundle are never unloaded, so a
+    // name stays valid.
+    let names = unsafe { (0.._dyld_image_count()).map(|i| _dyld_get_image_name(i)).filter(|p| !p.is_null()) };
+    names
+        .map(|p| unsafe { CStr::from_ptr(p) }.to_string_lossy().into_owned())
+        .find(|p| p.rsplit('/').next().is_some_and(|f| f.starts_with("libonnxruntime") && f.ends_with(".dylib")))
+        .map(Into::into)
+        .ok_or_else(|| "runtime: libonnxruntime.dylib is not loaded".into())
+}
+
+#[cfg(not(native))]
+fn sherpa_runtime() -> Result<std::path::PathBuf, String> {
+    Err("runtime: not on this system".into())
 }

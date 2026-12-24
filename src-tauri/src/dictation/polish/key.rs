@@ -1,5 +1,5 @@
 //! The Anthropic API key: one DPAPI blob in the data folder, readable only by this Windows
-//! account on this computer. The key itself never leaves this module except into the request
+//! account on this computer; on a Mac an item of the login Keychain. The key itself never leaves this module except into the request
 //! header; the UI gets `present` + the last four characters. Backups (`import/backup.rs`) write
 //! a fixed list of files, and this one is not on it.
 
@@ -8,7 +8,9 @@ use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Manager};
 
 use crate::model::ApiKeyStatus;
-use crate::{fsx, logx};
+#[cfg(windows)]
+use crate::fsx;
+use crate::logx;
 
 const FILE: &str = "anthropic.key";
 
@@ -52,6 +54,7 @@ fn status_of(key: Option<&str>) -> ApiKeyStatus {
     ApiKeyStatus { present: key.is_some(), hint }
 }
 
+#[cfg(windows)]
 fn read(path: &Path) -> Option<String> {
     let blob = std::fs::read(path).ok()?;
     let plain = match unprotect(&blob) {
@@ -66,6 +69,7 @@ fn read(path: &Path) -> Option<String> {
     normalize(&key).ok().map(str::to_string)
 }
 
+#[cfg(windows)]
 fn write(path: &Path, key: &str) -> Result<(), String> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).map_err(|e| format!("failed: {e}"))?;
@@ -74,6 +78,7 @@ fn write(path: &Path, key: &str) -> Result<(), String> {
     fsx::write_atomic(path, &blob).map_err(|e| format!("failed: {e}"))
 }
 
+#[cfg(windows)]
 fn remove(path: &Path) -> Result<(), String> {
     match std::fs::remove_file(path) {
         Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(format!("failed: {e}")),
@@ -81,8 +86,51 @@ fn remove(path: &Path) -> Result<(), String> {
     }
 }
 
+// ── Keychain (macOS) ────────────────────────────────────────────────────────
+
+/// The account of the item; the file path is only the name of the slot here.
+#[cfg(target_os = "macos")]
+const SERVICE: &str = "com.liqlip.app";
+
+/// errSecItemNotFound (SecBase.h).
+#[cfg(target_os = "macos")]
+const NOT_FOUND: i32 = -25300;
+
+#[cfg(target_os = "macos")]
+fn account(path: &Path) -> String {
+    path.file_name().unwrap_or_default().to_string_lossy().into_owned()
+}
+
+#[cfg(target_os = "macos")]
+fn read(path: &Path) -> Option<String> {
+    let plain = match security_framework::passwords::get_generic_password(SERVICE, &account(path)) {
+        Ok(p) => p,
+        Err(e) if e.code() == NOT_FOUND => return None,
+        Err(e) => {
+            logx::warn("dictation", &format!("the saved API key cannot be read: {}", e.code()));
+            return None;
+        }
+    };
+    let key = String::from_utf8(plain).ok()?;
+    normalize(&key).ok().map(str::to_string)
+}
+
+#[cfg(target_os = "macos")]
+fn write(path: &Path, key: &str) -> Result<(), String> {
+    security_framework::passwords::set_generic_password(SERVICE, &account(path), key.as_bytes()).map_err(|e| format!("failed: Keychain {}", e.code()))
+}
+
+#[cfg(target_os = "macos")]
+fn remove(path: &Path) -> Result<(), String> {
+    match security_framework::passwords::delete_generic_password(SERVICE, &account(path)) {
+        Err(e) if e.code() != NOT_FOUND => Err(format!("failed: Keychain {}", e.code())),
+        _ => Ok(()),
+    }
+}
+
 // ── DPAPI ───────────────────────────────────────────────────────────────────
 
+#[cfg(windows)]
 fn protect(plain: &[u8]) -> Result<Vec<u8>, String> {
     use windows::core::PCWSTR;
     use windows::Win32::Security::Cryptography::{CryptProtectData, CRYPTPROTECT_UI_FORBIDDEN, CRYPT_INTEGER_BLOB};
@@ -96,6 +144,7 @@ fn protect(plain: &[u8]) -> Result<Vec<u8>, String> {
     }
 }
 
+#[cfg(windows)]
 fn unprotect(blob: &[u8]) -> Result<Vec<u8>, String> {
     use windows::Win32::Security::Cryptography::{CryptUnprotectData, CRYPTPROTECT_UI_FORBIDDEN, CRYPT_INTEGER_BLOB};
     let input = CRYPT_INTEGER_BLOB { cbData: blob.len() as u32, pbData: blob.as_ptr() as *mut u8 };
@@ -109,6 +158,7 @@ fn unprotect(blob: &[u8]) -> Result<Vec<u8>, String> {
 }
 
 /// Copy a DPAPI result and free it (the caller owns `pbData`, LocalFree).
+#[cfg(windows)]
 unsafe fn take(out: windows::Win32::Security::Cryptography::CRYPT_INTEGER_BLOB) -> Vec<u8> {
     use windows::Win32::Foundation::{LocalFree, HLOCAL};
     if out.pbData.is_null() {
@@ -125,6 +175,7 @@ mod tests {
 
     const KEY: &str = "test-key-not-real-0123456789-wxyz";
 
+    #[cfg(windows)]
     #[test]
     fn saved_encrypted_and_read_back() {
         let dir = std::env::temp_dir().join(format!("liqlip-key-{}", std::process::id()));

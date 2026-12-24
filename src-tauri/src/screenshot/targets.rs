@@ -20,6 +20,7 @@
 //! - https://learn.microsoft.com/windows/win32/api/dwmapi/ne-dwmapi-dwmwindowattribute
 //!   (`DWMWA_CLOAKED`, `DWMWA_EXTENDED_FRAME_BOUNDS`)
 
+#[cfg(not(target_os = "macos"))]
 use super::grab::Monitor;
 use crate::model::WinRect;
 use std::time::{Duration, Instant};
@@ -250,7 +251,10 @@ mod win {
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+pub(crate) use crate::mac::grab::enumerate;
+
+#[cfg(not(native))]
 pub(crate) fn enumerate(_m: &Monitor, _cursor: Option<(i32, i32)>) -> Vec<WinRect> {
     Vec::new()
 }

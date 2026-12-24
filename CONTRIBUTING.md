@@ -1,6 +1,6 @@
 # Contributing to Liqlip
 
-Thanks for helping. Liqlip is a clipboard manager and screenshot tool for Windows: capturing,
+Thanks for helping. Liqlip is a clipboard manager and screenshot tool for Windows and macOS: capturing,
 annotating, finding and pasting what you copied or captured. Changes that make that faster, more
 reliable or more private are welcome. Dictation, mockup/studio editors, sync and AI are out of scope.
 
@@ -29,7 +29,9 @@ mock in `src/lib/ipc/mock/`, and URL flags such as `?mock-empty=1`, `?mock-error
 
 ## Checks
 
-Run these before opening a pull request. CI runs the same ones on `windows-latest`.
+Run these before opening a pull request. CI runs the same ones on Windows, and the Rust tests and a
+build on macOS. Windows is the main platform; if you add a Win32 call to a shared module, the Mac needs its
+counterpart in `src-tauri/src/mac/` (see `docs/macos.md`).
 
 ```bash
 pnpm check                                        # must be 0 errors, 0 warnings

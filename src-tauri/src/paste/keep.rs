@@ -62,7 +62,7 @@ pub enum KeepError {
 
 /// Every format of the clipboard; empty = the clipboard is empty.
 pub fn save() -> Result<Vec<Entry>, KeepError> {
-    #[cfg(windows)]
+    #[cfg(native)]
     {
         let (tx, rx) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
@@ -70,7 +70,7 @@ pub fn save() -> Result<Vec<Entry>, KeepError> {
         });
         rx.recv_timeout(READ_LIMIT).unwrap_or(Err(KeepError::Hung))
     }
-    #[cfg(not(windows))]
+    #[cfg(not(native))]
     Err(KeepError::Busy)
 }
 
@@ -89,9 +89,9 @@ pub fn transient_marks() -> Vec<Entry> {
 
 /// Our dictated text is still what is on the clipboard.
 pub fn ours() -> bool {
-    #[cfg(windows)]
+    #[cfg(native)]
     return win::has_mark();
-    #[cfg(not(windows))]
+    #[cfg(not(native))]
     false
 }
 
@@ -143,9 +143,9 @@ pub fn restore_later(entries: Vec<Entry>, target: isize) {
     let ticket = SLOT.lock().put(entries);
     std::thread::spawn(move || {
         std::thread::sleep(RESTORE_AFTER);
-        #[cfg(windows)]
+        #[cfg(native)]
         win::wait_idle(target);
-        #[cfg(not(windows))]
+        #[cfg(not(native))]
         let _ = target;
         // The slot stays locked during the write: a new dictation waits instead of saving a
         // half-restored clipboard.
@@ -158,6 +158,9 @@ pub fn restore_later(entries: Vec<Entry>, target: isize) {
         }
     });
 }
+
+#[cfg(target_os = "macos")]
+use crate::mac::pasteboard as win;
 
 #[cfg(windows)]
 mod win {

@@ -5,6 +5,7 @@ import { initTheme, applyThemePref } from "$lib/theme.svelte";
 import { applyLanguage } from "$lib/i18n/index.svelte";
 import { settingsGet } from "$lib/ipc/commands";
 import { onSettingsChanged } from "$lib/ipc/events";
+import { initPlatform } from "$lib/platform";
 import type { Settings } from "$lib/ipc/types";
 
 function apply(s: Settings): void {
@@ -13,6 +14,7 @@ function apply(s: Settings): void {
 }
 
 export function initAppearance(): void {
+  initPlatform();
   initTheme();
   void settingsGet()
     .then(apply)

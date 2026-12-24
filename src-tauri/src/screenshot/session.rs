@@ -25,13 +25,13 @@
 
 use super::frame::Frame;
 use super::grab::{self, Monitor};
-use super::{commit, qao, targets, ScreenshotState};
+use super::{commit, qao, targets, windows, ScreenshotState};
 use crate::model::{HudKind, MonitorFrame, Rect, ScreenshotSettings, ShotMode, ShotPoint, ShotSession, ShotSessionMode, ShotStage, WinRect};
-use crate::store::SourceApp;
+use crate::store::{SourceApp, LIQ_BASE};
 use crate::{events, logx, picker, settings};
 use std::sync::{mpsc, Arc};
 use std::time::{Duration, Instant};
-use tauri::{AppHandle, Manager, PhysicalPosition, PhysicalSize};
+use tauri::{AppHandle, Manager};
 
 /// Cursor-follow period while the overlay selects.
 const FOLLOW_TICK: Duration = Duration::from_millis(16);
@@ -210,7 +210,7 @@ impl SessionState {
 
 /// `http://liq.localhost/shot/<session>/<index>.bmp` (§18.3).
 pub(crate) fn frame_url(session: i64, index: usize) -> String {
-    format!("http://liq.localhost/shot/{session}/{index}.bmp")
+    format!("{LIQ_BASE}/shot/{session}/{index}.bmp")
 }
 
 fn with_state<T>(app: &AppHandle, f: impl FnOnce(&mut SessionState) -> T) -> Option<T> {
@@ -605,7 +605,7 @@ fn read_trees(app: &AppHandle, id: i64) {
 /// foreground window (any: the desktop, the settings window); the source app only for an
 /// application window (`paste::focus::target_for` — never ours, the desktop or the taskbar).
 /// Unlike `capture_target` this never changes the shelf's paste target.
-#[cfg(windows)]
+#[cfg(native)]
 fn focus_context(app: &AppHandle) -> (Option<isize>, Option<SourceApp>) {
     use crate::paste::focus;
     let mut fg = focus::foreground();
@@ -626,7 +626,7 @@ fn focus_context(app: &AppHandle) -> (Option<isize>, Option<SourceApp>) {
 
 /// How long a trigger waits for a foreground window when there is none (a focus hand-off in
 /// flight).
-#[cfg(windows)]
+#[cfg(native)]
 const FG_SETTLE: Duration = Duration::from_millis(200);
 
 /// Taskbar surfaces (the notification area and its overflow flyouts, Windows 10 and 11). The
@@ -677,19 +677,19 @@ pub(crate) fn is_work_window(w: &WindowFacts) -> bool {
         && !crate::paste::focus::is_shell_class(&w.class)
 }
 
-#[cfg(not(windows))]
+#[cfg(not(native))]
 fn focus_context(_app: &AppHandle) -> (Option<isize>, Option<SourceApp>) {
     (None, None)
 }
 
-#[cfg(windows)]
+#[cfg(native)]
 fn give_focus(h: isize) {
     if !crate::paste::focus::bring_to_front(h, FOCUS_WAIT) {
         logx::warn("screenshot", "focus not given back (the window is gone, minimized or refused)");
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(not(native))]
 fn give_focus(_h: isize) {}
 
 /// Hide an open shelf at once, without giving focus anywhere (the overlay takes it next).
@@ -715,13 +715,11 @@ fn hide_hud(app: &AppHandle) -> bool {
 /// apply `WM_DPICHANGED`'s suggested rect during the first move; the size and the second move
 /// then set the exact geometry (as `picker::apply_geometry`).
 fn place(w: &tauri::WebviewWindow, m: &Monitor) {
-    let _ = w.set_position(PhysicalPosition::new(m.x, m.y));
-    let _ = w.set_size(PhysicalSize::new(m.width.max(1) as u32, m.height.max(1) as u32));
-    let _ = w.set_position(PhysicalPosition::new(m.x, m.y));
+    windows::place(w, windows::PxRect { x: m.x, y: m.y, w: m.width, h: m.height });
 }
 
 fn capture_hwnd(w: &tauri::WebviewWindow) -> isize {
-    w.hwnd().map(|h| h.0 as isize).unwrap_or(0)
+    windows::hwnd(w).unwrap_or(0)
 }
 
 /// The session `id` is open. A window call posted to a busy main thread may run after its caller
@@ -759,7 +757,7 @@ fn show_overlay(app: &AppHandle, id: i64, m: &Monitor) -> bool {
 
 /// The overlay takes the keys (Esc, Enter): make sure it really is the foreground window — Windows
 /// may refuse the first request (`liqlip --capture` from a script, a capture after a countdown).
-#[cfg(windows)]
+#[cfg(native)]
 fn confirm_focus(app: &AppHandle) {
     let h = app.get_webview_window(events::CAPTURE).map(|w| capture_hwnd(&w)).unwrap_or(0);
     if h != 0 && !crate::paste::focus::bring_to_front(h, OVERLAY_FOCUS_WAIT) {
@@ -767,7 +765,7 @@ fn confirm_focus(app: &AppHandle) {
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(not(native))]
 fn confirm_focus(_app: &AppHandle) {}
 
 fn move_overlay(app: &AppHandle, id: i64, m: &Monitor) {
@@ -963,7 +961,13 @@ mod win {
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+mod win {
+    pub use crate::mac::shell::{hide, is_desktop_window, is_tray_click_window, is_visible, last_work_window, mouse_button_down};
+    pub use crate::mac::window::frozen_screen as apply_toolwindow;
+}
+
+#[cfg(not(native))]
 mod win {
     pub fn is_desktop_window(_h: isize) -> bool {
         false
@@ -1030,7 +1034,7 @@ mod tests {
         s.remember("B", Rect { x: 5.0, y: 6.0, w: 7.0, h: 8.0 });
         let p = s.session().unwrap();
         assert_eq!((p.id, p.mode, p.monitor.index, p.monitor.id.as_str()), (id, ShotSessionMode::Region, 0, "A"));
-        assert_eq!(p.monitor.frame_url, "http://liq.localhost/shot/1/0.bmp");
+        assert_eq!(p.monitor.frame_url, format!("{LIQ_BASE}/shot/1/0.bmp"));
         assert_eq!((p.monitor.x, p.monitor.width, p.monitor.scale), (-100, 100, 1.25));
         assert_eq!(p.last_region, None, "the last region belongs to another monitor");
         assert_eq!(p.windows.len(), 1);
@@ -1042,7 +1046,7 @@ mod tests {
         assert!(p.windows.is_empty(), "its tree is not read yet");
         assert_eq!(p.cursor, Some(ShotPoint { x: 0, y: 10 }), "clamped into the frame");
         assert_eq!(p.last_region, Some(Rect { x: 5.0, y: 6.0, w: 7.0, h: 8.0 }));
-        assert_eq!(p.monitor.frame_url, "http://liq.localhost/shot/1/1.bmp");
+        assert_eq!(p.monitor.frame_url, format!("{LIQ_BASE}/shot/1/1.bmp"));
         // Frames are served only for the open session.
         assert!(s.frame(id, 1).is_some());
         assert!(s.frame(id, 2).is_none() && s.frame(id + 1, 0).is_none());

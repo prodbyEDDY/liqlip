@@ -3,6 +3,7 @@
 import type { TranslationKey } from "$lib/i18n/en";
 import type { DictationErrorCode, DictationTrigger, HotkeySettings, PolishPreset, Replacement, SttModel, SttModelState } from "$lib/ipc/types";
 import { ALL_HOTKEY_ACTIONS, type HotkeyAction } from "../logic";
+import { globalKeycap, isMac } from "$lib/platform";
 
 // ── errors ───────────────────────────────────────────────────────────────────
 
@@ -199,7 +200,7 @@ export function percent(received: number, size: number): number {
 
 export const TRIGGERS_MAX = 8;
 /** One-click triggers; the mouse and F13 ones cannot be typed on most keyboards. */
-export const QUICK_TRIGGERS: readonly string[] = ["RAlt", "RCtrl", "Mouse4", "Mouse5", "F13"];
+export const QUICK_TRIGGERS: readonly string[] = ["RAlt", isMac ? "RWin" : "RCtrl", "Mouse4", "Mouse5", "F13"];
 
 const NAMED = new Set(["LCtrl", "RCtrl", "LAlt", "RAlt", "LShift", "RShift", "LWin", "RWin", "Mouse4", "Mouse5", "MouseMiddle"]);
 
@@ -211,7 +212,7 @@ export function triggerParts(input: string): TriggerPart[] {
     .split(" + ")
     .map((p) => p.trim())
     .filter(Boolean)
-    .map((p) => (NAMED.has(p) ? { key: `settings.dict.key.${p}` as TranslationKey } : { text: p === "Super" ? "Win" : p }));
+    .map((p) => (NAMED.has(p) ? { key: `settings.dict.key.${p}` as TranslationKey } : { text: globalKeycap(p) }));
 }
 
 export type TriggerIssue = { kind: "duplicate" } | { kind: "hotkey"; action: HotkeyAction } | { kind: "typing" } | { kind: "limit" };

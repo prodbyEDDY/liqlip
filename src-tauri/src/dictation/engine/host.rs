@@ -3,6 +3,7 @@
 
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Write};
+#[cfg(windows)]
 use std::os::windows::process::CommandExt;
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -18,6 +19,7 @@ use super::wire::{self, Frame, FromWorker, LoadSpec, Placement, ToWorker};
 use super::StreamUpdate;
 use crate::model::{DictationDevice, DictationErrorCode};
 
+#[cfg(windows)]
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 /// A 3 GB model from a slow disk.
 const LOAD_TIMEOUT: Duration = Duration::from_secs(180);
@@ -169,7 +171,10 @@ impl Shared {
     fn run(self: Arc<Self>, spec: LoadSpec, launch: Launch, inbox: Receiver<Out>) {
         let started = Instant::now();
         let mut child = match launch(&spec).and_then(|mut c| {
-            c.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).creation_flags(CREATE_NO_WINDOW).spawn()
+            c.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
+            #[cfg(windows)]
+            c.creation_flags(CREATE_NO_WINDOW);
+            c.spawn()
         }) {
             Ok(c) => c,
             Err(e) => {

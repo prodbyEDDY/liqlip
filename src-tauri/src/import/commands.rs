@@ -117,7 +117,13 @@ fn local_now() -> (u16, u16, u16, u16, u16, u16) {
     (t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond)
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+fn local_now() -> (u16, u16, u16, u16, u16, u16) {
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64);
+    crate::mac::locale::local(now).unwrap_or((2026, 1, 1, 0, 0, 0))
+}
+
+#[cfg(not(native))]
 fn local_now() -> (u16, u16, u16, u16, u16, u16) {
     (2026, 1, 1, 0, 0, 0)
 }

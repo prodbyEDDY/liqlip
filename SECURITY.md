@@ -36,7 +36,7 @@ Liqlip goes online only for dictation, which is off by default:
   clipboard history and screenshots are never sent. Opening the connection early sends no text and
   no key.
 
-The API key is encrypted with Windows DPAPI for the current user, is never shown again in full,
+The API key is encrypted with Windows DPAPI for the current user (on a Mac it is in the Keychain), is never shown again in full,
 and is kept out of settings, backups and logs.
 
 ## Supported versions

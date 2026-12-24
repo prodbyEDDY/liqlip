@@ -2,11 +2,12 @@
 //! Errors: `Err("<code>: …")` with code `not_found | busy | invalid | failed`.
 
 use super::machine::{Event, Phase};
-use super::{dispatch_wait, win, PICKER};
-use crate::events;
+#[cfg(not(target_os = "macos"))]
+use super::win;
+use super::{dispatch_wait, PICKER};
 use crate::model::{MonitorInfo, TargetInfo};
 use std::time::Duration;
-use tauri::{AppHandle, Manager};
+use tauri::AppHandle;
 
 /// Close the shelf (Esc); `restoreFocus` returns focus to the window it was summoned from
 /// (only while the shelf still holds focus). Idempotent.
@@ -60,8 +61,24 @@ pub async fn monitors_list(app: AppHandle) -> Result<Vec<MonitorInfo>, String> {
         .map_err(|e| format!("failed: {e}"))?
 }
 
+/// On a Mac the ids are the display UUIDs the shelf itself uses (`picker::monitors`).
+#[cfg(target_os = "macos")]
+fn list_monitors(_: &AppHandle) -> Result<Vec<MonitorInfo>, String> {
+    let info = |s: crate::mac::geo::Screen| MonitorInfo {
+        primary: s.display.primary,
+        width: i64::from(s.display.px.w),
+        height: i64::from(s.display.px.h),
+        scale: s.display.scale,
+        id: s.display.uuid,
+        name: s.name,
+    };
+    Ok(crate::mac::geo::screens().into_iter().map(info).collect())
+}
+
+#[cfg(not(target_os = "macos"))]
 fn list_monitors(app: &AppHandle) -> Result<Vec<MonitorInfo>, String> {
-    let w = app.get_webview_window(events::PICKER).ok_or("failed: picker window missing")?;
+    use tauri::Manager;
+    let w = app.get_webview_window(crate::events::PICKER).ok_or("failed: picker window missing")?;
     let mons = w.available_monitors().map_err(|e| format!("failed: {e}"))?;
     let primary = w.primary_monitor().map_err(|e| format!("failed: {e}"))?;
     let names = win::monitor_friendly_names();

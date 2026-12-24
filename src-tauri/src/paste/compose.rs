@@ -299,7 +299,7 @@ pub(crate) mod tests {
         );
         assert_eq!(
             content(compose(&[files(3, &["C:\\a", "C:\\b"])], PasteMode::Plain, "", false)),
-            Content::Text { text: "C:\\a\r\nC:\\b".into(), html: None, rtf: None }
+            Content::Text { text: if cfg!(windows) { "C:\\a\r\nC:\\b" } else { "C:\\a\nC:\\b" }.into(), html: None, rtf: None }
         );
         assert_eq!(content(compose(&[image(2)], PasteMode::Plain, "", false)), Content::Image { png_path: "C:\\data\\media\\2.png".into() });
     }

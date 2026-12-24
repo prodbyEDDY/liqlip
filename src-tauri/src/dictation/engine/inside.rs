@@ -86,7 +86,11 @@ fn likely() -> Vec<String> {
     all
 }
 
+#[cfg(target_os = "macos")]
+use crate::mac::locale::keyboards;
+
 /// Languages of the keyboard layouts, the one in use first.
+#[cfg(windows)]
 fn keyboards() -> Vec<String> {
     use windows::Win32::Globalization::LCIDToLocaleName;
     use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyboardLayout, GetKeyboardLayoutList, HKL};

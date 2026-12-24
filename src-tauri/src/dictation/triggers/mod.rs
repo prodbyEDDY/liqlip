@@ -4,8 +4,10 @@
 //! hooks. Three threads: the hook thread decides, `jobs` does the quick work (mask key, hook
 //! set-up, recorder events), `session` runs `session::on_trigger`, which may take its time.
 
-mod engine;
-mod grammar;
+pub(crate) mod engine;
+pub(crate) mod grammar;
+#[cfg(target_os = "macos")]
+use crate::mac::triggers as native;
 #[cfg(windows)]
 mod native;
 
@@ -41,8 +43,8 @@ struct Want {
     recording: Option<u64>,
 }
 
-static SESSION: AtomicBool = AtomicBool::new(false);
-static RECORDING: AtomicBool = AtomicBool::new(false);
+pub(crate) static SESSION: AtomicBool = AtomicBool::new(false);
+pub(crate) static RECORDING: AtomicBool = AtomicBool::new(false);
 static STOPPED: AtomicBool = AtomicBool::new(false);
 static WANT: Mutex<Want> = Mutex::new(Want { triggers: Vec::new(), recording: None });
 static SYNC: Mutex<()> = Mutex::new(());
@@ -156,7 +158,7 @@ fn sync() -> Result<(), String> {
     drop(want);
     let is_mouse = |t: &Trigger| matches!(t.main, Some(Code::Mouse(_)));
     let session = live && SESSION.load(Ordering::SeqCst);
-    #[cfg(windows)]
+    #[cfg(native)]
     return native::apply(
         native::Need {
             keyboard: recording.is_some() || session || triggers.iter().any(|(t, _)| !is_mouse(t)),
@@ -166,7 +168,7 @@ fn sync() -> Result<(), String> {
         },
         jobs,
     );
-    #[cfg(not(windows))]
+    #[cfg(not(native))]
     {
         let _ = (jobs, recording, triggers, is_mouse, session);
         Ok(())

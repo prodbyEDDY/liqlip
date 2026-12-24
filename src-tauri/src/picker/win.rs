@@ -266,7 +266,26 @@ mod imp {
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+mod imp {
+    use super::Rect;
+    use crate::mac::{geo, shell};
+    pub use crate::mac::shell::{
+        allow_running_instance_foreground, apply_toolwindow, cursor_pos, foreground, hide, is_own_process, is_shell_tray, is_visible, is_window, mouse_buttons_down,
+        root_window_at, set_foreground, show_no_activate,
+    };
+
+    pub fn display_signature(screen: &Rect) -> [i32; 14] {
+        shell::display_signature(((screen.left + screen.right) / 2, (screen.top + screen.bottom) / 2))
+    }
+
+    /// Display UUID → "Studio Display".
+    pub fn monitor_friendly_names() -> std::collections::HashMap<String, String> {
+        geo::screens().into_iter().map(|s| (s.display.uuid, s.name)).collect()
+    }
+}
+
+#[cfg(not(native))]
 mod imp {
     use super::{Hwnd, Rect};
     use std::collections::HashMap;

@@ -19,6 +19,7 @@
 //!   application calls this function")
 //! - https://learn.microsoft.com/windows/win32/api/dwmapi/nf-dwmapi-dwmflush
 
+#[cfg(not(target_os = "macos"))]
 use super::frame::Frame;
 
 /// One monitor: physical px of the virtual screen.
@@ -65,8 +66,11 @@ pub(crate) fn sorted(mut monitors: Vec<Monitor>) -> Vec<Monitor> {
     monitors
 }
 
-#[cfg(windows)]
+#[cfg(native)]
 pub(crate) use win::{cursor_pos, dwm_flush, grab, monitors, window_bounds};
+
+#[cfg(target_os = "macos")]
+use crate::mac::grab as win;
 
 #[cfg(windows)]
 mod win {
@@ -210,21 +214,21 @@ mod win {
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(not(native))]
 pub(crate) fn monitors() -> Vec<Monitor> {
     Vec::new()
 }
-#[cfg(not(windows))]
+#[cfg(not(native))]
 pub(crate) fn cursor_pos() -> Option<(i32, i32)> {
     None
 }
-#[cfg(not(windows))]
+#[cfg(not(native))]
 pub(crate) fn dwm_flush() {}
-#[cfg(not(windows))]
+#[cfg(not(native))]
 pub(crate) fn window_bounds(_hwnd: isize) -> Option<(i32, i32, i32, i32)> {
     None
 }
-#[cfg(not(windows))]
+#[cfg(not(native))]
 pub(crate) fn grab(_m: &Monitor) -> Result<Frame, String> {
     Err("failed: screen capture is Windows-only".into())
 }

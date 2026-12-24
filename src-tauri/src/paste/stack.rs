@@ -214,7 +214,7 @@ fn empty() -> PasteOutcome {
 /// popover) → the remembered target through the shelf flow; otherwise the CURRENT foreground
 /// window, without the shelf.
 fn origin_and_target(app: &AppHandle) -> (Origin, Option<focus::Target>) {
-    #[cfg(windows)]
+    #[cfg(native)]
     {
         let fg = focus::foreground();
         if focus::picker_hwnd(app) == Some(fg) {
@@ -222,7 +222,7 @@ fn origin_and_target(app: &AppHandle) -> (Origin, Option<focus::Target>) {
         }
         (Origin::Foreground, focus::target_for(app, fg))
     }
-    #[cfg(not(windows))]
+    #[cfg(not(native))]
     {
         let _ = app;
         (Origin::Foreground, None)

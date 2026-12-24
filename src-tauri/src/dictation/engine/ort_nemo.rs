@@ -104,7 +104,7 @@ fn session(path: &Path, target: Target, threads: usize, dims: &[(String, i64)]) 
             // as fast (docs/dictation.md §4).
             .with_config_entry("ep.dml.disable_graph_fusion", "1")
             .map_err(err)?
-            .with_execution_providers([ort::ep::DirectML::default().with_device_id(adapter).build().error_on_failure()])
+            .with_execution_providers([gpu_provider(adapter)])
             .map_err(err)?;
         for (name, size) in dims {
             b = b.with_dimension_override(name, *size).map_err(err)?;
@@ -112,6 +112,17 @@ fn session(path: &Path, target: Target, threads: usize, dims: &[(String, i64)]) 
     }
     b.commit_from_file(path)
         .map_err(|e| format!("{}: {e}", path.file_name().unwrap_or_default().to_string_lossy()))
+}
+
+#[cfg(windows)]
+fn gpu_provider(adapter: i32) -> ort::ep::ExecutionProviderDispatch {
+    ort::ep::DirectML::default().with_device_id(adapter).build().error_on_failure()
+}
+
+/// Never asked for: `gpu::best` finds no card here.
+#[cfg(not(windows))]
+fn gpu_provider(_adapter: i32) -> ort::ep::ExecutionProviderDispatch {
+    ort::ep::CPU::default().build()
 }
 
 fn is_i64(ty: &ValueType) -> bool {

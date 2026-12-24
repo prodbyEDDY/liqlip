@@ -9,6 +9,7 @@
 import type { TranslationKey } from "./en";
 import { interpolate, type Vars } from "./format";
 import type { Language } from "$lib/ipc/types";
+import { isMac } from "$lib/platform";
 
 export type { TranslationKey };
 export type Locale = "en" | "ru";
@@ -22,7 +23,8 @@ const loaded = new Map<Locale, Dictionary>();
 async function loadLocale(loc: Locale): Promise<Dictionary> {
   const hit = loaded.get(loc);
   if (hit) return hit;
-  const d: Dictionary = loc === "ru" ? (await import("./ru")).ru : (await import("./en")).en;
+  const common: Dictionary = loc === "ru" ? (await import("./ru")).ru : (await import("./en")).en;
+  const d = isMac ? (await import("./mac")).forMac(loc, common) : common;
   loaded.set(loc, d);
   return d;
 }

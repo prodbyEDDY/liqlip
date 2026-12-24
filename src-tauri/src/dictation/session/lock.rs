@@ -27,12 +27,15 @@ pub fn is_locked() -> bool {
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+pub use crate::mac::app::is_locked;
+
+#[cfg(not(native))]
 pub fn is_locked() -> bool {
     false
 }
 
-#[cfg(all(test, windows))]
+#[cfg(all(test, native))]
 mod tests {
     #[test]
     fn the_query_is_stable() {

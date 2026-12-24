@@ -73,12 +73,7 @@ impl Default for Settings {
             },
             privacy: PrivacySettings {
                 respect_markers: true,
-                ignored_apps: vec![
-                    "keepass.exe".into(),
-                    "keepassxc.exe".into(),
-                    "1password.exe".into(),
-                    "bitwarden.exe".into(),
-                ],
+                ignored_apps: DEFAULT_IGNORED.iter().map(|s| s.to_string()).collect(),
                 secret_patterns: true,
             },
             stack: StackSettings { newline_after_paste: false },
@@ -162,14 +157,21 @@ impl Default for DictationSettings {
     }
 }
 
+/// Password managers: they usually mark their copies, this catches the rest.
+#[cfg(not(target_os = "macos"))]
+const DEFAULT_IGNORED: [&str; 4] = ["keepass.exe", "keepassxc.exe", "1password.exe", "bitwarden.exe"];
+#[cfg(target_os = "macos")]
+const DEFAULT_IGNORED: [&str; 5] = ["Passwords.app", "Keychain Access.app", "KeePassXC.app", "1Password.app", "Bitwarden.app"];
+
 /// `hotkeys.shotRegion` default (W5) — also the `serde(default)` of the field in `model.rs`.
 pub(crate) fn default_shot_region() -> String {
-    "PrtSc".into()
+    // A Mac keyboard has no PrtSc; ⌘⇧3 and ⌘⇧4 are the system's own screenshots.
+    if cfg!(target_os = "macos") { "Alt + Shift + 4" } else { "PrtSc" }.into()
 }
 
 /// `hotkeys.shotScreen` default (W5) — also the `serde(default)` of the field in `model.rs`.
 pub(crate) fn default_shot_screen() -> String {
-    "Ctrl + PrtSc".into()
+    if cfg!(target_os = "macos") { "Alt + Shift + 3" } else { "Ctrl + PrtSc" }.into()
 }
 
 /// `hotkeys.dictationLast` default — also the `serde(default)` of the field in `model.rs`.
@@ -794,11 +796,14 @@ pub async fn pick_exe(app: AppHandle) -> Result<Option<String>, String> {
     use tauri_plugin_dialog::DialogExt;
     let lang = i18n_native::resolve(get(&app).general.language);
     let (tx, rx) = tokio::sync::oneshot::channel();
+    #[cfg_attr(target_os = "macos", allow(unused_mut))]
     let mut dialog = app
         .dialog()
         .file()
         .set_title(i18n_native::tr(lang, i18n_native::Key::PickExeTitle))
-        .add_filter(i18n_native::tr(lang, i18n_native::Key::PickExeFilter), &["exe"]);
+        .add_filter(i18n_native::tr(lang, i18n_native::Key::PickExeFilter), &[if cfg!(target_os = "macos") { "app" } else { "exe" }]);
+    #[cfg(target_os = "macos")]
+    let mut dialog = dialog.set_directory("/Applications");
     if let Some(win) = app.get_webview_window(events::SETTINGS) {
         dialog = dialog.set_parent(&win);
     }
@@ -884,7 +889,15 @@ mod tests {
     #[test]
     fn defaults_match_fixture() {
         let fixture = include_str!("../../tests/fixtures/settings.default.json");
-        let expected: Value = serde_json::from_str(fixture).unwrap();
+        #[cfg_attr(not(target_os = "macos"), allow(unused_mut))]
+        let mut expected: Value = serde_json::from_str(fixture).unwrap();
+        // The fixture pins Windows; these are all a Mac changes.
+        #[cfg(target_os = "macos")]
+        {
+            expected["hotkeys"]["shotRegion"] = "Alt + Shift + 4".into();
+            expected["hotkeys"]["shotScreen"] = "Alt + Shift + 3".into();
+            expected["privacy"]["ignoredApps"] = serde_json::json!(DEFAULT_IGNORED);
+        }
         assert_eq!(serde_json::to_value(Settings::default()).unwrap(), expected);
     }
 
@@ -905,7 +918,7 @@ mod tests {
         assert_eq!(s.hotkeys.summon, "Ctrl + Shift + Space");
         assert_eq!(s.hotkeys.stack_next, "");
         assert_eq!(s.hotkeys.pause_toggle, "Alt + Shift + P");
-        assert_eq!((s.hotkeys.shot_region.as_str(), s.hotkeys.shot_screen.as_str()), ("PrtSc", "Ctrl + PrtSc"));
+        assert_eq!((s.hotkeys.shot_region.clone(), s.hotkeys.shot_screen.clone()), (default_shot_region(), default_shot_screen()));
         assert_eq!((s.hotkeys.shot_window.as_str(), s.hotkeys.shot_repeat.as_str(), s.hotkeys.shot_text.as_str()), ("", "", ""));
         assert_eq!(s.storage.retention, Retention::Year1);
         assert!(!s.storage.types.code && !s.storage.types.image, "the user's type toggles stay");
@@ -1177,7 +1190,7 @@ mod tests {
         next.shot_region = "Ctrl + Shift + 4".into();
         next.shot_text = "Ctrl + Shift + T".into();
         revert_hotkey(&mut next, &prev, "hotkeys.shotRegion");
-        assert_eq!(next.shot_region, "PrtSc");
+        assert_eq!(next.shot_region, default_shot_region());
         assert_eq!(next.shot_text, "Ctrl + Shift + T");
     }
 }

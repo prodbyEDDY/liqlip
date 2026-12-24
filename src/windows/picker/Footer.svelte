@@ -88,12 +88,12 @@
           <span class="hint hint--second"><Kbd>{t("picker.v12.mouse.ctrl")}</Kbd><span class="hint__label">{t("picker.v12.hint.selectMany")}</span></span>
         {/if}
       {:else}
-        <span class="hint hint--actions"><Kbd>Ctrl K</Kbd><span class="hint__label">{t("picker.hint.actions")}</span></span>
+        <span class="hint hint--actions"><Kbd>{keyLabel("Ctrl K")}</Kbd><span class="hint__label">{t("picker.hint.actions")}</span></span>
         {#if many}
           <span class="hint hint--second"><Kbd>Esc</Kbd><span class="hint__label">{t("picker.v12.hint.deselect")}</span></span>
         {:else}
           <!-- While something is typed Space is a space: the preview is on Ctrl+Y. -->
-          <span class="hint hint--second"><Kbd>{shelf.draft ? "Ctrl Y" : keyLabel("Space")}</Kbd><span class="hint__label">{t("picker.hint.preview")}</span></span>
+          <span class="hint hint--second"><Kbd>{keyLabel(shelf.draft ? "Ctrl Y" : "Space")}</Kbd><span class="hint__label">{t("picker.hint.preview")}</span></span>
           {#if feed.mode === "clips"}
             <span class="hint hint--second"><Kbd>{keyLabel("⇧ ↵")}</Kbd><span class="hint__label">{t("picker.hint.plain")}</span></span>
           {/if}

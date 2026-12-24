@@ -6,7 +6,7 @@
 pub mod audio;
 pub mod engine;
 mod insert;
-mod mute;
+pub(crate) mod mute;
 pub mod overlay;
 pub mod polish;
 pub mod session;

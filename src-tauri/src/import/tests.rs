@@ -215,7 +215,7 @@ fn lt_probe_counts_what_will_be_imported() {
     assert_eq!((p.clips, p.favorites, p.folders), (20, 4, 5));
     // Retention "forever": the ancient history row counts too.
     assert_eq!(lt::probe(&fx.db, None).unwrap().clips, 21);
-    assert_eq!(lt::default_db(Path::new("C:\\R")), Path::new("C:\\R\\com.liquidtools.app\\clipboard\\clipboard.db"));
+    assert_eq!(lt::default_db(Path::new("R")), Path::new("R").join("com.liquidtools.app").join("clipboard").join("clipboard.db"));
 }
 
 #[test]

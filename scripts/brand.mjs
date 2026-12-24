@@ -10,6 +10,8 @@
 //   public/brand/logo-light.svg · logo-dark.svg  the mark for the UI (light / dark theme)
 //   src-tauri/icons/{icon.ico,icon.png,32x32.png,64x64.png,128x128.png,128x128@2x.png}
 //                                                via `tauri icon` (v2.tauri.app/develop/icons)
+//   src-tauri/icons/icon.icns                    the Mac icon: the same tile with the margin of
+//                                                Apple's icon grid (824 of 1024)
 //   src-tauri/icons/tray/<px>.png · <px>-paused.png   tray glyphs, black on transparent,
 //                                                one per tray size (100 %…300 % scaling)
 //   src-tauri/icons/nsis-sidebar.bmp             NSIS Welcome/Finish bitmap (164 × 314)
@@ -215,10 +217,12 @@ function logoSvg(fill, size = 1024) {
   return svgDoc(size, "0 0 24 24", markSvg(MASTER, fill, { extent: 24 }));
 }
 
-function appIconSvg() {
+/** `side`: the tile inside the 1024 px canvas (Windows fills it, a Mac leaves a margin). */
+function appIconSvg(side = 1024) {
   const S = 1024;
-  const tile = contourToPath(roundRect(0, 0, S, S, S * TILE_RADIUS, K_SQUIRCLE));
-  const unit = (S * MARK_BOX) / 24;
+  const edge = (S - side) / 2;
+  const tile = contourToPath(roundRect(edge, edge, S - edge, S - edge, side * TILE_RADIUS, K_SQUIRCLE));
+  const unit = (side * MARK_BOX) / 24;
   const off = (S - 24 * unit) / 2;
   return svgDoc(
     S,
@@ -356,12 +360,18 @@ function main() {
     copyFileSync(renderPng(tmp, "logo", logoSvg("#000000"), 1024), join(root, "design", "logo-1024.png"));
     copyFileSync(renderPng(tmp, "app", appIconSvg(), 1024), join(root, "design", "app-icon-1024.png"));
 
-    // App icon set. `tauri icon` also emits macOS/AppX/mobile files — Liqlip is
-    // Windows-only, so only the desktop PNGs and the ICO are kept.
+    // App icon set. `tauri icon` also emits AppX/mobile files: only the desktop PNGs, the ICO
+    // and (from its own drawing) the ICNS are kept.
     const set = join(tmp, "set");
     tauriIcon(join(root, "design", "app-icon.svg"), ["-o", set]);
     const keep = ["icon.ico", "icon.png", "32x32.png", "64x64.png", "128x128.png", "128x128@2x.png"];
     for (const f of keep) copyFileSync(join(set, f), join(icons, f));
+
+    const macSvg = join(tmp, "app-mac.svg");
+    const macSet = join(tmp, "set-mac");
+    writeFileSync(macSvg, appIconSvg(824));
+    tauriIcon(macSvg, ["-o", macSet]);
+    copyFileSync(join(macSet, "icon.icns"), join(icons, "icon.icns"));
 
     // Tray glyphs (black; tray.rs recolours them white for a dark taskbar).
     const trayDir = join(icons, "tray");

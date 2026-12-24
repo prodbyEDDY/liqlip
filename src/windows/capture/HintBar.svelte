@@ -6,6 +6,7 @@
   // off the area (`hintSide`); `null` hides it. Never takes the pointer. On a narrow monitor the
   // row wraps onto a second line, centred (W7-R4).
   import Kbd from "$lib/components/Kbd.svelte";
+  import { keycap } from "$lib/platform";
   import { t } from "$lib/i18n/index.svelte";
 
   interface Props {
@@ -33,7 +34,7 @@
 <div class="hints" class:hints--top={side === "top"} class:hints--hidden={side === null} aria-hidden={side === null}>
   {#if mode === "pick"}<span class="hints__lead">{text ? t("capture.hint.selectText") : t("capture.hint.select")}</span>{/if}
   {#each keys as [k, label] (k)}
-    <span class="hint"><Kbd size="sm">{k}</Kbd><span class="hint__label">{label}</span></span>
+    <span class="hint"><Kbd size="sm">{keycap(k)}</Kbd><span class="hint__label">{label}</span></span>
   {/each}
 </div>
 

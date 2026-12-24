@@ -204,7 +204,15 @@ pub(crate) fn stamp_of(unix_ms: i64) -> Stamp {
     local.unwrap_or_else(|| utc_stamp(unix_ms))
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+pub(crate) fn stamp_of(unix_ms: i64) -> Stamp {
+    match crate::mac::locale::local(unix_ms) {
+        Some((year, month, day, hour, minute, second)) => Stamp { year, month, day, hour, minute, second },
+        None => utc_stamp(unix_ms),
+    }
+}
+
+#[cfg(not(native))]
 pub(crate) fn stamp_of(unix_ms: i64) -> Stamp {
     utc_stamp(unix_ms)
 }

@@ -16,8 +16,8 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 use tauri::{AppHandle, Manager};
-use windows::core::HSTRING;
-use windows::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
+#[cfg(windows)]
+use windows::{core::HSTRING, Win32::Storage::FileSystem::GetDiskFreeSpaceExW};
 
 const READY: &str = ".complete";
 const DELETED: &str = ".delete";
@@ -64,11 +64,24 @@ pub fn received(partial: &Path, files: &[RemoteFile]) -> u64 {
     files.iter().map(|f| len(&partial.join(f.name)).min(f.size)).sum()
 }
 
+#[cfg(windows)]
 pub fn free_space(dir: &Path) -> Option<u64> {
     let mut free = 0u64;
     // SAFETY: the path outlives the call and `free` is a valid out pointer.
     unsafe { GetDiskFreeSpaceExW(&HSTRING::from(dir.as_os_str()), Some(&mut free), None, None) }.ok()?;
     Some(free)
+}
+
+/// https://developer.apple.com/library/archive/documentation/System/Conceptual/ManPages_iPhoneOS/man3/statvfs.3.html
+#[cfg(not(windows))]
+pub fn free_space(dir: &Path) -> Option<u64> {
+    use std::os::unix::ffi::OsStrExt;
+    let path = std::ffi::CString::new(dir.as_os_str().as_bytes()).ok()?;
+    // SAFETY: a NUL-terminated path and an out-structure that is plain data.
+    unsafe {
+        let mut s: libc::statvfs = std::mem::zeroed();
+        (libc::statvfs(path.as_ptr(), &mut s) == 0).then(|| s.f_bavail as u64 * s.f_frsize as u64)
+    }
 }
 
 /// An antivirus (or the search indexer) opens fresh files for a moment, and Windows refuses to
