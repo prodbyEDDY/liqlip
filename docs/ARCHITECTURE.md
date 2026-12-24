@@ -204,7 +204,7 @@ Alt+Tab, а tao пересчитывает `GWL_EXSTYLE` из своих фла�
 `synchronous = NORMAL` · `foreign_keys = ON` · `secure_delete = FAST` ·
 `journal_size_limit = 16 МБ` · `temp_store = MEMORY` · `cache_size = -8000` (8 МиБ кэша страниц, v1.2) →
 функция `liq_icontains` → (маркер `.check` → `quick_check`) →
-миграции (+ идемпотентный покрывающий индекс `idx_clips_app_live ON clips(app_id, deleted_at) WHERE deleted_at IS NULL AND app_id IS NOT NULL` без подъёма `user_version`, v1.2) → ремонт инварианта `fav_order` → `PRAGMA optimize = 0x10002`. Одно соединение под
+миграции → дополнения v1.2 без подъёма `user_version` (`schema.rs::ADDITIONS`, ниже) → ремонт инвариантов ручного порядка (`fav_order` у избранного, `folder_order` у записей папок) → `PRAGMA optimize = 0x10002`. Одно соединение под
 `parking_lot::Mutex` (без отравления); команды работают через `spawn_blocking`, горячие чтения (`clips_list`, `counts`, `folders_list`, `apps_list`, `ocr_next`) используют `prepare_cached`.
 
 ```sql
@@ -295,9 +295,12 @@ CREATE VIRTUAL TABLE snippets_fts USING fts5(name, body, content='snippets', con
 - **`undoToken`** — непрозрачная строка-ключ (`u<seq>.<ms>`); данные (id, тип, прежние значения)
   в памяти, TTL 2 мин, токен срабатывает один раз. Операции: удаление и «Очистить историю»
   (возврат строк, ещё помеченных **этим** `deleted_at`), перенос в папку (прежняя папка каждой
-  записи; удалённая с тех пор папка → без папки), удаление папки (строка папки с тем же id; если имя
-  занято — «Имя 2»; участники возвращаются в неё, при `withClips` — и из удаления). Событие отмены:
-  удаление → `added`, папка → `updated`, очистка → `reset`.
+  записи и место в ней; удалённая с тех пор папка → без папки), удаление папки (строка папки с тем же id; если имя
+  занято — «Имя 2»; участники возвращаются в неё на свои места, при `withClips` — и из удаления). v1.2:
+  избранное (`Refavorite` — прежний флаг и точное место; им же отменяются обе перестановки) и правка текста
+  (`Retext` — прежние текст, хэш, метрики и все форматы, вместе с байтами PNG-альтернативы; если прежний
+  текст успели скопировать снова отдельной записью — отмены нет, `false`). Событие отмены: удаление → `added`,
+  папка, избранное, текст → `updated`, очистка → `reset`.
 - **Жёсткое удаление** (W3): каждая пачка (≤ 500) **выбирается внутри своей транзакции удаления**
   (`lifecycle.rs::delete_picked`) — ретенция, чистка мягко удалённых и «удалить недавнее». Раньше id
   выбирались под одной блокировкой и удалялись под другой: запись, которую в этот миг добавили в
@@ -320,10 +323,11 @@ CREATE VIRTUAL TABLE snippets_fts USING fts5(name, body, content='snippets', con
   `*.corrupt-*` (W3: иначе полная прежняя база оставалась на диске); `undoToken: null`.
 - **Ретенция** (`lifecycle.rs::run_retention`): только «история» — живые записи с
   `favorite = 0 AND folder_id IS NULL` (избранное, папки, сниппеты не трогаются **и не считаются** в
-  лимиты); по возрасту (`copied_at`; месяцы = 30 дней: 1d/1w/1m/3m/6m/1y = 1/7/30/90/180/365 дней) →
-  оставить новейшие `maxEntries` → удалять старейшие, пока сумма `size` истории не влезет в
+  лимиты); по возрасту — **последнему копированию или вставке**, `max(copied_at, used_at)` (v1.2: раньше
+  считалось только копирование, и текст, который вставляют каждый день, исчезал через три месяца; месяцы =
+  30 дней: 1d/1w/1m/3m/6m/1y = 1/7/30/90/180/365 дней) → оставить новейшие `maxEntries` → удалять старейшие, пока сумма `size` истории не влезет в
   `maxSizeMb`. Жёстко с файлами, пачками по 500 строк на транзакцию (захват и UI не ждут). Записи, которые
-  живой токен отмены ещё может вернуть в папку (вынуты из папки, участники удалённой папки), не удаляются
+  живой токен отмены ещё может вернуть в папку или в избранное (вынуты из папки, участники удалённой папки, снято избранное), не удаляются
   и не считаются в лимиты, пока токен жив (W3: иначе Ctrl+Z после «удалить папку, записи оставить» молча
   не возвращал старые записи). `hold_retention`/`release_retention` (W3) приостанавливают ретенцию —
   `replace` держит её, пока не применены настройки копии; проверка и внутри транзакции пачки. Запуск: на
@@ -333,10 +337,15 @@ CREATE VIRTUAL TABLE snippets_fts USING fts5(name, body, content='snippets', con
 - **Избранное**: новое — в конец ручного порядка (`max(fav_order) + 1`, в порядке переданных id);
   перенос — дробная середина между соседями, при зазоре < 1e-6 — перенумерация 1, 2, 3…; у каждого
   избранного `fav_order` не NULL (ремонт на открытии). Папки — тот же алгоритм по `position`.
+- **Порядок внутри папки** (v1.2, `folder_order`): ручной, как у избранного. Новые участники (перенос,
+  «Новый текст» в папке, импорт из Liquid Tools) — **сверху**, в порядке переданных id; кто уже в папке, остаётся на месте;
+  повторное копирование место не меняет; перенос — `write.rs::reorder`, общий с избранным. Инвариант: у записи
+  папки `folder_order` не NULL (`PLACE_IN_FOLDER_SQL` на открытии и после отмены удаления папки).
 - **Правка текста** (`clip_update_text`): только текстовые виды; новый хэш (`content_hash`), превью,
   метрики, классификация (`capture::classify::classify_text`); **все** богатые форматы (html, rtf и
   PNG-альтернатива с её файлом) сбрасываются — они больше не соответствуют тексту; совпадение с
-  другой живой записью → `invalid: duplicate`, с мягко удалённой — та удаляется жёстко.
+  другой живой записью → `invalid: duplicate`, с мягко удалённой — та удаляется жёстко. Сброс форматов
+  обратим 2 минуты: `EditedClip.undoToken` (v1.2).
 - **`auto_vacuum = INCREMENTAL`** (решение): включён в v1 (задать можно только до первой таблицы).
   Свободные страницы возвращаются ОС `incremental_vacuum` после приватных действий, после крупной
   ретенции (≥ 100 записей) и раз в час, если свободно ≥ 1 024 страниц (4 МБ). `VACUUM` не делается.
@@ -373,21 +382,54 @@ PRAGMA user_version = 2;
   (`CLIP_COLS` получил подзапрос по первичному ключу `shot_docs`): после правки картинка в шелфе
   обновляется, у записей без строки ссылки прежние.
 
+**Дополнения v1.2 к схеме v2** (`schema.rs::ADDITIONS`, идемпотентно на каждом открытии, `user_version`
+не меняется: прошлая сборка открывает такую базу и просто не читает новое):
+
+```sql
+ALTER TABLE clips ADD COLUMN folder_order REAL;  -- если колонки нет; место в папке, меньше — выше
+CREATE INDEX idx_clips_app_live     ON clips(app_id, deleted_at) WHERE deleted_at IS NULL AND app_id IS NOT NULL;
+CREATE INDEX idx_clips_folder_order ON clips(folder_id, folder_order, id, deleted_at)
+  WHERE deleted_at IS NULL AND folder_id IS NOT NULL;
+CREATE INDEX idx_clips_frequent     ON clips((copy_count + use_count) DESC, copied_at DESC, id DESC, used_at, deleted_at)
+  WHERE deleted_at IS NULL AND copy_count + use_count >= 3;
+CREATE INDEX idx_clips_named        ON clips(copied_at DESC, id DESC) WHERE deleted_at IS NULL AND title IS NOT NULL;
+CREATE INDEX idx_clips_idle         ON clips(max(copied_at, coalesce(used_at, 0)), id, size, favorite, folder_id, deleted_at)
+  WHERE deleted_at IS NULL AND favorite = 0 AND folder_id IS NULL;   -- ретенция вместо idx_clips_history
+```
+
+При первом открытии папки получают тот порядок, в котором показывались (новейшая копия сверху); запись,
+которую в папку положила прошлая сборка, встаёт наверх. `idx_clips_history` остаётся: запросы прошлой
+сборки называют его по имени (`INDEXED BY`), без него откат версии сломал бы ретенцию.
+Тест — `folders_of_an_older_build_keep_their_visible_order`.
+
 ### 4.3. Порядок ленты и курсор
 
-- По умолчанию: `ORDER BY copied_at DESC, id DESC`.
-- `favoritesFirst` (из настроек, читается на каждый `clips_list`): `ORDER BY favorite DESC,
-  copied_at DESC, id DESC` — во всех пилюлях, кроме «Избранного».
-- Пилюля «Избранное» (`filter.favorites: true`): `ORDER BY fav_order ASC, id ASC`.
-- Поиск с текстом: тот же порядок (предсказуемость важнее релевантности).
-- Курсор — **непрозрачная строка**: base64url от `r1:<copied_at>:<id>` / `f1:<fav>:<copied_at>:<id>` /
-  `m1:<биты f64 fav_order>:<id>`; keyset-условие row-value (`(copied_at, id) < (?, ?)` и т. п.).
-  Мусор или курсор **другого** порядка (например, `favoritesFirst` переключили между страницами) →
-  `invalid: cursor` (фронт начинает ленту заново). Пустая строка = первая страница.
+Порядок определяет **фильтр**, а не отдельный параметр (`feed.rs::Order::of`, v1.2): история — по времени,
+разложенное руками — как разложено. Режима «сортировать по…» в контракте нет.
+
+| Лента | Порядок | Метка курсора |
+|---|---|---|
+| история (любая, кроме строк ниже) | `copied_at DESC, id DESC` | `r1` |
+| то же при `favoritesFirst` (настройка, читается на каждый `clips_list`) | `favorite DESC, copied_at DESC, id DESC` | `f1` |
+| `filter.favorites` («Избранное») | `fav_order ASC, id ASC` | `m1` |
+| `filter.folderId` (папка, v1.2) | `folder_order ASC, id ASC` | `d1` |
+| `filter.frequent` («Частое», v1.2; старше остальных) | `copy_count + use_count DESC, copied_at DESC, id DESC` | `u1` |
+
+- **`filter.frequent`** — записи, которые копировали и вставляли в сумме ≥ 3 раз и трогали (копия или вставка)
+  за последние 30 дней. Порог повторён литералом в условии `idx_clips_frequent` — планировщик сверяет текст.
+- **Поиск со словами** в лентах по времени отвечает двумя частями (v1.2, `Part::{Named, Rest}`): сначала записи,
+  у которых **все** слова есть в собственном имени (F2), потом остальные; внутри частей порядок ленты. Это два
+  запроса, каждый со своим индексом и своей остановкой на полной странице; курсор первой части — `rn1`/`fn1`.
+  В «Избранном», папке и «Частом» порядок при поиске не меняется.
+- Курсор — **непрозрачная строка**: base64url от `<метка>:<ключи порядка>:<id>` (`f64` — битами); keyset-условие
+  row-value (`(copied_at, id) < (?, ?)` и т. п.). Мусор или курсор **другого** порядка (например,
+  `favoritesFirst` переключили между страницами) → `invalid: cursor` (фронт начинает ленту заново). Пустая
+  строка = первая страница.
 - `limit`: ≤ 0 → 40, больше 200 → 200; выбирается `limit + 1` строка — `nextCursor` есть, только если
   дальше есть данные.
-- Фильтры §9.3 сочетаются через AND; пустой `kinds`/`appIds` = без фильтра; `favorites: false` = без
-  фильтра; `since`/`until` — по `copied_at`, включительно.
+- Фильтры §9.3 сочетаются через AND (`frequent` тоже); пустой `kinds`/`appIds` = без фильтра; `favorites: false` = без
+  фильтра; `since`/`until` — по `copied_at`, включительно. Границы дней считает фронт в местном времени
+  (`picker/query.ts`): `week`/`month` — от **начала дня** 7/30 дней назад, переход на летнее время учтён.
 - `thumbUrl` = `http://liq.localhost/thumb/<id>?v=<created_at>` (только image), `imageUrl` =
   `http://liq.localhost/media/<id>?v=<created_at>`, `iconUrl` = `http://liq.localhost/icon/<id>?v=<8 hex
   от exe>` (только если иконка есть) — `?v=` защищает кэш webview после пересоздания базы.
@@ -465,14 +507,19 @@ JSON `meta`, без миграции; при изменениях — `clips:cha
 | `favoritesFirst` + курсор | `SEARCH … idx_clips_favfirst ((favorite,copied_at)<(?,?))` |
 | пилюля «Избранное» | `SEARCH … idx_clips_favfirst (favorite=?)` + сортировка избранных |
 | тип (один / несколько) | `SEARCH … idx_clips_kind (kind=? AND copied_at<?)` (несколько — + сортировка) |
-| папка / приложения | `SEARCH … idx_clips_folder (folder_id=? AND copied_at<?)` / `idx_clips_app (app_id=?…)` |
+| папка / приложения | `SEARCH … idx_clips_folder_order (folder_id=? AND folder_order>?)` / `idx_clips_app (app_id=?…)` |
+| «Частое» (первая страница / с курсором) | `idx_clips_frequent` — без сортировки; с типом планировщик вправе взять `idx_clips_kind` |
+| поиск: часть «по имени» | `idx_clips_named` |
 | `since`/`until` | `SEARCH … idx_clips_feed (copied_at>? AND copied_at<?)` |
 | поиск FTS | `SCAN clips_fts VIRTUAL TABLE` → `SEARCH c USING INTEGER PRIMARY KEY` + сортировка; с типом — `idx_clips_kind` + bloom-фильтр |
 | короткий терм / исключения | `SCAN c USING INDEX idx_clips_feed` (по порядку ленты до заполнения страницы) |
-| счётчики | `SCAN clips USING COVERING INDEX idx_clips_kind` + `idx_clips_favfirst (favorite=?)`; папки — `idx_clips_folder (folder_id=?)`; приложения (`apps_list`, v1.2) — `COVERING INDEX idx_clips_app_live` с одним `GROUP BY` |
-| ретенция (возраст / старейшие / итоги) | `COVERING INDEX idx_clips_history` (`INDEXED BY`) |
+| счётчики | `SCAN clips USING COVERING INDEX idx_clips_kind` + `idx_clips_favfirst (favorite=?)`; «Частое» — `COVERING INDEX idx_clips_frequent`; папки — `COVERING INDEX idx_clips_folder_order (folder_id=?)`; приложения (`apps_list`, v1.2) — `COVERING INDEX idx_clips_app_live` с одним `GROUP BY` |
+| ретенция (возраст / старейшие / итоги) | `COVERING INDEX idx_clips_idle` (`INDEXED BY`) |
 | чистка / удалить недавнее | `idx_clips_deleted (deleted_at<?)` / `idx_clips_feed (copied_at>?)` ∪ `idx_clips_deleted` |
 | дедупликация | `sqlite_autoindex_clips_1 (hash=?)` |
+
+Замер на 5 000 записях (тест `store::feed`, отладочная сборка, 2026-12-24): первая страница 0,47 мс, папка
+0,41 мс, «Частое» 0,31 мс, слово без совпадений 0,6 мс, две буквы 15,8 мс, частое слово 41,9 мс.
 
 Известные пределы (по построению, без стенда): поиск с частым термом собирает все совпадения FTS и
 сортирует их (≈ число совпадений); короткий терм без совпадений проходит всю ленту по индексу
@@ -1003,6 +1050,10 @@ sub-authority SID метки (low 0x1000 · medium 0x2000 · high 0x3000 · syst
 - Исход: `pasted`; `copied` + `no_target | elevated | focus_lost`; `failed` + `clipboard_busy |
   not_found | stack_empty`; `partial` (аддитивно в контракт, W1-C) — к `pasted/copied`, если часть
   записей пропущена.
+- **`After` и порядок ленты** (v1.2, `paste/mod.rs::raises`): **одна** запись, скопированная из шелфа (`clip_copy`
+  или Enter, когда вставлять некуда: `no_target`/`elevated`), поднимается наверх, как любая копия, — иначе после
+  «скопировал в шелфе → Alt+V → Enter» вставлялось не то, что в буфере. Несколько склеенных записей записью истории
+  не являются и остаются на местах. Вставка поднимает только при `picker.bumpOnPaste`; счётчик и `used_at` растут всегда.
 - **HUD называет сочетание цели** (FIX-07, W2-F): тосты `copied` и `elevated` при известной цели
   получают в `HudShow.text` сочетание, которое вставляет в этом приложении (`input::resolve_chord` →
   `input::chord_label`: «Ctrl+V» / «Shift+Insert» / «Ctrl+Shift+V»), — то же, что ушло бы в
@@ -1390,6 +1441,8 @@ export interface ClipDetail extends Clip {
   ocrText: string | null;
 }
 
+export interface EditedClip extends Clip { undoToken: string | null }   // clip_update_text (v1.2); null = текст не изменился
+
 export interface Folder { id: number; name: string; position: number; count: number }
 export interface Snippet { id: number; name: string; body: string; keyword: string | null;
   position: number; createdAt: number; updatedAt: number; useCount: number }
@@ -1402,6 +1455,7 @@ export interface SnippetInput { id?: number; name: string; body: string; keyword
 export interface Filter {
   kinds?: Kind[]; favorites?: boolean; folderId?: number; appIds?: number[];
   since?: number; until?: number;
+  frequent?: boolean;      // v1.2: только «Частое» и в его порядке (§4.3)
 }
 export interface FeedQuery {
   text: string;            // свободный текст БЕЗ токенов (токены разбирает фронт: picker/query.ts)
@@ -1412,7 +1466,7 @@ export interface FeedQuery {
 }
 export interface Page { items: Clip[]; nextCursor: string | null }
 export interface Counts { all: number; kinds: Record<Kind, number>; favorites: number; snippets: number;
-  folders: Record<number, number> }   // kinds.screenshot — W5 («Counts += screenshot» §18.10)
+  folders: Record<number, number>; frequent: number /* v1.2 */ }   // kinds.screenshot — W5 («Counts += screenshot» §18.10)
 ```
 
 ### 9.4. Настройки
@@ -1477,11 +1531,12 @@ export interface ImportReport { imported: number; skipped: number; folders: numb
 | `clips_list` | `q: FeedQuery` → `Page` | store |
 | `clips_counts` | → `Counts` | store |
 | `clip_detail` | `id` → `ClipDetail` | store |
-| `clip_set_favorite` | `ids, value` → `()` | store |
-| `clip_move_favorite` | `id, beforeId: number\|null` → `()` | store |
-| `clip_set_folder` | `ids, folderId: number\|null` → `{ undoToken }` | store |
+| `clip_set_favorite` | `ids, value` → `{ undoToken }` (до v1.2 — `()`) | store |
+| `clip_move_favorite` | `id, beforeId: number\|null` → `{ undoToken }` (до v1.2 — `()`) | store |
+| `clip_move_in_folder` | `id, beforeId: number\|null` → `{ undoToken }` (ручной порядок в папке записи; `invalid:` — запись не в папке; v1.2, аддитивно) | store |
+| `clip_set_folder` | `ids, folderId: number\|null` → `{ undoToken }` (новые — наверх папки) | store |
 | `clip_rename` | `id, title: string\|null` → `Clip` | store |
-| `clip_update_text` | `id, text` → `Clip` | store |
+| `clip_update_text` | `id, text` → `EditedClip` (`Clip` + `undoToken`, v1.2) | store |
 | `clip_create_text` | `text, folderId?: number` → `Clip` (не проходит через захват) | store |
 | `clips_delete` | `ids` → `{ undoToken }` | store |
 | `clips_undo` | `token` → `boolean` | store |
@@ -2092,7 +2147,8 @@ pub struct PastePayload { id: i64, kind: Kind, text: Option<String>, html: Optio
   на этом префиксе вставка чистит очередь); html — UTF-8 `String`, rtf — байты, files — из
   `clip_formats` (или из `text`); `png_path` — **абсолютный** путь (`Paths` приводит каталог данных к
   абсолютному) и только если файл на месте (иначе и `formats` без `png`).
-- `mark_used`: неизвестные/удалённые id пропускаются; `bump` → `copied_at = max(copied_at, now)`.
+- `mark_used`: неизвестные/удалённые id пропускаются; `bump` → `copied_at = max(copied_at, now)` (v1.2: `bump` =
+  `bumpOnPaste` **или** копия одной записи из шелфа, §6.6).
 - `delete_recent`: число удалённых; мягко удалённые в окне тоже; вызывающий эмитит `deleted` (трей —
   без `ids`, команда — с `ids`).
 - `init`: фоновый поток `liqlip-store` + `settings::subscribe` (только сигнал на смену `storage.*`).
@@ -2676,7 +2732,8 @@ PNG-альтернатива), заголовок, счётчики, време�
 `exe` с тем же сопоставлением, что у захвата (`write.rs::match_app`: полный путь копии дописывается в
 строку, известную только по имени файла, — FIX-02; с иконкой, если у приложения её нет), тексты,
 похожие на секрет, при `privacy.secretPatterns` пропускаются (FIX-01), папки сливаются по имени без учёта регистра,
-избранное — в порядке копии после имеющегося. Потом сниппеты: такой же (имя + тело) пропускается, иначе
+избранное — в порядке копии после имеющегося, записи папок — в порядке папки копии (v1.2, `folder_order`; у копии
+старой сборки колонки нет — новейшие сверху), срок хранения — по последнему копированию или вставке. Потом сниппеты: такой же (имя + тело) пропускается, иначе
 добавляется в конец, ключевое слово — только если свободно. Настройки не трогаются. Прогресс: `media`
 (распаковка), `folders`, `clips`. В конце — `clips:changed { origin: 'import', change: 'added' }` и
 `ocr::wake`. W6-A: после записей — строки `shot_docs` копии (с тем же фильтром) пачками по 50
@@ -2700,12 +2757,14 @@ PNG-альтернатива), заголовок, счётчики, време�
 
 ```rust
 pub(crate) struct ImportItem { clip: NewClip /*copied_at = исходное*/, created_at, title, copy_count,
-    used_at, use_count, favorite, fav_order: Option<f64>, folder: Option<String>, ocr_text, ocr_state,
+    used_at, use_count, favorite, fav_order: Option<f64>, folder: Option<String>,
+    folder_order: Option<f64> /*v1.2*/, ocr_text, ocr_state,
     app_icon: Option<Vec<u8>> }
 pub(crate) struct ImportSession { /* записи этого прогона, папки имя → id */ }
 impl Store {
     fn retention_cutoff(&self, Retention) -> Option<i64>;      // now − срок; None = всегда
     fn fav_order_base(&self) -> Result<f64, String>;
+    fn folder_order_base(&self) -> Result<f64, String>;        // v1.2
     fn data_dir(&self) -> &Path;
     fn import_folders(&self, names, &mut ImportSession) -> Result<i64 /*создано*/, String>;
     fn import_batch(&self, Vec<ImportItem>, &mut ImportSession) -> Result<BatchStats, String>;

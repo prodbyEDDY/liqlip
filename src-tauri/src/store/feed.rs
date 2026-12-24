@@ -6,12 +6,15 @@
 //! each term a quoted FTS5 string with `"` doubled — fts5.html §3.1); shorter terms can't
 //! use a trigram index (fts5.html §4.3.5) and fall back to a Unicode case-insensitive
 //! substring test on `preview`/`title` (`liq_icontains`). Exclusions work the same way.
-//! The order never depends on relevance (§4.3).
+//! The order is the feed's, with one exception: records whose own name (F2) has every word
+//! come first — they were named to be found (§4.3).
 
 use super::write::{parse_meta, FilesBlob};
 use super::{db_err, placeholders, Store};
 use crate::content::{content_hash, FILES_MAX};
-use crate::model::{AppInfo, Clip, ClipDetail, ClipFile, Counts, FeedQuery, Format, Kind, OcrState, Page, PerKind, StorageStats};
+use crate::model::{
+    AppInfo, Clip, ClipDetail, ClipFile, Counts, FeedQuery, Filter, Format, Kind, OcrState, Page, PerKind, StorageStats,
+};
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
 use rusqlite::types::Value;
@@ -38,10 +41,27 @@ const STAT_BUDGET: Duration = Duration::from_secs(2);
 /// so its `?v=` changes with every edit (a primary-key lookup per row).
 pub(crate) const CLIP_COLS: &str = "c.id, c.kind, c.title, c.preview, c.app_id, c.created_at, c.copied_at, \
      c.copy_count, c.used_at, c.use_count, c.favorite, c.folder_id, c.size, c.width, c.height, \
-     c.char_count, c.file_count, c.meta, c.ocr_state, c.fav_order, \
+     c.char_count, c.file_count, c.meta, c.ocr_state, \
+     c.fav_order, c.folder_order, \
      (SELECT group_concat(f.format) FROM clip_formats f WHERE f.clip_id = c.id), \
      (SELECT s.updated_at FROM shot_docs s WHERE s.clip_id = c.id)";
-const CLIP_COLS_N: usize = 22;
+const CLIP_COLS_N: usize = 23;
+
+/// `filter.frequent`: a record copied and pasted at least this many times altogether … The number
+/// is repeated in `idx_clips_frequent` (schema.rs): the planner matches the literal.
+const FREQUENT: &str = "c.copy_count + c.use_count >= 3";
+/// … and touched (copied or pasted) in the last 30 days: what one used a lot in the spring is
+/// not what one uses now.
+const FREQUENT_WINDOW_MS: i64 = 30 * 86_400_000;
+/// When a record was last copied or pasted (also retention's age, lifecycle.rs).
+const LAST_TOUCH: &str = "max(c.copied_at, coalesce(c.used_at, 0))";
+
+/// Places in the manual orders: Favorites and the record's folder.
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct Places {
+    fav: Option<f64>,
+    folder: Option<f64>,
+}
 
 /// `Clip.formats` in canonical order from the stored `clip_formats` rows.
 pub(crate) fn formats_for<'a>(kind: Kind, present: impl IntoIterator<Item = &'a str>) -> Vec<Format> {
@@ -77,14 +97,14 @@ pub(crate) fn icon_url(app_id: i64, exe: &str) -> String {
     format!("http://liq.localhost/icon/{app_id}?v={v}")
 }
 
-/// Map a [`CLIP_COLS`] row (starting at column 0) → `(Clip, fav_order)`.
-pub(crate) fn row_to_clip(r: &rusqlite::Row<'_>) -> rusqlite::Result<(Clip, Option<f64>)> {
+/// Map a [`CLIP_COLS`] row (starting at column 0) → the record and its manual places.
+pub(crate) fn row_to_clip(r: &rusqlite::Row<'_>) -> rusqlite::Result<(Clip, Places)> {
     let id: i64 = r.get(0)?;
     let kind = Kind::parse(&r.get::<_, String>(1)?).unwrap_or(Kind::Text);
     let created_at: i64 = r.get(5)?;
-    let formats: Option<String> = r.get(20)?;
+    let formats: Option<String> = r.get(21)?;
     // `?v=` of the picture URLs: the last edit when there is one (W6-A), else the creation.
-    let version: i64 = r.get::<_, Option<i64>>(21)?.unwrap_or(created_at);
+    let version: i64 = r.get::<_, Option<i64>>(22)?.unwrap_or(created_at);
     let clip = Clip {
         id,
         kind,
@@ -113,7 +133,7 @@ pub(crate) fn row_to_clip(r: &rusqlite::Row<'_>) -> rusqlite::Result<(Clip, Opti
             _ => OcrState::None,
         },
     };
-    Ok((clip, r.get(19)?))
+    Ok((clip, Places { fav: r.get(19)?, folder: r.get(20)? }))
 }
 
 /// One live record (`not_found` for missing / soft-deleted ids).
@@ -125,39 +145,85 @@ pub(crate) fn clip_by_id(conn: &Connection, id: i64) -> Result<Clip, String> {
         .ok_or_else(|| format!("not_found: clip {id}"))
 }
 
-/// Feed order (§4.3).
+/// Feed order (§4.3) — decided by the filter, not by the caller: the history is by time, what the
+/// user arranged keeps the user's order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Order {
     /// `copied_at DESC, id DESC`
     Recent,
     /// `favorite DESC, copied_at DESC, id DESC` (`settings.picker.favoritesFirst`)
     FavFirst,
-    /// Favorites pill: `fav_order ASC, id ASC`
+    /// Favorites: `fav_order ASC, id ASC`
     Manual,
+    /// A folder: `folder_order ASC, id ASC`
+    Folder,
+    /// `filter.frequent`: `copy_count + use_count DESC, copied_at DESC, id DESC`
+    Frequent,
 }
 
-/// Keyset position after the last row of a page; opaque (base64url) on the wire.
+impl Order {
+    fn of(f: &Filter, favorites_first: bool) -> Order {
+        if f.frequent == Some(true) {
+            Order::Frequent
+        } else if f.favorites == Some(true) {
+            Order::Manual
+        } else if f.folder_id.is_some() {
+            Order::Folder
+        } else if favorites_first {
+            Order::FavFirst
+        } else {
+            Order::Recent
+        }
+    }
+}
+
+/// Keyset position after the last row of a page; opaque (base64url) on the wire. `named`: still
+/// among the records found by their own name (the first part of a search, [`Part`]).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) enum Cursor {
-    Recent { copied_at: i64, id: i64 },
-    FavFirst { favorite: i64, copied_at: i64, id: i64 },
+    Recent { named: bool, copied_at: i64, id: i64 },
+    FavFirst { named: bool, favorite: i64, copied_at: i64, id: i64 },
     Manual { fav_order: f64, id: i64 },
+    Folder { folder_order: f64, id: i64 },
+    Frequent { uses: i64, copied_at: i64, id: i64 },
+}
+
+/// A search by time answers in two parts: records whose own name has every word, then the rest.
+/// Separate statements, so that each keeps its index and stops at a full page.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Part {
+    Whole,
+    Named,
+    Rest,
 }
 
 impl Cursor {
-    fn after(order: Order, c: &Clip, fav_order: Option<f64>) -> Cursor {
+    fn after(order: Order, part: Part, c: &Clip, at: Places) -> Cursor {
+        let named = part == Part::Named;
         match order {
-            Order::Recent => Cursor::Recent { copied_at: c.copied_at, id: c.id },
-            Order::FavFirst => Cursor::FavFirst { favorite: i64::from(c.favorite), copied_at: c.copied_at, id: c.id },
-            Order::Manual => Cursor::Manual { fav_order: fav_order.unwrap_or(0.0), id: c.id },
+            Order::Recent => Cursor::Recent { named, copied_at: c.copied_at, id: c.id },
+            Order::FavFirst => {
+                Cursor::FavFirst { named, favorite: i64::from(c.favorite), copied_at: c.copied_at, id: c.id }
+            }
+            Order::Manual => Cursor::Manual { fav_order: at.fav.unwrap_or(0.0), id: c.id },
+            Order::Folder => Cursor::Folder { folder_order: at.folder.unwrap_or(0.0), id: c.id },
+            Order::Frequent => Cursor::Frequent { uses: c.copy_count + c.use_count, copied_at: c.copied_at, id: c.id },
         }
+    }
+
+    fn named(&self) -> bool {
+        matches!(self, Cursor::Recent { named: true, .. } | Cursor::FavFirst { named: true, .. })
     }
 
     pub(crate) fn encode(&self) -> String {
         let raw = match self {
-            Cursor::Recent { copied_at, id } => format!("r1:{copied_at}:{id}"),
-            Cursor::FavFirst { favorite, copied_at, id } => format!("f1:{favorite}:{copied_at}:{id}"),
+            Cursor::Recent { named: false, copied_at, id } => format!("r1:{copied_at}:{id}"),
+            Cursor::Recent { named: true, copied_at, id } => format!("rn1:{copied_at}:{id}"),
+            Cursor::FavFirst { named: false, favorite, copied_at, id } => format!("f1:{favorite}:{copied_at}:{id}"),
+            Cursor::FavFirst { named: true, favorite, copied_at, id } => format!("fn1:{favorite}:{copied_at}:{id}"),
             Cursor::Manual { fav_order, id } => format!("m1:{}:{id}", fav_order.to_bits()),
+            Cursor::Folder { folder_order, id } => format!("d1:{}:{id}", folder_order.to_bits()),
+            Cursor::Frequent { uses, copied_at, id } => format!("u1:{uses}:{copied_at}:{id}"),
         };
         URL_SAFE_NO_PAD.encode(raw)
     }
@@ -170,22 +236,27 @@ impl Cursor {
         let raw = String::from_utf8(raw).map_err(|_| bad())?;
         let parts: Vec<&str> = raw.split(':').collect();
         let int = |s: &str| s.parse::<i64>().map_err(|_| bad());
+        let place = |s: &str| {
+            let at = f64::from_bits(s.parse::<u64>().map_err(|_| bad())?);
+            if at.is_finite() { Ok(at) } else { Err(bad()) }
+        };
         let cursor = match parts.as_slice() {
-            ["r1", c, i] => Cursor::Recent { copied_at: int(c)?, id: int(i)? },
-            ["f1", f, c, i] => Cursor::FavFirst { favorite: int(f)?, copied_at: int(c)?, id: int(i)? },
-            ["m1", b, i] => {
-                let bits = b.parse::<u64>().map_err(|_| bad())?;
-                let fav_order = f64::from_bits(bits);
-                if !fav_order.is_finite() {
-                    return Err(bad());
-                }
-                Cursor::Manual { fav_order, id: int(i)? }
+            [tag @ ("r1" | "rn1"), c, i] => Cursor::Recent { named: *tag == "rn1", copied_at: int(c)?, id: int(i)? },
+            [tag @ ("f1" | "fn1"), f, c, i] => {
+                Cursor::FavFirst { named: *tag == "fn1", favorite: int(f)?, copied_at: int(c)?, id: int(i)? }
             }
+            ["m1", b, i] => Cursor::Manual { fav_order: place(b)?, id: int(i)? },
+            ["d1", b, i] => Cursor::Folder { folder_order: place(b)?, id: int(i)? },
+            ["u1", n, c, i] => Cursor::Frequent { uses: int(n)?, copied_at: int(c)?, id: int(i)? },
             _ => return Err(bad()),
         };
         let matches = matches!(
             (order, cursor),
-            (Order::Recent, Cursor::Recent { .. }) | (Order::FavFirst, Cursor::FavFirst { .. }) | (Order::Manual, Cursor::Manual { .. })
+            (Order::Recent, Cursor::Recent { .. })
+                | (Order::FavFirst, Cursor::FavFirst { .. })
+                | (Order::Manual, Cursor::Manual { .. })
+                | (Order::Folder, Cursor::Folder { .. })
+                | (Order::Frequent, Cursor::Frequent { .. })
         );
         if matches { Ok(cursor) } else { Err(bad()) }
     }
@@ -295,7 +366,8 @@ pub(crate) struct Built {
     pub params: Vec<Value>,
 }
 
-pub(crate) fn build_feed(q: &FeedQuery, order: Order, cursor: Option<&Cursor>, fetch: i64) -> Built {
+/// `now` — for the window of `filter.frequent`.
+pub(crate) fn build_feed(q: &FeedQuery, order: Order, part: Part, cursor: Option<&Cursor>, now: i64, fetch: i64) -> Built {
     let mut w: Vec<String> = vec!["c.deleted_at IS NULL".into()];
     let mut p: Vec<Value> = Vec::new();
     let f = &q.filter;
@@ -326,7 +398,21 @@ pub(crate) fn build_feed(q: &FeedQuery, order: Order, cursor: Option<&Cursor>, f
         w.push("c.copied_at <= ?".into());
         p.push(Value::Integer(until));
     }
-    let (long, short) = split_terms(parse_terms(&q.text));
+    if f.frequent == Some(true) {
+        w.push(FREQUENT.into());
+        w.push(format!("{LAST_TOUCH} >= ?"));
+        p.push(Value::Integer(now - FREQUENT_WINDOW_MS));
+    }
+    let terms = parse_terms(&q.text);
+    if part != Part::Whole {
+        let named = vec!["liq_icontains(c.title, ?)"; terms.len()].join(" AND ");
+        w.push(match part {
+            Part::Named => format!("c.title IS NOT NULL AND {named}"),
+            _ => format!("(c.title IS NULL OR NOT ({named}))"),
+        });
+        p.extend(terms.iter().cloned().map(Value::Text));
+    }
+    let (long, short) = split_terms(terms);
     if !long.is_empty() {
         w.push("c.id IN (SELECT rowid FROM clips_fts WHERE clips_fts MATCH ?)".into());
         p.push(Value::Text(long.iter().map(|t| fts_term(t)).collect::<Vec<_>>().join(" AND ")));
@@ -347,11 +433,11 @@ pub(crate) fn build_feed(q: &FeedQuery, order: Order, cursor: Option<&Cursor>, f
         p.push(Value::Text(t));
     }
     match cursor {
-        Some(Cursor::Recent { copied_at, id }) => {
+        Some(Cursor::Recent { copied_at, id, .. }) => {
             w.push("(c.copied_at, c.id) < (?, ?)".into());
             p.extend([Value::Integer(*copied_at), Value::Integer(*id)]);
         }
-        Some(Cursor::FavFirst { favorite, copied_at, id }) => {
+        Some(Cursor::FavFirst { favorite, copied_at, id, .. }) => {
             w.push("(c.favorite, c.copied_at, c.id) < (?, ?, ?)".into());
             p.extend([Value::Integer(*favorite), Value::Integer(*copied_at), Value::Integer(*id)]);
         }
@@ -359,12 +445,22 @@ pub(crate) fn build_feed(q: &FeedQuery, order: Order, cursor: Option<&Cursor>, f
             w.push("(c.fav_order, c.id) > (?, ?)".into());
             p.extend([Value::Real(*fav_order), Value::Integer(*id)]);
         }
+        Some(Cursor::Folder { folder_order, id }) => {
+            w.push("(c.folder_order, c.id) > (?, ?)".into());
+            p.extend([Value::Real(*folder_order), Value::Integer(*id)]);
+        }
+        Some(Cursor::Frequent { uses, copied_at, id }) => {
+            w.push("(c.copy_count + c.use_count, c.copied_at, c.id) < (?, ?, ?)".into());
+            p.extend([Value::Integer(*uses), Value::Integer(*copied_at), Value::Integer(*id)]);
+        }
         None => {}
     }
     let order_by = match order {
         Order::Recent => "c.copied_at DESC, c.id DESC",
         Order::FavFirst => "c.favorite DESC, c.copied_at DESC, c.id DESC",
         Order::Manual => "c.fav_order ASC, c.id ASC",
+        Order::Folder => "c.folder_order ASC, c.id ASC",
+        Order::Frequent => "c.copy_count + c.use_count DESC, c.copied_at DESC, c.id DESC",
     };
     p.push(Value::Integer(fetch));
     Built {
@@ -373,9 +469,12 @@ pub(crate) fn build_feed(q: &FeedQuery, order: Order, cursor: Option<&Cursor>, f
     }
 }
 
-/// The two counter statements (kept here so the plan test checks exactly these).
+/// The two counter statements (kept here so the plan test checks exactly these). `?1` = now minus
+/// [`FREQUENT_WINDOW_MS`].
 pub(crate) const COUNTS_SQL: &str = "SELECT kind, count(*) FROM clips WHERE deleted_at IS NULL GROUP BY kind
      UNION ALL SELECT '#fav', count(*) FROM clips WHERE favorite = 1 AND deleted_at IS NULL
+     UNION ALL SELECT '#frequent', count(*) FROM clips
+       WHERE deleted_at IS NULL AND copy_count + use_count >= 3 AND max(copied_at, coalesce(used_at, 0)) >= ?1
      UNION ALL SELECT '#snippets', count(*) FROM snippets";
 pub(crate) const FOLDER_COUNTS_SQL: &str =
     "SELECT f.id, (SELECT count(*) FROM clips c WHERE c.folder_id = f.id AND c.deleted_at IS NULL) FROM folders f";
@@ -395,38 +494,52 @@ impl Store {
     /// One page of the feed. `favorites_first` = `settings.picker.favoritesFirst`.
     pub(crate) fn clips_list(&self, q: &FeedQuery, favorites_first: bool) -> Result<Page, String> {
         let limit = normalize_limit(q.limit);
-        let order = if q.filter.favorites == Some(true) {
-            Order::Manual
-        } else if favorites_first {
-            Order::FavFirst
-        } else {
-            Order::Recent
+        let order = Order::of(&q.filter, favorites_first);
+        let mut cursor = q.cursor.as_deref().filter(|s| !s.is_empty()).map(|s| Cursor::decode(s, order)).transpose()?;
+        let by_time = matches!(order, Order::Recent | Order::FavFirst);
+        let parts: &[Part] = match (by_time && !parse_terms(&q.text).is_empty(), &cursor) {
+            (true, Some(c)) if !c.named() => &[Part::Rest],
+            (true, _) => &[Part::Named, Part::Rest],
+            (false, Some(c)) if c.named() => return Err("invalid: cursor".into()),
+            (false, _) => &[Part::Whole],
         };
-        let cursor = q.cursor.as_deref().filter(|s| !s.is_empty()).map(|s| Cursor::decode(s, order)).transpose()?;
-        let built = build_feed(q, order, cursor.as_ref(), limit + 1);
+        let now = self.now();
         let conn = self.lock();
-        let mut st = conn.prepare_cached(&built.sql).map_err(db_err)?;
-        let rows = st.query_map(params_from_iter(built.params.iter()), row_to_clip).map_err(db_err)?;
-        let mut items: Vec<(Clip, Option<f64>)> = rows.collect::<Result<_, _>>().map_err(db_err)?;
+        let mut items: Vec<(Part, Clip, Places)> = Vec::new();
+        for &part in parts {
+            let built = build_feed(q, order, part, cursor.take().as_ref(), now, limit + 1 - items.len() as i64);
+            let mut st = conn.prepare_cached(&built.sql).map_err(db_err)?;
+            let rows = st.query_map(params_from_iter(built.params.iter()), row_to_clip).map_err(db_err)?;
+            for row in rows {
+                let (clip, at) = row.map_err(db_err)?;
+                items.push((part, clip, at));
+            }
+            if items.len() as i64 > limit {
+                break;
+            }
+        }
         let more = items.len() as i64 > limit;
         items.truncate(limit as usize);
         let next_cursor = match items.last() {
-            Some((c, fo)) if more => Some(Cursor::after(order, c, *fo).encode()),
+            Some((part, c, at)) if more => Some(Cursor::after(order, *part, c, *at).encode()),
             _ => None,
         };
-        Ok(Page { items: items.into_iter().map(|(c, _)| c).collect(), next_cursor })
+        Ok(Page { items: items.into_iter().map(|(_, c, _)| c).collect(), next_cursor })
     }
 
     /// Pill counters in two aggregate statements.
     pub(crate) fn counts(&self) -> Result<Counts, String> {
+        let since = self.now() - FREQUENT_WINDOW_MS;
         let conn = self.lock();
-        let mut counts = Counts { all: 0, kinds: PerKind::default(), favorites: 0, snippets: 0, folders: BTreeMap::new() };
+        let mut counts =
+            Counts { all: 0, kinds: PerKind::default(), favorites: 0, frequent: 0, snippets: 0, folders: BTreeMap::new() };
         let mut st = conn.prepare_cached(COUNTS_SQL).map_err(db_err)?;
-        let rows = st.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?))).map_err(db_err)?;
+        let rows = st.query_map([since], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?))).map_err(db_err)?;
         for row in rows {
             let (tag, n) = row.map_err(db_err)?;
             match tag.as_str() {
                 "#fav" => counts.favorites = n,
+                "#frequent" => counts.frequent = n,
                 "#snippets" => counts.snippets = n,
                 kind => {
                     counts.all += n;
@@ -449,7 +562,7 @@ impl Store {
     /// DB lock, at most `FILES_MAX` paths), image URL, OCR text.
     pub(crate) fn clip_detail(&self, id: i64) -> Result<ClipDetail, String> {
         type DetailRow =
-            ((Clip, Option<f64>), Option<String>, Option<i64>, Option<i64>, Option<String>, Option<Vec<u8>>, Option<i64>);
+            ((Clip, Places), Option<String>, Option<i64>, Option<i64>, Option<String>, Option<Vec<u8>>, Option<i64>);
         let row: DetailRow = {
             let conn = self.lock();
             conn.query_row(
@@ -536,7 +649,7 @@ impl Store {
 mod tests {
     use super::super::testutil::{text_clip, TestStore};
     use super::*;
-    use crate::model::{Filter, SnippetInput};
+    use crate::model::SnippetInput;
 
     fn q(text: &str) -> FeedQuery {
         FeedQuery { text: text.into(), exclude: Vec::new(), filter: Filter::default(), cursor: None, limit: 40 }
@@ -591,7 +704,20 @@ mod tests {
         for i in 0..5_000 {
             t.add_text(&format!("запись {i} {body}"), i);
         }
-        for (name, query) in [("first page", q("")), ("two letters", q("zq")), ("word", q("отчет")), ("miss", q("нетакого"))] {
+        let folder = t.folder_create("Всё").unwrap().id;
+        t.set_folder(&(1..=5_000).collect::<Vec<i64>>(), Some(folder)).unwrap();
+        for _ in 0..3 {
+            t.mark_used(&(1..=5_000).collect::<Vec<i64>>(), false).unwrap();
+        }
+        let filtered = |filter: Filter| FeedQuery { filter, ..q("") };
+        for (name, query) in [
+            ("first page", q("")),
+            ("two letters", q("zq")),
+            ("word", q("отчет")),
+            ("miss", q("нетакого")),
+            ("folder", filtered(Filter { folder_id: Some(folder), ..Default::default() })),
+            ("frequent", filtered(Filter { frequent: Some(true), ..Default::default() })),
+        ] {
             let start = Instant::now();
             t.clips_list(&query, false).unwrap();
             let took = start.elapsed();
@@ -662,7 +788,7 @@ mod tests {
         assert_eq!(run(Filter { kinds: Some(vec![]), ..Default::default() }).len(), 4, "empty kinds = all");
         assert_eq!(run(Filter { favorites: Some(true), ..Default::default() }), vec![a.id]);
         assert_eq!(run(Filter { favorites: Some(false), ..Default::default() }).len(), 4);
-        assert_eq!(run(Filter { folder_id: Some(folder.id), ..Default::default() }), vec![img, b.id]);
+        assert_eq!(run(Filter { folder_id: Some(folder.id), ..Default::default() }), vec![b.id, img], "as put there");
         assert_eq!(run(Filter { app_ids: Some(vec![a.app_id.unwrap()]), ..Default::default() }), vec![a.id]);
         assert_eq!(run(Filter { since: Some(2_000), until: Some(3_000), ..Default::default() }), vec![img, b.id]);
         assert_eq!(
@@ -698,6 +824,123 @@ mod tests {
         query.filter.favorites = Some(true);
         query.limit = 1;
         assert_eq!(all_pages(&t, query, false), vec![ids_[1], ids_[4]]);
+    }
+
+    /// A folder is what the user arranged: new members on top in the order given, a re-copy moves
+    /// nothing, a drag puts a card where it was dropped — on every page.
+    #[test]
+    fn a_folder_keeps_the_order_the_user_gave_it() {
+        let t = TestStore::new();
+        let c: Vec<i64> = (0..7).map(|i| t.add_text(&format!("card {i}"), 1_000 + i)).collect();
+        let f = t.folder_create("Box").unwrap().id;
+        let mut query = q("");
+        query.filter.folder_id = Some(f);
+        let shown = |limit: i64| all_pages(&t, FeedQuery { limit, ..query.clone() }, true);
+        t.set_folder(&[c[5], c[6]], Some(f)).unwrap();
+        t.set_folder(&[c[0], c[1], c[5]], Some(f)).unwrap(); // an old record put away today; 5 is there already
+        assert_eq!(shown(40), vec![c[0], c[1], c[5], c[6]]);
+        t.add_text("card 6", 9_000); // copied again: the first in the history, still the last here
+        assert_eq!(ids(&t.clips_list(&q(""), false).unwrap())[0], c[6]);
+        assert_eq!(shown(40), vec![c[0], c[1], c[5], c[6]]);
+        t.move_in_folder(c[6], Some(c[1])).unwrap();
+        t.move_in_folder(c[0], None).unwrap();
+        for limit in [1, 2, 3, 40] {
+            assert_eq!(shown(limit), vec![c[6], c[1], c[5], c[0]], "pages of {limit}");
+        }
+        for _ in 0..60 {
+            t.move_in_folder(c[5], Some(c[1])).unwrap();
+            t.move_in_folder(c[1], Some(c[5])).unwrap();
+        }
+        assert_eq!(shown(2), vec![c[6], c[1], c[5], c[0]], "renumbered when the gaps run out");
+        // A search inside keeps the user's order too; an edited text stays in place.
+        assert_eq!(ids(&t.clips_list(&FeedQuery { text: "card".into(), ..query.clone() }, false).unwrap()), vec![c[6], c[1], c[5], c[0]]);
+        assert!(t.move_in_folder(c[2], None).unwrap_err().starts_with("invalid:"), "not in a folder");
+        assert!(t.move_in_folder(c[6], Some(c[2])).unwrap_err().starts_with("not_found:"));
+        assert!(t.move_in_folder(999, None).unwrap_err().starts_with("not_found:"));
+        t.move_in_folder(c[6], Some(c[6])).unwrap();
+        // Text created right into the folder: on top.
+        let (made, _) = t.create_text("made here", Some(f)).unwrap();
+        assert_eq!(shown(40)[0], made.id);
+        t.create_text("card 5", None).unwrap(); // a re-copy without a folder leaves the place alone
+        assert_eq!(shown(40), vec![made.id, c[6], c[1], c[5], c[0]]);
+    }
+
+    /// "Frequent": used (copied + pasted) three times or more and touched within a month, the most
+    /// used first; ties — the last copied first. The pill's counter says the same.
+    #[test]
+    fn frequent_is_what_is_used_again_and_again() {
+        const DAY: i64 = 86_400_000;
+        let t = TestStore::new();
+        let now = 400 * DAY;
+        t.set_now(now);
+        let uses = |text: &str, copied_at: i64, copies: i64, pastes: i64| {
+            let id = (0..copies).map(|_| t.add_text(text, copied_at)).last().unwrap();
+            (0..pastes).for_each(|_| t.mark_used(&[id], false).unwrap());
+            id
+        };
+        let twice = uses("twice", now - 1, 1, 1);
+        let pasted = uses("pasted a lot", now - 80 * DAY, 1, 9); // copied long ago, pasted today
+        let copied = uses("copied a lot", now - 2 * DAY, 4, 0);
+        let tie_old = uses("tie, older", now - 5 * DAY, 2, 1);
+        let tie_new = uses("tie, newer", now - 4 * DAY, 3, 0);
+        let stale = uses("last spring", now - 31 * DAY, 50, 0);
+        let mut query = q("");
+        query.filter.frequent = Some(true);
+        let want = vec![pasted, copied, tie_new, tie_old];
+        for limit in [1, 2, 3, 40] {
+            for favorites_first in [false, true] {
+                query.limit = limit;
+                assert_eq!(all_pages(&t, query.clone(), favorites_first), want, "pages of {limit}");
+            }
+        }
+        assert_eq!(t.counts().unwrap().frequent, 4);
+        // With other filters and words; among Favorites and in a folder it is still by use.
+        t.set_favorite(&[tie_old, pasted, twice], true).unwrap();
+        query.filter.favorites = Some(true);
+        assert_eq!(all_pages(&t, query.clone(), false), vec![pasted, tie_old]);
+        query.filter.favorites = None;
+        query.text = "lot".into();
+        assert_eq!(all_pages(&t, query.clone(), false), vec![pasted, copied]);
+        // Pasted once more after a long pause: it is in use again.
+        t.mark_used(&[stale], false).unwrap();
+        query.text = String::new();
+        assert_eq!(all_pages(&t, query.clone(), false)[0], stale);
+        // Its cursor is no cursor of the plain feed.
+        query.limit = 1;
+        let cur = t.clips_list(&query, false).unwrap().next_cursor;
+        assert_eq!(t.clips_list(&FeedQuery { cursor: cur, ..q("") }, false).unwrap_err(), "invalid: cursor");
+    }
+
+    /// A record named by the user (F2) comes first when the words are in its name — it was named
+    /// to be found; everything else stays by time. Every page size walks each record once.
+    #[test]
+    fn a_name_of_its_own_comes_first_in_a_search() {
+        let t = TestStore::new();
+        let office = t.add_text("Moscow, Tverskaya 1, the address of the office", 1_000);
+        let home = t.add_text("home address", 1_500);
+        let plain: Vec<i64> = (0..5).map(|i| t.add_text(&format!("address book page {i}"), 2_000 + i)).collect();
+        t.rename(office, Some("Адрес office")).unwrap();
+        t.rename(home, Some("Home address")).unwrap();
+        t.rename(plain[1], Some("Unrelated name")).unwrap();
+        let newest_first = |v: &[i64]| v.iter().rev().copied().collect::<Vec<_>>();
+        for limit in [1, 2, 3, 40] {
+            let find = |text: &str, fav_first| all_pages(&t, FeedQuery { limit, ..q(text) }, fav_first);
+            assert_eq!(find("address", false), [vec![home], newest_first(&plain), vec![office]].concat(), "pages of {limit}");
+            assert_eq!(find("адрес", false), vec![office]);
+            assert_eq!(find("office address", false), vec![office], "one word in the name, one in the text: no name match");
+            assert_eq!(find("ho", false)[..1], [home], "short words too");
+        }
+        // Without words the feed is by time, names or not; favorites-first holds inside each part.
+        assert_eq!(ids(&t.clips_list(&q(""), false).unwrap()), [newest_first(&plain), vec![home, office]].concat());
+        t.set_favorite(&[plain[0]], true).unwrap();
+        for limit in [1, 3, 40] {
+            let got = all_pages(&t, FeedQuery { limit, ..q("address") }, true);
+            assert_eq!(got[..2], [home, plain[0]], "pages of {limit}");
+            assert_eq!(got.len(), 7);
+        }
+        // A cursor from inside the named part belongs to a search only.
+        let cur = t.clips_list(&FeedQuery { limit: 1, ..q("address") }, false).unwrap().next_cursor;
+        assert_eq!(t.clips_list(&FeedQuery { cursor: cur, ..q("") }, false).unwrap_err(), "invalid: cursor");
     }
 
     #[test]
@@ -912,7 +1155,6 @@ mod plans {
     use super::super::lifecycle::{PURGE_SQL, RECENT_SQL, RETENTION_AGE_SQL, RETENTION_OLDEST_SQL, RETENTION_TOTALS_SQL};
     use super::super::testutil::TestStore;
     use super::*;
-    use crate::model::Filter;
 
     fn plan(t: &TestStore, sql: &str, params: &[Value]) -> Vec<String> {
         let c = t.lock();
@@ -934,7 +1176,15 @@ mod plans {
         plan.iter().any(|d| d.contains(needle))
     }
 
-    fn feed(t: &TestStore, filter: Filter, text: &str, exclude: &[&str], order: Order, cursor: bool) -> Vec<String> {
+    fn feed_part(
+        t: &TestStore,
+        filter: Filter,
+        text: &str,
+        exclude: &[&str],
+        order: Order,
+        part: Part,
+        cursor: bool,
+    ) -> Vec<String> {
         let q = FeedQuery {
             text: text.into(),
             exclude: exclude.iter().map(|s| s.to_string()).collect(),
@@ -943,12 +1193,18 @@ mod plans {
             limit: 40,
         };
         let cur = cursor.then_some(match order {
-            Order::Recent => Cursor::Recent { copied_at: 5, id: 5 },
-            Order::FavFirst => Cursor::FavFirst { favorite: 1, copied_at: 5, id: 5 },
+            Order::Recent => Cursor::Recent { named: part == Part::Named, copied_at: 5, id: 5 },
+            Order::FavFirst => Cursor::FavFirst { named: part == Part::Named, favorite: 1, copied_at: 5, id: 5 },
             Order::Manual => Cursor::Manual { fav_order: 2.0, id: 5 },
+            Order::Folder => Cursor::Folder { folder_order: 2.0, id: 5 },
+            Order::Frequent => Cursor::Frequent { uses: 9, copied_at: 5, id: 5 },
         });
-        let b = build_feed(&q, order, cur.as_ref(), 41);
+        let b = build_feed(&q, order, part, cur.as_ref(), 1_000, 41);
         plan(t, &b.sql, &b.params)
+    }
+
+    fn feed(t: &TestStore, filter: Filter, text: &str, exclude: &[&str], order: Order, cursor: bool) -> Vec<String> {
+        feed_part(t, filter, text, exclude, order, Part::Whole, cursor)
     }
 
     #[test]
@@ -971,8 +1227,28 @@ mod plans {
             ("kinds", feed(&t, kind(vec![Kind::Text, Kind::Contact]), "", &[], Order::Recent, true), "idx_clips_kind"),
             (
                 "folder+cursor",
-                feed(&t, Filter { folder_id: Some(1), ..Default::default() }, "", &[], Order::Recent, true),
-                "idx_clips_folder (folder_id=? AND copied_at<?)",
+                feed(&t, Filter { folder_id: Some(1), ..Default::default() }, "", &[], Order::Folder, true),
+                "idx_clips_folder_order (folder_id=? AND folder_order>?)",
+            ),
+            (
+                "frequent+cursor",
+                feed(&t, Filter { frequent: Some(true), ..Default::default() }, "", &[], Order::Frequent, true),
+                "idx_clips_frequent",
+            ),
+            (
+                "frequent links",
+                feed(&t, Filter { frequent: Some(true), ..kind(vec![Kind::Link]) }, "", &[], Order::Frequent, false),
+                "USING INDEX idx_clips_",
+            ),
+            (
+                "search: named+cursor",
+                feed_part(&t, Filter::default(), "ok", &[], Order::Recent, Part::Named, true),
+                "idx_clips_named (copied_at<?)",
+            ),
+            (
+                "search: the rest",
+                feed_part(&t, Filter::default(), "ok", &[], Order::Recent, Part::Rest, false),
+                "idx_clips_feed",
             ),
             ("apps", feed(&t, Filter { app_ids: Some(vec![1, 2]), ..Default::default() }, "", &[], Order::Recent, true), "idx_clips_app"),
             (
@@ -984,16 +1260,17 @@ mod plans {
             ("fts+kind", feed(&t, kind(vec![Kind::Text]), "seed", &[], Order::Recent, false), "VIRTUAL TABLE"),
             ("short term", feed(&t, Filter::default(), "ok", &[], Order::Recent, false), "idx_clips_feed"),
             ("exclusions", feed(&t, Filter::default(), "", &["seed", "x"], Order::Recent, false), "VIRTUAL TABLE"),
-            ("counts", plan(&t, COUNTS_SQL, &[]), "COVERING INDEX idx_clips_kind"),
-            ("folder counts", plan(&t, FOLDER_COUNTS_SQL, &[]), "idx_clips_folder (folder_id=?)"),
+            ("counts", plan(&t, COUNTS_SQL, &[Value::Integer(5)]), "COVERING INDEX idx_clips_kind"),
+            ("counts: frequent", plan(&t, COUNTS_SQL, &[Value::Integer(5)]), "COVERING INDEX idx_clips_frequent"),
+            ("folder counts", plan(&t, FOLDER_COUNTS_SQL, &[]), "COVERING INDEX idx_clips_folder_order (folder_id=?)"),
             ("apps list", plan(&t, APPS_LIST_SQL, &[]), "COVERING INDEX idx_clips_app_live"),
             (
                 "retention age",
                 plan(&t, RETENTION_AGE_SQL, &[Value::Integer(5), Value::Integer(500)]),
-                "COVERING INDEX idx_clips_history (copied_at<?)",
+                "COVERING INDEX idx_clips_idle (<expr><?)",
             ),
-            ("retention oldest", plan(&t, RETENTION_OLDEST_SQL, &[Value::Integer(500)]), "COVERING INDEX idx_clips_history"),
-            ("retention totals", plan(&t, RETENTION_TOTALS_SQL, &[]), "COVERING INDEX idx_clips_history"),
+            ("retention oldest", plan(&t, RETENTION_OLDEST_SQL, &[Value::Integer(500)]), "COVERING INDEX idx_clips_idle"),
+            ("retention totals", plan(&t, RETENTION_TOTALS_SQL, &[]), "COVERING INDEX idx_clips_idle"),
             ("purge", plan(&t, PURGE_SQL, &[Value::Integer(5), Value::Integer(500)]), "idx_clips_deleted (deleted_at<?)"),
             ("delete recent", plan(&t, RECENT_SQL, &[Value::Integer(5), Value::Integer(500)]), "idx_clips_deleted"),
             ("hash lookup", plan(&t, "SELECT id FROM clips WHERE hash = ?1", &[Value::Text("x".into())]), "sqlite_autoindex_clips"),
@@ -1003,8 +1280,10 @@ mod plans {
             assert!(!full_scan(p), "{name}: full scan of clips: {p:?}");
             assert!(uses(p, needle), "{name}: expected {needle:?} in {p:?}");
         }
-        // Keyset pages need no sort in the default feed and the single-kind / folder pills.
-        for (name, p, _) in cases.iter().filter(|c| ["recent+cursor", "kind+cursor", "folder+cursor"].contains(&c.0)) {
+        // Keyset pages need no sort in the default feed, the single-kind / folder / frequent pills and
+        // both parts of a search by short words.
+        let sorted = ["recent+cursor", "kind+cursor", "folder+cursor", "frequent+cursor", "search: named+cursor", "search: the rest"];
+        for (name, p, _) in cases.iter().filter(|c| sorted.contains(&c.0)) {
             assert!(!uses(p, "TEMP B-TREE"), "{name}: unexpected sort: {p:?}");
         }
     }

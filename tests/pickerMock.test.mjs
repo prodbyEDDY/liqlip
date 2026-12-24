@@ -88,3 +88,72 @@ test("seeded file records carry meta.dir = the first file's folder (FIX-08)", as
     assert.equal(c.meta.dir, /^[A-Za-z]:$/.test(dir) ? `${dir}\\` : dir, first);
   }
 });
+
+// ── orders (ARCHITECTURE §4.3): the mock pages like the store ──
+
+/** Every page through the cursor. */
+async function pages(over, limit) {
+  const out = [];
+  let cursor = null;
+  do {
+    const p = await mockInvoke("clips_list", { q: q({ ...over, limit, cursor }) });
+    out.push(...p.items);
+    cursor = p.nextCursor;
+  } while (cursor);
+  return out;
+}
+
+test("each order walks every record once; a cursor of another order is refused", async () => {
+  const folder = (await mockInvoke("folders_list", {}))[0].id;
+  for (const over of [{}, { filter: { favorites: true } }, { filter: { folderId: folder } }, { filter: { frequent: true } }, { text: "example" }]) {
+    const whole = (await pages(over, 200)).map((c) => c.id);
+    assert.ok(whole.length > 1, JSON.stringify(over));
+    assert.deepEqual((await pages(over, 3)).map((c) => c.id), whole, JSON.stringify(over));
+    assert.equal(new Set(whole).size, whole.length);
+  }
+  const { nextCursor } = await mockInvoke("clips_list", { q: q({ limit: 1 }) });
+  await assert.rejects(mockInvoke("clips_list", { q: q({ limit: 1, cursor: nextCursor, filter: { frequent: true } }) }), /invalid: cursor/);
+});
+
+test("frequent: three uses or more, the most used first; the counter agrees", async () => {
+  const items = await pages({ filter: { frequent: true } }, 7);
+  const uses = items.map((c) => c.copyCount + c.useCount);
+  assert.ok(uses.every((n, i) => n >= 3 && (i === 0 || n <= uses[i - 1])), uses.join());
+  assert.equal((await mockInvoke("clips_counts", {})).frequent, items.length);
+});
+
+test("a folder: new members on top in the order given, a drag stays, undo returns the place", async () => {
+  const f = await mockInvoke("folder_create", { name: "Order" });
+  const shown = async () => (await all({ filter: { folderId: f.id } })).map((c) => c.id);
+  const [a, b, c, d] = (await all({})).slice(10, 14).map((x) => x.id);
+  await mockInvoke("clip_set_folder", { ids: [c, d], folderId: f.id });
+  await mockInvoke("clip_set_folder", { ids: [a, b], folderId: f.id });
+  assert.deepEqual(await shown(), [a, b, c, d]);
+  await mockInvoke("clip_move_in_folder", { id: d, beforeId: b });
+  await mockInvoke("clip_move_in_folder", { id: a, beforeId: null });
+  assert.deepEqual(await shown(), [d, b, c, a]);
+  const { undoToken } = await mockInvoke("clip_set_folder", { ids: [b], folderId: null });
+  assert.deepEqual(await shown(), [d, c, a]);
+  await mockInvoke("clips_undo", { token: undoToken });
+  assert.deepEqual(await shown(), [d, b, c, a]);
+  await assert.rejects(mockInvoke("clip_move_in_folder", { id: a, beforeId: 1 }), /not_found/);
+});
+
+test("a record named by the user comes first in a search for its name", async () => {
+  const found = await all({ text: "docs" });
+  const last = found[found.length - 1];
+  await mockInvoke("clip_rename", { id: last.id, title: "My DOCS" });
+  assert.equal((await all({ text: "docs" }))[0].id, last.id);
+  assert.deepEqual((await pages({ text: "docs" }, 1)).map((c) => c.id), [last.id, ...found.slice(0, -1).map((c) => c.id)]);
+  await mockInvoke("clip_rename", { id: last.id, title: null });
+});
+
+test("one record copied from the shelf is the last thing copied; a paste moves nothing", async () => {
+  const items = await all({});
+  await mockInvoke("clip_paste", { req: { ids: [items[7].id], mode: "auto" } });
+  assert.equal((await all({}))[0].id, items[0].id);
+  await mockInvoke("clip_copy", { req: { ids: [items[8].id, items[9].id], mode: "auto" } });
+  assert.equal((await all({}))[0].id, items[0].id, "several joined are no record");
+  await mockInvoke("clip_copy", { req: { ids: [items[7].id], mode: "auto" } });
+  assert.equal((await all({}))[0].id, items[7].id);
+});

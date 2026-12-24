@@ -39,6 +39,11 @@
   const title = $derived(snippet ? snippet.name : (clip!.title ?? source));
   const screenshot = $derived(clip?.kind === "screenshot");
   const fact = $derived.by(() => {
+    // Among the frequent ones the fact is why the card stands where it stands.
+    if (clip && shelf.order === "frequent") {
+      const uses = clip.copyCount + clip.useCount;
+      return t(`picker.use.times.${pluralCategory(uses, getLocale())}` as TranslationKey, { n: uses });
+    }
     if (clip?.kind !== "file") return null;
     const n = clip.fileCount ?? 1;
     return n > 1 ? t(`picker.ql.files.${pluralCategory(n, getLocale())}` as TranslationKey, { n }) : fileFormat(clip);
@@ -53,6 +58,7 @@
 
   const current = $derived(selection.current === id);
   const checked = $derived(selection.ids.has(id));
+  const place = $derived(selection.places.get(id) ?? null);
   /** Only a moving pointer hovers: a card that merely opened under a resting one stays quiet. */
   const hovered = $derived(shelf.hoveredId === id && shelf.pointing);
   const dragging = $derived(drag.active && drag.ids.includes(id));
@@ -146,6 +152,7 @@
   favorite={clip?.favorite ?? false}
   {current}
   {checked}
+  {place}
   {hovered}
   tools={showActions}
   {dragging}

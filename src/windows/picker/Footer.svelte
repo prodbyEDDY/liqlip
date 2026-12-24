@@ -20,7 +20,7 @@
   import { clickPastes } from "./actions.svelte";
   import { pluralCategory } from "./format";
   import { keyLabel } from "./keyNames";
-  import { offerLabel } from "./offer";
+  import { elsewhereLabel, offerLabel } from "./offer";
 
   let iconFailed = $state(false);
   $effect(() => {
@@ -47,13 +47,15 @@
   <div class="hints">
     {#if drag.active}
       <!-- The one moment to say where a card can go. -->
-      <span class="hint hint--main"><span class="hint__label hint__subtext">{t("picker.v12.hint.drop")}</span></span>
+      <span class="hint hint--main"><span class="hint__label hint__subtext">{t(shelf.manual && drag.ids.length === 1 ? "picker.use.hint.place" : "picker.v12.hint.drop")}</span></span>
     {:else if nothing}
       <!-- No record to act on: only what Enter would really do. -->
       {#if shelf.otherLayout !== null}
         <span class="hint hint--main"><Kbd>Enter</Kbd><span class="hint__label hint__subtext">{t("picker.v12.otherLayout", { text: shelf.otherLayout })}</span></span>
       {:else if shelf.offeredFilter && !shelf.searchEmpty}
         <span class="hint hint--main"><Kbd>Enter</Kbd><span class="hint__label hint__subtext">{offerLabel(shelf.offeredFilter)}</span></span>
+      {:else if shelf.elsewhere}
+        <span class="hint hint--main"><Kbd>Enter</Kbd><span class="hint__label hint__subtext">{elsewhereLabel(shelf.elsewhere)}</span></span>
       {/if}
     {:else}
       <span class="hint hint--main">

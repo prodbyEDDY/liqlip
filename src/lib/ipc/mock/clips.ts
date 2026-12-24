@@ -14,6 +14,7 @@ import type {
   CopyRequest,
   Counts,
   DragOutcome,
+  EditedClip,
   FeedQuery,
   Folder,
   Kind,
@@ -109,13 +110,33 @@ const isTextKind = (k: Kind) => !isImageKind(k) && k !== "file";
 // ── feed ─────────────────────────────────────────────────────────────────────
 
 type Key = number[];
-/** Sort key + per-position direction (1 = asc, -1 = desc), mirroring §4.3. */
-function ordering(q: FeedQuery): { key: (c: MockClip) => Key; dir: number[] } {
-  if (q.filter.favorites) return { key: (c) => [c.favOrder ?? 0, c.id], dir: [1, 1] };
-  if (currentSettings().picker.favoritesFirst) {
-    return { key: (c) => [c.favorite ? 1 : 0, c.copiedAt, c.id], dir: [-1, -1, -1] };
-  }
-  return { key: (c) => [c.copiedAt, c.id], dir: [-1, -1] };
+interface Ordering {
+  /** The order's name: a cursor of another one is refused (`invalid: cursor`). */
+  tag: string;
+  key: (c: MockClip) => Key;
+  /** Per position of the key: 1 = asc, -1 = desc. */
+  dir: number[];
+}
+
+const DAY = 86_400_000;
+const usesOf = (c: MockClip) => c.copyCount + c.useCount;
+/** `filter.frequent` (store/feed.rs FREQUENT): three uses or more, touched within 30 days. */
+const isFrequent = (c: MockClip) => usesOf(c) >= 3 && Math.max(c.copiedAt, c.usedAt ?? 0) >= now() - 30 * DAY;
+
+/** The feed's order, mirroring §4.3: decided by the filter; a search by time starts with the records
+ *  whose own name has every word. */
+function ordering(q: FeedQuery): Ordering {
+  const f = q.filter;
+  if (f.frequent) return { tag: "frequent", key: (c) => [usesOf(c), c.copiedAt, c.id], dir: [-1, -1, -1] };
+  if (f.favorites) return { tag: "manual", key: (c) => [c.favOrder ?? 0, c.id], dir: [1, 1] };
+  if (f.folderId !== undefined) return { tag: "folder", key: (c) => [c.folderOrder ?? 0, c.id], dir: [1, 1] };
+  const favFirst = currentSettings().picker.favoritesFirst;
+  const byTime = (c: MockClip) => (favFirst ? [c.favorite ? 1 : 0, c.copiedAt, c.id] : [c.copiedAt, c.id]);
+  const terms = searchTermsOf(q.text ?? "");
+  const named = (c: MockClip) => (c.title && terms.every((t) => foldYo(c.title!).includes(foldYo(t))) ? 1 : 0);
+  const tag = favFirst ? "favfirst" : "recent";
+  if (terms.length) return { tag: `${tag}+names`, key: (c) => [named(c), ...byTime(c)], dir: favFirst ? [-1, -1, -1, -1] : [-1, -1, -1] };
+  return { tag, key: byTime, dir: favFirst ? [-1, -1, -1] : [-1, -1] };
 }
 
 function compare(a: Key, b: Key, dir: number[]): number {
@@ -125,11 +146,11 @@ function compare(a: Key, b: Key, dir: number[]): number {
   return 0;
 }
 
-const encodeCursor = (k: Key) => btoa(JSON.stringify(k));
-function decodeCursor(s: string): Key {
+const encodeCursor = (tag: string, k: Key) => btoa(JSON.stringify([tag, ...k]));
+function decodeCursor(s: string, tag: string): Key {
   try {
-    const k = JSON.parse(atob(s));
-    if (Array.isArray(k) && k.every((x) => typeof x === "number")) return k;
+    const [t, ...k] = JSON.parse(atob(s));
+    if (t === tag && k.every((x: unknown) => typeof x === "number")) return k as Key;
   } catch {
     /* fall through */
   }
@@ -174,19 +195,20 @@ function clipsList({ q }: Args): Page {
     if (f.appIds?.length && (c.appId === null || !f.appIds.includes(c.appId))) return false;
     if (f.since !== undefined && c.copiedAt < f.since) return false;
     if (f.until !== undefined && c.copiedAt > f.until) return false;
+    if (f.frequent && !isFrequent(c)) return false;
     if (!terms.every((t) => matchesTerm(c, t))) return false;
     if (exclude.some((t) => matchesTerm(c, t))) return false;
     return true;
   });
-  const { key, dir } = ordering(query);
+  const { tag, key, dir } = ordering(query);
   items.sort((a, b) => compare(key(a), key(b), dir));
   if (query.cursor) {
-    const after = decodeCursor(query.cursor);
+    const after = decodeCursor(query.cursor, tag);
     items = items.filter((c) => compare(key(c), after, dir) > 0);
   }
   const limit = Math.max(1, Math.min(200, Math.floor(query.limit || 40)));
   const page = items.slice(0, limit);
-  const nextCursor = items.length > limit ? encodeCursor(key(page[page.length - 1])) : null;
+  const nextCursor = items.length > limit ? encodeCursor(tag, key(page[page.length - 1])) : null;
   return { items: page.map(toClip), nextCursor };
 }
 
@@ -205,6 +227,7 @@ function clipsCounts(): Counts {
     all: live.length,
     kinds,
     favorites: live.filter((c) => c.favorite).length,
+    frequent: live.filter(isFrequent).length,
     snippets: d.snippets.length,
     folders,
   };
@@ -212,9 +235,10 @@ function clipsCounts(): Counts {
 
 // ── mutations ────────────────────────────────────────────────────────────────
 
-function setFavorite({ ids, value }: Args): void {
+function setFavorite({ ids, value }: Args): UndoResult {
   const d = db();
   const list = (ids as number[]).map(find);
+  const prev = list.map((c) => [c, c.favorite, c.favOrder] as const);
   let max = Math.max(0, ...d.clips.map((c) => c.favOrder ?? 0));
   for (const c of list) {
     if (value && !c.favorite) {
@@ -226,6 +250,12 @@ function setFavorite({ ids, value }: Args): void {
     }
   }
   changed("updated", list.map((c) => c.id));
+  return {
+    undoToken: undoToken(() => {
+      for (const [c, favorite, favOrder] of prev) Object.assign(c, { favorite, favOrder });
+      changed("updated", list.map((c) => c.id));
+    }),
+  };
 }
 
 /** Fractional position before `before` (or at the end), like the store's REAL columns. */
@@ -235,26 +265,62 @@ function between(sorted: number[], before: number | null): number {
   return prev === undefined ? before - 1 : (prev + before) / 2;
 }
 
-function moveFavorite({ id, beforeId }: Args): void {
+/** Undo of a move: the exact place (the mock never renumbers). */
+function undoPlace(c: MockClip, was: Partial<MockClip>): UndoResult {
+  return {
+    undoToken: undoToken(() => {
+      Object.assign(c, was);
+      changed("updated", [c.id]);
+    }),
+  };
+}
+
+function moveFavorite({ id, beforeId }: Args): UndoResult {
   const c = find(id as number);
   if (!c.favorite) throw fail("invalid", "not a favorite");
   const others = db().clips.filter((x) => x.favorite && visible(x) && x.id !== c.id);
   const before = beforeId === null ? null : (others.find((x) => x.id === beforeId)?.favOrder ?? null);
   if (beforeId !== null && before === null) throw fail("not_found", `clip ${String(beforeId)}`);
+  const was = { favOrder: c.favOrder };
   c.favOrder = between(others.map((x) => x.favOrder ?? 0).sort((a, b) => a - b), before);
   changed("updated", [c.id]);
+  return undoPlace(c, was);
+}
+
+/** `clip_move_in_folder` (v1.2): like `clip_move_favorite`, inside the record's folder. */
+function moveInFolder({ id, beforeId }: Args): UndoResult {
+  const c = find(id as number);
+  if (c.folderId === null) throw fail("invalid", "in no folder");
+  const was = { folderOrder: c.folderOrder };
+  if (beforeId === id) return undoPlace(c, was);
+  const others = db().clips.filter((x) => x.folderId === c.folderId && visible(x) && x.id !== c.id);
+  const before = beforeId === null ? null : (others.find((x) => x.id === beforeId)?.folderOrder ?? null);
+  if (beforeId !== null && before === null) throw fail("not_found", `clip ${String(beforeId)}`);
+  c.folderOrder = between(others.map((x) => x.folderOrder ?? 0).sort((a, b) => a - b), before);
+  changed("updated", [c.id]);
+  return undoPlace(c, was);
+}
+
+/** At the top of the folder; the first of the batch ends at the very top. */
+function putInFolder(list: readonly MockClip[], folder: number | null): void {
+  let top = Math.min(1, ...db().clips.filter((c) => c.folderId === folder).map((c) => c.folderOrder ?? 1));
+  for (const c of [...list].reverse()) {
+    if (c.folderId === folder) continue;
+    c.folderId = folder;
+    c.folderOrder = folder === null ? null : --top;
+  }
 }
 
 function setFolder({ ids, folderId }: Args): UndoResult {
   const target = folderId as number | null;
   if (target !== null && !db().folders.some((f) => f.id === target)) throw fail("not_found", `folder ${target}`);
   const list = (ids as number[]).map(find);
-  const prev = list.map((c) => [c, c.folderId] as const);
-  for (const c of list) c.folderId = target;
+  const prev = list.map((c) => [c, c.folderId, c.folderOrder] as const);
+  putInFolder(list, target);
   changed("updated", list.map((c) => c.id));
   return {
     undoToken: undoToken(() => {
-      for (const [c, f] of prev) c.folderId = f;
+      for (const [c, f, at] of prev) Object.assign(c, { folderId: f, folderOrder: at });
       changed("updated", list.map((c) => c.id));
     }),
   };
@@ -304,16 +370,24 @@ function duplicateOf(text: string, exceptId?: number): MockClip | undefined {
   return db().clips.find((x) => x.id !== exceptId && isTextKind(x.kind) && x.text === text);
 }
 
-function updateText({ id, text }: Args): Clip {
+function updateText({ id, text }: Args): EditedClip {
   const c = find(id as number);
   if (!isTextKind(c.kind)) throw fail("invalid", "not a text record");
   const t = String(text ?? "");
   if (!t) throw fail("invalid", "empty text");
   const dupe = duplicateOf(t, c.id);
   if (dupe && visible(dupe)) throw fail("invalid", "duplicate");
+  if (c.text === t) return { ...toClip(c), undoToken: null };
+  const { text: old, preview, charCount, wordCount, lineCount, size, formats } = c;
   applyText(c, t);
   changed("updated", [c.id]);
-  return toClip(c);
+  return {
+    ...toClip(c),
+    undoToken: undoToken(() => {
+      Object.assign(c, { text: old, preview, charCount, wordCount, lineCount, size, formats });
+      changed("updated", [c.id]);
+    }),
+  };
 }
 
 function createText({ text, folderId }: Args): Clip {
@@ -326,7 +400,7 @@ function createText({ text, folderId }: Args): Clip {
     existing.deletedAt = null;
     existing.copiedAt = now();
     existing.copyCount++;
-    if (folder !== null) existing.folderId = folder;
+    if (folder !== null) putInFolder([existing], folder);
     changed("updated", [existing.id]);
     return toClip(existing);
   }
@@ -336,8 +410,8 @@ function createText({ text, folderId }: Args): Clip {
   applyText(c, t);
   c.kind = kind;
   c.meta = meta;
-  c.folderId = folder;
   d.clips.unshift(c);
+  putInFolder([c], folder);
   changed("added", [c.id]);
   return toClip(c);
 }
@@ -588,8 +662,9 @@ function hideForPaste(keepOpen: boolean | undefined): void {
   mockHidePicker();
 }
 
-function markUsed(list: MockClip[]): void {
-  const bump = currentSettings().picker.bumpOnPaste;
+/** `copied`: copied from the shelf, not pasted — one record goes to the top like any copy (§6.6). */
+function markUsed(list: MockClip[], copied = false): void {
+  const bump = currentSettings().picker.bumpOnPaste || (copied && list.length === 1);
   const t = now();
   for (const c of list) {
     c.usedAt = t;
@@ -619,9 +694,9 @@ function clipPaste({ req }: Args): PasteOutcome {
   const list = lookup(r.ids);
   if (!list || list.length === 0) return { result: "failed", reason: "not_found" };
   writeClipboard(joinedText(list, r.separator));
-  markUsed(list);
-  hideForPaste(r.keepOpen);
   const o = outcome();
+  markUsed(list, o.result === "copied");
+  hideForPaste(r.keepOpen);
   const images = list.filter((c) => isImageKind(c.kind)).length;
   return images > 0 && images < list.length ? { ...o, reason: o.reason ?? "partial" } : o;
 }
@@ -631,7 +706,7 @@ function clipCopy({ req }: Args): PasteOutcome {
   const list = lookup(r.ids);
   if (!list || list.length === 0) return { result: "failed", reason: "not_found" };
   writeClipboard(joinedText(list, r.separator));
-  markUsed(list);
+  markUsed(list, true);
   return { result: "copied" };
 }
 
@@ -760,6 +835,7 @@ export const clipsHandlers: Record<string, (args: Args) => unknown> = {
   clip_detail: ({ id }) => toDetail(find(id as number)),
   clip_set_favorite: setFavorite,
   clip_move_favorite: moveFavorite,
+  clip_move_in_folder: moveInFolder,
   clip_set_folder: setFolder,
   clip_rename: rename,
   clip_update_text: updateText,

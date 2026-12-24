@@ -1,13 +1,15 @@
 // Selection of the shelf: the current card (keyboard cursor, what Enter acts on) plus the
-// multi-selection (a set of ids + an anchor for ranges). The keys for multi-select
-// (Shift+arrows, Ctrl+A, Ctrl+click, Shift+click) and the ✓ mark are W1; batch-action UI
-// is W2-C, which acts on `targets()` through `runAction`.
+// multi-selection (a set of ids + an anchor for ranges). The set keeps the order the records were
+// picked in, and that is the order they are pasted in: Ctrl+click and Ctrl+Space append, a range
+// (Shift, Ctrl+A) comes ordered from `shelf.pasteOrder`. The cards show it (`place`).
 
 class Selection {
   /** Id of the current card, or null. */
   current = $state<number | null>(null);
   /** Multi-selection (empty = just the current card). */
   ids = $state.raw<ReadonlySet<number>>(new Set());
+  /** Id → its place in the selection (1…), when there are several to put in order. */
+  places: ReadonlyMap<number, number> = $derived(new Map(this.ids.size > 1 ? [...this.ids].map((id, i) => [id, i + 1]) : []));
   /** Range anchor for Shift+arrows / Shift+click. */
   anchor: number | null = null;
   /** The user moved the cursor since the last fresh load — a live reload then keeps the
@@ -38,7 +40,7 @@ class Selection {
     this.focus(id);
   }
 
-  /** Replace the multi-selection with these ids (Shift ranges, Ctrl+A). */
+  /** Replace the multi-selection with these ids, in the order to paste them (Shift ranges, Ctrl+A). */
   setMany(ids: Iterable<number>): void {
     this.ids = new Set(ids);
   }
@@ -54,9 +56,9 @@ class Selection {
     if ([...this.ids].some((id) => !alive(id))) this.ids = new Set([...this.ids].filter(alive));
   }
 
-  /** The records an action applies to: the multi-selection in feed order, else the current card. */
-  targets(order: (id: number) => number): number[] {
-    if (this.ids.size) return [...this.ids].sort((a, b) => order(a) - order(b));
+  /** The records an action applies to: the multi-selection as it was picked, else the current card. */
+  targets(): number[] {
+    if (this.ids.size) return [...this.ids];
     return this.current === null ? [] : [this.current];
   }
 

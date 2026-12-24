@@ -72,6 +72,24 @@ export function relativeTime(at: number, now: number, locale: string): string {
   return new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(at);
 }
 
+/** Local midnight of the day `at` falls on, or of the day `daysBack` days before it — by the
+ *  calendar, not by 24 hours: a day with a clock change is 23 or 25 hours long. */
+export function startOfDay(at: number, daysBack = 0): number {
+  const d = new Date(at);
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate() - daysBack).getTime();
+}
+
+/** The day of a record for the scroll landmark: `today`, `yesterday` (the caller has the words), else
+ *  its date — "Friday, December 18", with the year when it is another one. */
+export function dayName(at: number, now: number, locale: string): "today" | "yesterday" | { date: string } {
+  // A clock set back leaves records "in the future": they are today's.
+  if (at >= startOfDay(now)) return "today";
+  if (at >= startOfDay(now, 1)) return "yesterday";
+  const sameYear = new Date(at).getFullYear() === new Date(now).getFullYear();
+  const s = new Intl.DateTimeFormat(locale, sameYear ? { weekday: "long", day: "numeric", month: "long" } : { day: "numeric", month: "long", year: "numeric" }).format(at);
+  return { date: s.charAt(0).toLocaleUpperCase(locale) + s.slice(1) };
+}
+
 /** Clock time ("14:30") for "paused until …". */
 export function clockTime(at: number, locale: string): string {
   return new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit" }).format(at);

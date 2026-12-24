@@ -9,6 +9,7 @@
 
 use super::maint::Wake;
 use super::media;
+use super::write::TextBefore;
 use super::{db_err, placeholders, Store, CHUNK};
 use crate::logx;
 use crate::model::{ClearScope, ClipsChange, Retention, StorageSettings};
@@ -26,14 +27,15 @@ const DAY_MS: i64 = 86_400_000;
 
 // Hot background statements (the plan test in feed.rs checks exactly these). Retention
 // names its covering partial index: INDEXED BY turns a silently degraded plan into an
-// error (lang_indexedby.html).
-pub(crate) const RETENTION_AGE_SQL: &str = "SELECT id FROM clips INDEXED BY idx_clips_history
-     WHERE deleted_at IS NULL AND favorite = 0 AND folder_id IS NULL AND copied_at < ?1
-     ORDER BY copied_at, id LIMIT ?2";
-pub(crate) const RETENTION_OLDEST_SQL: &str = "SELECT id, size FROM clips INDEXED BY idx_clips_history
+// error (lang_indexedby.html). A record is as old as its last copy OR paste: what one pastes
+// every day must not vanish because it was copied only once, three months ago.
+pub(crate) const RETENTION_AGE_SQL: &str = "SELECT id FROM clips INDEXED BY idx_clips_idle
+     WHERE deleted_at IS NULL AND favorite = 0 AND folder_id IS NULL AND max(copied_at, coalesce(used_at, 0)) < ?1
+     ORDER BY max(copied_at, coalesce(used_at, 0)), id LIMIT ?2";
+pub(crate) const RETENTION_OLDEST_SQL: &str = "SELECT id, size FROM clips INDEXED BY idx_clips_idle
      WHERE deleted_at IS NULL AND favorite = 0 AND folder_id IS NULL
-     ORDER BY copied_at, id LIMIT ?1";
-pub(crate) const RETENTION_TOTALS_SQL: &str = "SELECT count(*), coalesce(sum(size), 0) FROM clips INDEXED BY idx_clips_history
+     ORDER BY max(copied_at, coalesce(used_at, 0)), id LIMIT ?1";
+pub(crate) const RETENTION_TOTALS_SQL: &str = "SELECT count(*), coalesce(sum(size), 0) FROM clips INDEXED BY idx_clips_idle
      WHERE deleted_at IS NULL AND favorite = 0 AND folder_id IS NULL";
 pub(crate) const PURGE_SQL: &str = "SELECT id FROM clips WHERE deleted_at < ?1 LIMIT ?2";
 /// Two disjoint halves (live / soft-deleted) so each can use its partial index.
@@ -49,8 +51,12 @@ pub(crate) enum UndoOp {
     /// Soft delete (`clips_delete`, `clips_clear('history')`): clear `deleted_at` of rows
     /// still carrying this operation's timestamp.
     Revive { ids: Vec<i64>, at: i64, change: ClipsChange },
-    /// `clip_set_folder`: previous folder of each record.
-    Refolder { prev: Vec<(i64, Option<i64>)> },
+    /// `clip_set_folder`: previous folder of each record and its place there.
+    Refolder { prev: Vec<(i64, Option<i64>, Option<f64>)> },
+    /// `clip_set_favorite`: previous flag of each record and its place in the manual order.
+    Refavorite { prev: Vec<(i64, bool, Option<f64>)> },
+    /// `clip_update_text`: the text and formats the edit replaced.
+    Retext { id: i64, before: Box<TextBefore> },
     /// `folder_delete`: the folder row and its members (revived if deleted with it).
     FolderDelete { id: i64, name: String, position: f64, created_at: i64, members: Vec<i64>, revive_at: Option<i64> },
 }
@@ -73,15 +79,16 @@ impl UndoBook {
     }
 
     /// Records a live token may still put back into a folder (moved out of one, or members of
-    /// a deleted folder). Retention must not delete them while the undo is possible — they
-    /// are "history" only until the user presses Ctrl+Z.
+    /// a deleted folder) or into Favorites. Retention must not delete them while the undo is
+    /// possible — they are "history" only until the user presses Ctrl+Z.
     fn protected(&self, now: i64) -> HashSet<i64> {
         let mut out = HashSet::new();
         for e in self.entries.values().filter(|e| e.expires > now) {
             match &e.op {
-                UndoOp::Refolder { prev } => out.extend(prev.iter().filter(|(_, f)| f.is_some()).map(|(id, _)| *id)),
+                UndoOp::Refolder { prev } => out.extend(prev.iter().filter(|p| p.1.is_some()).map(|p| p.0)),
+                UndoOp::Refavorite { prev } => out.extend(prev.iter().filter(|p| p.1).map(|p| p.0)),
                 UndoOp::FolderDelete { members, .. } => out.extend(members.iter().copied()),
-                UndoOp::Revive { .. } => {}
+                UndoOp::Revive { .. } | UndoOp::Retext { .. } => {}
             }
         }
         out
@@ -242,6 +249,7 @@ impl Store {
                 None => return Ok(None),
             }
         };
+        let mut doomed: Vec<i64> = Vec::new();
         let mut conn = self.lock();
         let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate).map_err(db_err)?;
         let undone = match op {
@@ -256,16 +264,30 @@ impl Store {
                 Undone { change, ids }
             }
             UndoOp::Refolder { prev } => {
-                for (id, folder) in &prev {
+                for (id, folder, at) in &prev {
                     // A folder deleted since then → the record stays without a folder.
                     tx.execute(
-                        "UPDATE clips SET folder_id = (SELECT id FROM folders WHERE id = ?1) WHERE id = ?2",
-                        params![folder, id],
+                        "UPDATE clips SET folder_id = (SELECT id FROM folders WHERE id = ?1), folder_order = ?2 WHERE id = ?3",
+                        params![folder, at, id],
                     )
                     .map_err(db_err)?;
                 }
-                Undone { change: ClipsChange::Updated, ids: Some(prev.into_iter().map(|(id, _)| id).collect()) }
+                Undone { change: ClipsChange::Updated, ids: Some(prev.into_iter().map(|p| p.0).collect()) }
             }
+            UndoOp::Refavorite { prev } => {
+                for (id, favorite, at) in &prev {
+                    tx.execute("UPDATE clips SET favorite = ?1, fav_order = ?2 WHERE id = ?3", params![favorite, at, id])
+                        .map_err(db_err)?;
+                }
+                Undone { change: ClipsChange::Updated, ids: Some(prev.into_iter().map(|p| p.0).collect()) }
+            }
+            UndoOp::Retext { id, before } => match before.restore(&tx, id, self.paths())? {
+                Some(purged) => {
+                    doomed = purged;
+                    Undone { change: ClipsChange::Updated, ids: Some(vec![id]) }
+                }
+                None => return Ok(None),
+            },
             UndoOp::FolderDelete { id, name, position, created_at, members, revive_at } => {
                 let taken: Vec<String> = {
                     let mut st = tx.prepare("SELECT name FROM folders").map_err(db_err)?;
@@ -314,6 +336,8 @@ impl Store {
                     values.extend_from_slice(chunk);
                     tx.execute(&sql, params_from_iter(values)).map_err(db_err)?;
                 }
+                // Members kept their places; one taken out of another folder since has none.
+                tx.execute(super::schema::PLACE_IN_FOLDER_SQL, []).map_err(db_err)?;
                 Undone {
                     change: if revive_at.is_some() { ClipsChange::Added } else { ClipsChange::Updated },
                     ids: Some(members),
@@ -321,6 +345,8 @@ impl Store {
             }
         };
         tx.commit().map_err(db_err)?;
+        drop(conn);
+        media::remove_clip_files(self.paths(), &doomed);
         Ok(Some(undone))
     }
 
@@ -537,7 +563,7 @@ impl Store {
     }
 
     /// Retention (§4.2): only `favorite = 0 AND folder_id IS NULL` live records ("history";
-    /// favorites, folder members and snippets are never touched). By age (`copied_at`), then
+    /// favorites, folder members and snippets are never touched). By age (last copy or paste), then
     /// keep the newest `maxEntries`, then drop the oldest until the history's stored bytes
     /// (`size`: text + rich formats + full PNG) fit `maxSizeMb`. Hard delete with files, each
     /// chunk chosen inside its delete transaction. Records an undo token may still put back
@@ -864,6 +890,84 @@ mod tests {
         // Nothing to do → nothing removed.
         assert!(t.run_retention(&storage(Retention::Forever, 0, 0)).unwrap().is_empty());
         assert!(live(&t).contains(&ancient_fav) && live(&t).contains(&ancient_in_folder));
+    }
+
+    /// A record is as old as its last copy or paste: copied once and pasted ever since, it is not
+    /// history to forget.
+    #[test]
+    fn retention_spares_what_is_still_pasted() {
+        let t = TestStore::new();
+        let now = 400 * DAY_MS;
+        t.set_now(now - 10 * DAY_MS);
+        let daily = t.add_text("pasted last week", now - 200 * DAY_MS);
+        let idle = t.add_text("never touched again", now - 100 * DAY_MS);
+        t.mark_used(&[daily], false).unwrap();
+        t.set_now(now);
+        assert_eq!(t.run_retention(&storage(Retention::Month3, 0, 0)).unwrap(), vec![idle]);
+        // The same by count: the least recently touched goes first, not the first copied.
+        let newer = t.add_text("copied after that paste", now - 20 * DAY_MS);
+        assert_eq!(t.run_retention(&storage(Retention::Forever, 1, 0)).unwrap(), vec![newer]);
+        assert_eq!(live(&t), vec![daily]);
+        assert_eq!(t.run_retention(&storage(Retention::Week1, 0, 0)).unwrap(), vec![daily], "but not for ever");
+    }
+
+    #[test]
+    fn undo_of_favorites_restores_the_places() {
+        let t = TestStore::new();
+        let c: Vec<i64> = (0..4).map(|i| t.add_text(&format!("fav {i}"), i)).collect();
+        t.set_favorite(&c[..3], true).unwrap();
+        let favs = |t: &TestStore| {
+            let filter = Filter { favorites: Some(true), ..Default::default() };
+            let q = FeedQuery { text: String::new(), exclude: vec![], filter, cursor: None, limit: 200 };
+            t.clips_list(&q, false).unwrap().items.into_iter().map(|c| c.id).collect::<Vec<_>>()
+        };
+        assert_eq!(favs(&t), c[..3]);
+        let (_, token) = t.set_favorite(&[c[1]], false).unwrap();
+        assert_eq!(favs(&t), vec![c[0], c[2]]);
+        // Not even retention takes it while the undo is possible.
+        assert!(t.run_retention(&storage(Retention::Day1, 0, 0)).unwrap().iter().all(|id| *id != c[1]));
+        assert_eq!(t.undo(&token).unwrap().unwrap().change, ClipsChange::Updated);
+        assert_eq!(favs(&t), c[..3], "in its old place, not at the end");
+        let (_, token) = t.set_favorite(&[c[0], c[1]], true).unwrap();
+        t.undo(&token).unwrap().unwrap();
+        assert_eq!(favs(&t), c[..3], "marking what is marked changes nothing");
+        // Several steps back, one of them between the others: everyone returns to the exact place.
+        let (_, out) = t.set_favorite(&[c[1]], false).unwrap();
+        let moved = t.move_favorite(c[0], None).unwrap();
+        assert_eq!(favs(&t), vec![c[2], c[0]]);
+        t.undo(&moved).unwrap().unwrap();
+        t.undo(&out).unwrap().unwrap();
+        assert_eq!(favs(&t), c[..3]);
+        // A move that renumbers the whole list is undone as a whole.
+        let mut last = String::new();
+        for _ in 0..40 {
+            t.move_favorite(c[2], Some(c[1])).unwrap();
+            last = t.move_favorite(c[1], Some(c[2])).unwrap();
+        }
+        assert_eq!(favs(&t), c[..3]);
+        t.undo(&last).unwrap().unwrap();
+        assert_eq!(favs(&t), vec![c[0], c[2], c[1]]);
+    }
+
+    #[test]
+    fn undo_of_a_move_restores_the_place_in_the_folder() {
+        let t = TestStore::new();
+        let c: Vec<i64> = (0..3).map(|i| t.add_text(&format!("c{i}"), i)).collect();
+        let f = t.folder_create("F").unwrap().id;
+        t.set_folder(&c, Some(f)).unwrap();
+        let members = |t: &TestStore| {
+            let filter = Filter { folder_id: Some(f), ..Default::default() };
+            let q = FeedQuery { text: String::new(), exclude: vec![], filter, cursor: None, limit: 200 };
+            t.clips_list(&q, false).unwrap().items.into_iter().map(|c| c.id).collect::<Vec<_>>()
+        };
+        let (_, token) = t.set_folder(&[c[1]], None).unwrap();
+        assert_eq!(members(&t), vec![c[0], c[2]]);
+        t.undo(&token).unwrap().unwrap();
+        assert_eq!(members(&t), c);
+        // The folder deleted and brought back: the same order.
+        let (token, _) = t.folder_delete(f, false).unwrap();
+        t.undo(&token).unwrap().unwrap();
+        assert_eq!(members(&t), c);
     }
 
     #[test]

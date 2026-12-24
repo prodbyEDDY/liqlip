@@ -1,11 +1,12 @@
-// Pills of the shelf (SPEC §2.1, §3.9, §9.6): All · Text (text + contact) · Links · Images
-// (image + screenshot) · Screenshots · Files · Code · Colors · Favorites · Snippets, then the
-// user's folders in manual order — each with its counter from `clips_counts`. Only Favorites
-// and folders accept a dropped card. Pure — node-tested (tests/pickerPills).
+// Pills of the shelf (SPEC §2.1, §3.9, §9.6): All · Favorites · Frequent · Text (text + contact) ·
+// Links · Images (image + screenshot) · Screenshots · Files · Code · Colors · Snippets, then the
+// user's folders in manual order — each with its counter from `clips_counts`. What one comes back
+// for stands first, on every panel width; the built-in ones never move, so Alt+1…9 can be learned.
+// Only Favorites and folders accept a dropped card. Pure — node-tested (tests/pickerPills).
 import type { Counts, Filter, Folder, Kind } from "$lib/ipc/types";
 import type { TranslationKey } from "$lib/i18n/en";
 
-export type BuiltinPill = "all" | "text" | "link" | "image" | "screenshot" | "file" | "code" | "color" | "favorites" | "snippets";
+export type BuiltinPill = "all" | "favorites" | "frequent" | "text" | "link" | "image" | "screenshot" | "file" | "code" | "color" | "snippets";
 /** `folder:<id>` for user folders. */
 export type PillId = BuiltinPill | `folder:${number}`;
 
@@ -22,7 +23,7 @@ export interface Pill {
   folderId: number | null;
 }
 
-export const BUILTIN_PILLS: readonly BuiltinPill[] = ["all", "text", "link", "image", "screenshot", "file", "code", "color", "favorites", "snippets"];
+export const BUILTIN_PILLS: readonly BuiltinPill[] = ["all", "favorites", "frequent", "text", "link", "image", "screenshot", "file", "code", "color", "snippets"];
 
 const KIND_PILLS: Partial<Record<BuiltinPill, Kind[]>> = {
   text: ["text", "contact"],
@@ -36,10 +37,11 @@ const KIND_PILLS: Partial<Record<BuiltinPill, Kind[]>> = {
 
 export const folderPillId = (id: number): PillId => `folder:${id}`;
 
-/** i18n key of a built-in pill's name (`picker.pill.<id>`; the Screenshots pill lives in the
- *  screenshot block, `picker.shot.pill`). */
+/** i18n key of a built-in pill's name (`picker.pill.<id>`; Screenshots and Frequent live in their
+ *  rounds' blocks). */
 export function pillLabelKey(id: BuiltinPill): TranslationKey {
-  return id === "screenshot" ? "picker.shot.pill" : (`picker.pill.${id}` as TranslationKey);
+  if (id === "screenshot") return "picker.shot.pill";
+  return id === "frequent" ? "picker.use.frequent" : (`picker.pill.${id}` as TranslationKey);
 }
 
 export function folderIdOf(id: PillId): number | null {
@@ -50,6 +52,7 @@ export function folderIdOf(id: PillId): number | null {
 /** Filter of a pill id (also for a pill that is not in the list any more). */
 export function pillFilter(id: PillId): Filter {
   if (id === "favorites") return { favorites: true };
+  if (id === "frequent") return { frequent: true };
   const kinds = KIND_PILLS[id as BuiltinPill];
   if (kinds) return { kinds: [...kinds] };
   const folder = folderIdOf(id);
@@ -68,6 +71,7 @@ export function buildPills(counts: Counts | null, folders: readonly Folder[]): P
     code: kind("code"),
     color: kind("color"),
     favorites: counts?.favorites ?? 0,
+    frequent: counts?.frequent ?? 0,
     snippets: counts?.snippets ?? 0,
   };
   const builtins: Pill[] = BUILTIN_PILLS.map((id) => ({
@@ -100,6 +104,16 @@ export function cyclePill(pills: readonly Pill[], current: PillId, delta: number
   if (pills.length === 0) return current;
   const i = Math.max(0, pills.findIndex((p) => p.id === current));
   return pills[(i + delta + pills.length) % pills.length].id;
+}
+
+/**
+ * Whose order a feed is in (ARCHITECTURE §4.3): the user's — Favorites or a folder, where a card can
+ * be dragged between others — or by use; `null` = by time.
+ */
+export function orderOf(filter: Filter): "favorites" | "folder" | "frequent" | null {
+  if (filter.frequent) return "frequent";
+  if (filter.favorites) return "favorites";
+  return filter.folderId !== undefined ? "folder" : null;
 }
 
 /** Where a dragged folder pill lands: the folder id to insert before (`null` = the end). */

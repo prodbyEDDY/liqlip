@@ -35,6 +35,7 @@ export type MenuCmd =
   | "delete"
   | "deleteRecent"
   | "pasteAll"
+  | "pasteReversed"
   | "copyAll"
   | "merge"
   | "transform"
@@ -379,6 +380,7 @@ function multiMenu(clips: readonly MenuClip[], input: MenuInput): MenuNode[] {
           checked: s === input.separator,
         })),
       },
+      { id: "pasteReversed", cmd: "pasteReversed", label: "picker.use.pasteReversed", icon: "arrowsUpDown" },
     ],
     [
       { id: "copyAll", cmd: "copyAll", arg: input.separator, label: "picker.menu.copyAll", icon: "copy", keys: "Ctrl ↵", chord: C.ctrlEnter },

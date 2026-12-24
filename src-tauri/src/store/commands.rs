@@ -13,8 +13,8 @@ use super::lifecycle::Undone;
 use super::Store;
 use crate::events;
 use crate::model::{
-    AppInfo, ChangeOrigin, ClearResult, ClearScope, Clip, ClipDetail, ClipsChange, ClipsChanged, Counts, FeedQuery,
-    Folder, Page, Snippet, SnippetInput, StorageStats, UndoResult,
+    AppInfo, ChangeOrigin, ClearResult, ClearScope, Clip, ClipDetail, ClipsChange, ClipsChanged, Counts, EditedClip,
+    FeedQuery, Folder, Page, Snippet, SnippetInput, StorageStats, UndoResult,
 };
 use tauri::{AppHandle, Manager};
 
@@ -70,23 +70,31 @@ pub async fn clip_detail(app: AppHandle, id: i64) -> Result<ClipDetail, String> 
 
 /// Mark / unmark favorites (new favorites go to the end of the manual order).
 #[tauri::command]
-pub async fn clip_set_favorite(app: AppHandle, ids: Vec<i64>, value: bool) -> Result<(), String> {
-    let ids = blocking(&app, move |s| s.set_favorite(&ids, value)).await?;
+pub async fn clip_set_favorite(app: AppHandle, ids: Vec<i64>, value: bool) -> Result<UndoResult, String> {
+    let (ids, undo_token) = blocking(&app, move |s| s.set_favorite(&ids, value)).await?;
     if !ids.is_empty() {
         changed(&app, ClipsChange::Updated, Some(ids));
     }
-    Ok(())
+    Ok(UndoResult { undo_token })
 }
 
 /// Manual order inside the Favorites pill; `beforeId: null` = move to the end.
 #[tauri::command]
-pub async fn clip_move_favorite(app: AppHandle, id: i64, before_id: Option<i64>) -> Result<(), String> {
-    blocking(&app, move |s| s.move_favorite(id, before_id)).await?;
+pub async fn clip_move_favorite(app: AppHandle, id: i64, before_id: Option<i64>) -> Result<UndoResult, String> {
+    let undo_token = blocking(&app, move |s| s.move_favorite(id, before_id)).await?;
     changed(&app, ClipsChange::Updated, Some(vec![id]));
-    Ok(())
+    Ok(UndoResult { undo_token })
 }
 
-/// Move to a folder (`null` = remove from folder).
+/// Manual order inside the record's folder; `beforeId: null` = move to the end.
+#[tauri::command]
+pub async fn clip_move_in_folder(app: AppHandle, id: i64, before_id: Option<i64>) -> Result<UndoResult, String> {
+    let undo_token = blocking(&app, move |s| s.move_in_folder(id, before_id)).await?;
+    changed(&app, ClipsChange::Updated, Some(vec![id]));
+    Ok(UndoResult { undo_token })
+}
+
+/// Move to a folder (`null` = remove from folder); new members land at its top.
 #[tauri::command]
 pub async fn clip_set_folder(app: AppHandle, ids: Vec<i64>, folder_id: Option<i64>) -> Result<UndoResult, String> {
     let (ids, undo_token) = blocking(&app, move |s| s.set_folder(&ids, folder_id)).await?;
@@ -104,12 +112,12 @@ pub async fn clip_rename(app: AppHandle, id: i64, title: Option<String>) -> Resu
     Ok(clip)
 }
 
-/// Edit the text in place (re-hash; drops html/rtf).
+/// Edit the text in place (re-hash; drops html/rtf — the undo token brings them back).
 #[tauri::command]
-pub async fn clip_update_text(app: AppHandle, id: i64, text: String) -> Result<Clip, String> {
-    let clip = blocking(&app, move |s| s.update_text(id, &text)).await?;
+pub async fn clip_update_text(app: AppHandle, id: i64, text: String) -> Result<EditedClip, String> {
+    let (clip, undo_token) = blocking(&app, move |s| s.update_text(id, &text)).await?;
     changed(&app, ClipsChange::Updated, Some(vec![id]));
-    Ok(clip)
+    Ok(EditedClip { clip, undo_token })
 }
 
 /// New record from text (merge, transform → save); not routed through capture.

@@ -246,21 +246,59 @@ fn open_db(path: &Path, verify: bool) -> Result<Connection, OpenError> {
         }
     }
     migrate(&mut conn, tables)?;
-    // Covering partial index for `apps_list()` (GROUP BY app_id over live rows without main-table
-    // lookups); idempotent and backwards-compatible (does not bump `user_version`).
-    conn.execute_batch(
-        "CREATE INDEX IF NOT EXISTS idx_clips_app_live
-         ON clips(app_id, deleted_at) WHERE deleted_at IS NULL AND app_id IS NOT NULL;",
-    )?;
-    // Invariant of the manual Favorites order: every favorite has a fav_order.
+    additions(&conn)?;
+    // Invariants of the manual orders: every favorite has a fav_order, every folder member a
+    // folder_order (rows of an older build, or from before the column, have none).
     conn.execute(
         "UPDATE clips SET fav_order = id WHERE favorite = 1 AND fav_order IS NULL",
         [],
     )?;
+    conn.execute(PLACE_IN_FOLDER_SQL, [])?;
     // Long-lived connection: recommended once at open (pragma.html#pragma_optimize).
     conn.execute_batch("PRAGMA optimize = 0x10002;")?;
     Ok(conn)
 }
+
+/// v1.2: a column and indexes added to schema v2 without bumping `user_version` — the previous
+/// release still opens this database (it never reads them). Idempotent: every open.
+const ADDITIONS: &str = "
+-- `apps_list()`: GROUP BY app_id over live rows without main-table lookups.
+CREATE INDEX IF NOT EXISTS idx_clips_app_live
+  ON clips(app_id, deleted_at) WHERE deleted_at IS NULL AND app_id IS NOT NULL;
+-- Manual order inside a folder.
+CREATE INDEX IF NOT EXISTS idx_clips_folder_order
+  ON clips(folder_id, folder_order, id, deleted_at) WHERE deleted_at IS NULL AND folder_id IS NOT NULL;
+-- `filter.frequent` (feed.rs FREQUENT): the few records used again and again, most used first.
+CREATE INDEX IF NOT EXISTS idx_clips_frequent
+  ON clips((copy_count + use_count) DESC, copied_at DESC, id DESC, used_at, deleted_at)
+  WHERE deleted_at IS NULL AND copy_count + use_count >= 3;
+-- Records with a name of their own come first in a search (feed.rs).
+CREATE INDEX IF NOT EXISTS idx_clips_named
+  ON clips(copied_at DESC, id DESC) WHERE deleted_at IS NULL AND title IS NOT NULL;
+-- Retention by the last copy OR paste (lifecycle.rs); idx_clips_history (v1, by the last copy)
+-- stays for the previous release, whose statements name it.
+CREATE INDEX IF NOT EXISTS idx_clips_idle
+  ON clips(max(copied_at, coalesce(used_at, 0)), id, size, favorite, folder_id, deleted_at)
+  WHERE deleted_at IS NULL AND favorite = 0 AND folder_id IS NULL;
+";
+
+fn additions(conn: &Connection) -> Result<(), OpenError> {
+    let has: bool =
+        conn.query_row("SELECT count(*) FROM pragma_table_info('clips') WHERE name = 'folder_order'", [], |r| r.get(0))?;
+    if !has {
+        conn.execute_batch("ALTER TABLE clips ADD COLUMN folder_order REAL;")?;
+    }
+    conn.execute_batch(ADDITIONS)?;
+    Ok(())
+}
+
+/// Folder members without a place get one at the top of their folder, the newest copy first.
+pub(crate) const PLACE_IN_FOLDER_SQL: &str = "UPDATE clips SET folder_order = n.pos FROM (
+       SELECT c.id AS id,
+              coalesce((SELECT min(m.folder_order) FROM clips m WHERE m.folder_id = c.folder_id), 1)
+                - row_number() OVER (PARTITION BY c.folder_id ORDER BY c.copied_at, c.id) AS pos
+       FROM clips c WHERE c.folder_id IS NOT NULL AND c.folder_order IS NULL
+     ) n WHERE clips.id = n.id";
 
 fn migrate(conn: &mut Connection, tables: i64) -> Result<(), OpenError> {
     let version: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0))?;
@@ -632,6 +670,42 @@ mod tests {
         let t = t.reopen();
         let v: i64 = t.lock().query_row("PRAGMA user_version", [], |r| r.get(0)).unwrap();
         assert_eq!(v, 2);
+    }
+
+    /// v1.2: a database of the previous release gets the manual folder order — the one its folders
+    /// were shown in (newest copy first) — and stays readable for that release.
+    #[test]
+    fn folders_of_an_older_build_keep_their_visible_order() {
+        let t = TestStore::empty_dir();
+        {
+            let c = Connection::open(t.dir().join("liqlip.db")).unwrap();
+            c.execute_batch(V1).unwrap();
+            c.execute_batch(V2).unwrap();
+            c.execute_batch(
+                "INSERT INTO folders (id, name, position, created_at) VALUES (1, 'A', 1, 1), (2, 'B', 2, 1);
+                 INSERT INTO clips (id, kind, preview, text, hash, created_at, copied_at, folder_id) VALUES
+                   (1, 'text', 'a', 'a', 'h1', 1, 10, 1), (2, 'text', 'b', 'b', 'h2', 1, 30, 1),
+                   (3, 'text', 'c', 'c', 'h3', 1, 20, 1), (4, 'text', 'd', 'd', 'h4', 1, 99, 2),
+                   (5, 'text', 'e', 'e', 'h5', 1, 50, NULL);",
+            )
+            .unwrap();
+        }
+        let order = |t: &TestStore| -> Vec<i64> {
+            let c = t.lock();
+            let mut st = c.prepare("SELECT id FROM clips WHERE folder_id = 1 ORDER BY folder_order, id").unwrap();
+            st.query_map([], |r| r.get(0)).unwrap().map(Result::unwrap).collect()
+        };
+        let t = t.open();
+        assert_eq!(order(&t), vec![2, 3, 1]);
+        let (v, stray): (i64, i64) = {
+            let c = t.lock();
+            let v = c.query_row("PRAGMA user_version", [], |r| r.get(0)).unwrap();
+            (v, c.query_row("SELECT count(*) FROM clips WHERE folder_id IS NULL AND folder_order IS NOT NULL", [], |r| r.get(0)).unwrap())
+        };
+        assert_eq!((v, stray), (2, 0), "no version bump, nothing outside folders");
+        // The older build adds a record to the folder (it knows no order), then this one runs again.
+        t.lock().execute("UPDATE clips SET folder_id = 1 WHERE id = 5", []).unwrap();
+        assert_eq!(order(&t.reopen()), vec![5, 2, 3, 1], "on top; the others stay");
     }
 
     #[test]

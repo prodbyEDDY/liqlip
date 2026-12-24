@@ -6,7 +6,9 @@
 export type NavCommand = "up" | "down" | "left" | "right" | "home" | "end" | "pageUp" | "pageDown";
 
 export type Command =
-  | { type: "nav"; dir: NavCommand; extend: boolean }
+  | { type: "nav"; dir: NavCommand; extend: boolean; keep?: true } // keep: Ctrl+arrows — the marks stay
+  | { type: "mark" } // Ctrl+Space                        → mark / unmark the card for several
+  | { type: "move"; dir: "up" | "down" | "left" | "right" } // Alt+arrows → its place in Favorites / a folder
   | { type: "paste" } // Enter
   | { type: "pastePlain" } // Shift+Enter
   | { type: "copy" } // Ctrl+Enter / Ctrl+C (no text selected)
@@ -58,6 +60,7 @@ export interface KeyContext {
 }
 
 const DIGIT = /^(?:Digit|Numpad)([1-9])$/;
+const ARROWS: Record<string, "up" | "down" | "left" | "right"> = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right" };
 
 /** One-shot commands ignore auto-repeat: a held Enter / Ctrl+1 must never paste twice
  *  (coordinator note, W1-C acceptance), a held Delete must not wipe a row of cards. */
@@ -80,6 +83,7 @@ const NO_REPEAT: ReadonlySet<Command["type"]> = new Set<Command["type"]>([
   "pin",
   "stack",
   "selectAll",
+  "mark",
 ]);
 
 /** Map a key press to a shelf command, or `null` to let the focused element have it.
@@ -153,6 +157,12 @@ function resolveRaw(e: KeyInput, ctx: KeyContext): Command | null {
         return nav("pageDown");
     }
   }
+  if (ctrl !== alt && !shift && ARROWS[code]) {
+    if (alt) return { type: "move", dir: ARROWS[code] };
+    // Ctrl+←/→ over typed text jump by words.
+    const caret = textEditing && (code === "ArrowLeft" || code === "ArrowRight");
+    return caret ? null : { type: "nav", dir: ARROWS[code], extend: false, keep: true };
+  }
   if (!ctrl && !alt && !shift) {
     switch (code) {
       case "F2":
@@ -168,6 +178,8 @@ function resolveRaw(e: KeyInput, ctx: KeyContext): Command | null {
 
   if (ctrl && !alt) {
     switch (code) {
+      case "Space":
+        return shift ? null : { type: "mark" };
       case "KeyC":
         return shift || ctx.textSelected ? null : { type: "copy" };
       case "KeyD":

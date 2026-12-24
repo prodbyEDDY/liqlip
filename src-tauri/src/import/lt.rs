@@ -613,6 +613,7 @@ fn to_item(
         use_count: 0,
         favorite: r.pinned,
         fav_order: favs.get(&r.id).map(|&rank| rank as f64),
+        folder_order: None, // by time, as Liquid Tools shows them
         folder: (!r.category.is_empty()).then(|| r.category.clone()),
         ocr_text: None,
         ocr_state: 0,

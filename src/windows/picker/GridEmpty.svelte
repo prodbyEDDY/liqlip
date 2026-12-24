@@ -1,6 +1,7 @@
 <script lang="ts">
   // Empty / error states of the grid (SPEC §3.13): load error + "Try again"; no results +
-  // the filter the word names / the other keyboard layout / "Clear search" / "Search all types"; first
+  // the other keyboard layout, the filter the word names or where else it is found (one of them, also
+  // on Enter) / "Clear search"; first
   // run (the three steps: copy, open, paste); and a
   // dedicated text for every pill. Each state has a small icon composition (the kind's icon
   // with two quieter neighbours) instead of a lone glyph floating in the middle. A button
@@ -15,10 +16,11 @@
   import { comboLabel } from "../settings/logic";
   import { feed } from "./feed.svelte";
   import { shelf } from "./shelf.svelte";
+  import { overlays } from "./overlays.svelte";
   import { folderIdOf } from "./pills";
   import { captureScreen } from "./actions.svelte";
   import { keyLabel } from "./keyNames";
-  import { offerIcon, offerLabel } from "./offer";
+  import { elsewhereLabel, offerIcon, offerLabel } from "./offer";
   import { menuKeys } from "./overlays/menuModel";
 
   const PILL_EMPTY: Record<string, { icon: IconName; key: string; around: [IconName, IconName] }> = {
@@ -29,6 +31,7 @@
     code: { icon: "code", key: "code", around: ["text", "document"] },
     color: { icon: "palette", key: "color", around: ["image", "code"] },
     favorites: { icon: "heart", key: "favorites", around: ["text", "image"] },
+    frequent: { icon: "chart", key: "frequent", around: ["text", "link"] },
     snippets: { icon: "document", key: "snippets", around: ["text", "code"] },
   };
 
@@ -78,12 +81,12 @@
       {:else if shelf.offeredFilter}
         <!-- "telegram" is not in any text, but it is an app: Enter takes it too -->
         <Button variant="primary" size="sm" icon={offerIcon(shelf.offeredFilter)} onclick={() => andSearch(() => shelf.takeOfferedFilter())}>{offerLabel(shelf.offeredFilter)}</Button>
+      {:else if shelf.elsewhere}
+        <!-- it is in another tab, or among the snippets: Enter goes there too -->
+        <Button variant="primary" size="sm" icon={shelf.elsewhere.where === "all" ? "grid" : "document"} onclick={() => andSearch(() => shelf.goElsewhere())}>{elsewhereLabel(shelf.elsewhere)}</Button>
       {/if}
       {#if !shelf.searchEmpty}
         <Button variant="secondary" size="sm" icon="x" onclick={() => andSearch(() => shelf.clearSearch())}>{t("picker.noResults.clear")}</Button>
-      {/if}
-      {#if shelf.pill !== "all"}
-        <Button variant="ghost" size="sm" icon="grid" onclick={() => andSearch(() => shelf.setPill("all"))}>{t("picker.noResults.allTypes")}</Button>
       {/if}
     </EmptyState>
   {:else if kind === "firstRun"}
@@ -122,14 +125,12 @@
     <EmptyState
       icon={pillEmpty.icon}
       companions={pillEmpty.around}
-      title={t(`picker.empty.${pillEmpty.key}.title` as TranslationKey)}
-      desc={t(`picker.empty.${pillEmpty.key}.desc` as TranslationKey)}
+      title={t((pillEmpty.key === "frequent" ? "picker.use.empty.title" : `picker.empty.${pillEmpty.key}.title`) as TranslationKey)}
+      desc={t((pillEmpty.key === "frequent" ? "picker.use.empty.desc" : `picker.empty.${pillEmpty.key}.desc`) as TranslationKey)}
       compact={shelf.horizontal}
     >
       {#if shelf.pill === "snippets"}
-        <Button variant="secondary" size="sm" icon="settings" onclick={() => void settingsOpen("snippets").catch(() => {})}>
-          {t("picker.empty.snippets.action")}
-        </Button>
+        <Button variant="secondary" size="sm" icon="plus" onclick={() => overlays.open("snippet", { mode: "new" })}>{t("picker.menu.snippetNew")}</Button>
       {/if}
     </EmptyState>
   {/if}

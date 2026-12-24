@@ -6,6 +6,7 @@ use super::feed::{clip_by_id, formats_for};
 use super::lifecycle::UndoOp;
 use super::maint::Wake;
 use super::media::{self, media_rel};
+use super::schema::PLACE_IN_FOLDER_SQL;
 use super::{db_err, dedup_ids, placeholders, ClipFiles, InsertOutcome, NewClip, PastePayload, SourceApp, Store, CHUNK};
 use crate::content::{self, FILES_MAX, IMAGE_MAX_PIXELS, TEXT_MAX_BYTES};
 use crate::logx;
@@ -339,6 +340,133 @@ pub(crate) fn place_before(moved: i64, others: &[(i64, f64)], before: Option<i64
     }
 }
 
+/// Put `id` before `before` (None = at the end) in a manual order: `column` among the live records
+/// `members`. Returns the places that changed, as they were.
+fn reorder(
+    tx: &Transaction<'_>,
+    column: &str,
+    members: &str,
+    id: i64,
+    before: Option<i64>,
+) -> Result<Vec<(i64, Option<f64>)>, String> {
+    if before == Some(id) {
+        return Ok(Vec::new());
+    }
+    let mut list: Vec<(i64, Option<f64>)> = {
+        let mut st = tx
+            .prepare(&format!("SELECT id, {column} FROM clips WHERE {members} AND deleted_at IS NULL ORDER BY {column}, id"))
+            .map_err(db_err)?;
+        let rows = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?))).map_err(db_err)?;
+        rows.collect::<Result<_, _>>().map_err(db_err)?
+    };
+    let own = list.iter().position(|(i, _)| *i == id).map(|at| list[at]);
+    let others: Vec<(i64, f64)> = list.iter().filter(|(i, _)| *i != id).map(|(i, at)| (*i, at.unwrap_or(0.0))).collect();
+    let places = match place_before(id, &others, before) {
+        Err(()) => return Err(format!("not_found: clip {} in this list", before.unwrap_or_default())),
+        Ok(Placement::At(pos)) => {
+            list = own.into_iter().collect();
+            vec![(id, pos)]
+        }
+        Ok(Placement::Renumber(all)) => all,
+    };
+    let mut st = tx.prepare(&format!("UPDATE clips SET {column} = ?1 WHERE id = ?2")).map_err(db_err)?;
+    for (i, pos) in places {
+        st.execute(params![pos, i]).map_err(db_err)?;
+    }
+    Ok(list)
+}
+
+/// Everything an edit of the text replaces ([`Store::update_text`]), kept in memory by its undo
+/// token.
+#[derive(Debug, Clone)]
+pub(crate) struct TextBefore {
+    kind: String,
+    preview: String,
+    text: Option<String>,
+    hash: String,
+    meta: Option<String>,
+    /// char_count, word_count, line_count, width, height
+    counts: [Option<i64>; 5],
+    /// `clip_formats` rows: format, data, path, size.
+    formats: Vec<(String, Option<Vec<u8>>, Option<String>, i64)>,
+    /// The picture alternative (`media\\<id>.png`), whose file the edit deletes.
+    png: Option<Vec<u8>>,
+}
+
+impl TextBefore {
+    fn read(tx: &Transaction<'_>, id: i64, paths: &media::Paths) -> Result<TextBefore, String> {
+        let formats: Vec<(String, Option<Vec<u8>>, Option<String>, i64)> = {
+            let mut st =
+                tx.prepare("SELECT format, data, path, size FROM clip_formats WHERE clip_id = ?1").map_err(db_err)?;
+            let rows = st.query_map([id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))).map_err(db_err)?;
+            rows.collect::<Result<_, _>>().map_err(db_err)?
+        };
+        let png = formats.iter().any(|f| f.0 == "png").then(|| std::fs::read(paths.media_png(id)).ok()).flatten();
+        tx.query_row(
+            "SELECT kind, preview, text, hash, meta, char_count, word_count, line_count, width, height
+             FROM clips WHERE id = ?1",
+            [id],
+            |r| {
+                Ok(TextBefore {
+                    kind: r.get(0)?,
+                    preview: r.get(1)?,
+                    text: r.get(2)?,
+                    hash: r.get(3)?,
+                    meta: r.get(4)?,
+                    counts: [r.get(5)?, r.get(6)?, r.get(7)?, r.get(8)?, r.get(9)?],
+                    formats: Vec::new(),
+                    png: None,
+                })
+            },
+        )
+        .map(|b| TextBefore { formats, png, ..b })
+        .map_err(db_err)
+    }
+
+    /// Put it back. `Ok(None)` = impossible: the record is gone, or the old text was copied again
+    /// since and lives as a record of its own. `Ok(Some(ids))` = done; `ids` — purged soft-deleted
+    /// twins, whose files the caller removes after the commit.
+    pub(crate) fn restore(&self, tx: &Transaction<'_>, id: i64, paths: &media::Paths) -> Result<Option<Vec<i64>>, String> {
+        let twin: Option<(i64, Option<i64>)> = tx
+            .query_row("SELECT id, deleted_at FROM clips WHERE hash = ?1 AND id <> ?2", params![self.hash, id], |r| {
+                Ok((r.get(0)?, r.get(1)?))
+            })
+            .optional()
+            .map_err(db_err)?;
+        let mut purged = Vec::new();
+        match twin {
+            Some((_, None)) => return Ok(None),
+            Some((twin, Some(_))) => {
+                tx.execute("DELETE FROM clips WHERE id = ?1", [twin]).map_err(db_err)?;
+                purged.push(twin);
+            }
+            None => {}
+        }
+        let [chars, words, lines, width, height] = self.counts;
+        let n = tx
+            .execute(
+                "UPDATE clips SET kind = ?1, preview = ?2, text = ?3, hash = ?4, meta = ?5, char_count = ?6,
+                   word_count = ?7, line_count = ?8, width = ?9, height = ?10
+                 WHERE id = ?11 AND deleted_at IS NULL",
+                params![self.kind, self.preview, self.text, self.hash, self.meta, chars, words, lines, width, height, id],
+            )
+            .map_err(db_err)?;
+        if n == 0 {
+            return Ok(None);
+        }
+        tx.execute("DELETE FROM clip_formats WHERE clip_id = ?1", [id]).map_err(db_err)?;
+        for (format, data, path, size) in &self.formats {
+            if format == "png" {
+                let Some(png) = &self.png else { continue };
+                media::place(None, png, &paths.media_png(id))?;
+            }
+            upsert_format(tx, id, format, data.as_deref(), path.as_deref(), *size as usize)?;
+        }
+        recompute_size(tx, id)?;
+        Ok(Some(purged))
+    }
+}
+
 impl Store {
     /// Insert a captured record, or bump the existing one with the same hash (`copied_at`,
     /// `copy_count + 1`, revive if soft-deleted, newest source app, newest classification).
@@ -606,15 +734,28 @@ impl Store {
     }
 
     /// Mark / unmark favorites, all or nothing. New favorites go to the END of the manual
-    /// order, in the order given. Returns the (deduplicated) ids.
-    pub(crate) fn set_favorite(&self, ids: &[i64], value: bool) -> Result<Vec<i64>, String> {
+    /// order, in the order given. Returns the (deduplicated) ids and an undo token restoring the
+    /// flags and the places.
+    pub(crate) fn set_favorite(&self, ids: &[i64], value: bool) -> Result<(Vec<i64>, String), String> {
         let ids = dedup_ids(ids);
+        let prev = self.write_favorite(&ids, value)?;
+        let token = self.push_undo(UndoOp::Refavorite { prev });
+        Ok((ids, token))
+    }
+
+    /// Returns what the flags and places were.
+    fn write_favorite(&self, ids: &[i64], value: bool) -> Result<Vec<(i64, bool, Option<f64>)>, String> {
         if ids.is_empty() {
-            return Ok(ids);
+            return Ok(Vec::new());
         }
         let mut conn = self.lock();
         let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate).map_err(db_err)?;
-        let current = Self::live_favorites(&tx, &ids)?;
+        let current = Self::live_favorites(&tx, ids)?;
+        let mut prev = Vec::with_capacity(ids.len());
+        for id in ids {
+            let at = tx.query_row("SELECT fav_order FROM clips WHERE id = ?1", [id], |r| r.get(0)).map_err(db_err)?;
+            prev.push((*id, current.get(id) == Some(&true), at));
+        }
         if value {
             let mut next: f64 = tx
                 .query_row(
@@ -624,7 +765,7 @@ impl Store {
                 )
                 .map_err(db_err)?;
             next = next.floor();
-            for id in &ids {
+            for id in ids {
                 if current.get(id) == Some(&false) {
                     next += 1.0;
                     tx.execute("UPDATE clips SET favorite = 1, fav_order = ?1 WHERE id = ?2", params![next, id])
@@ -639,51 +780,50 @@ impl Store {
             }
         }
         tx.commit().map_err(db_err)?;
-        Ok(ids)
+        Ok(prev)
     }
 
-    /// Manual order inside Favorites: put `id` before `before_id` (None = at the end).
-    pub(crate) fn move_favorite(&self, id: i64, before_id: Option<i64>) -> Result<(), String> {
-        let mut conn = self.lock();
-        let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate).map_err(db_err)?;
-        let fav = Self::live_favorites(&tx, &[id])?;
-        if fav.get(&id) != Some(&true) {
-            return Err(format!("invalid: clip {id} is not a favorite"));
-        }
-        if before_id == Some(id) {
-            return Ok(());
-        }
-        let others: Vec<(i64, f64)> = {
-            let mut st = tx
-                .prepare(
-                    "SELECT id, fav_order FROM clips WHERE favorite = 1 AND deleted_at IS NULL AND id <> ?1
-                     ORDER BY fav_order, id",
-                )
-                .map_err(db_err)?;
-            let rows = st
-                .query_map([id], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, Option<f64>>(1)?.unwrap_or(0.0))))
-                .map_err(db_err)?;
-            rows.collect::<Result<_, _>>().map_err(db_err)?
+    /// Manual order inside Favorites: put `id` before `before_id` (None = at the end). Returns an
+    /// undo token restoring the exact places.
+    pub(crate) fn move_favorite(&self, id: i64, before_id: Option<i64>) -> Result<String, String> {
+        let prev = {
+            let mut conn = self.lock();
+            let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate).map_err(db_err)?;
+            if Self::live_favorites(&tx, &[id])?.get(&id) != Some(&true) {
+                return Err(format!("invalid: clip {id} is not a favorite"));
+            }
+            let prev = reorder(&tx, "fav_order", "favorite = 1", id, before_id)?;
+            tx.commit().map_err(db_err)?;
+            prev
         };
-        match place_before(id, &others, before_id) {
-            Err(()) => return Err(format!("not_found: favorite {}", before_id.unwrap_or_default())),
-            Ok(Placement::At(pos)) => {
-                tx.execute("UPDATE clips SET fav_order = ?1 WHERE id = ?2", params![pos, id]).map_err(db_err)?;
-            }
-            Ok(Placement::Renumber(all)) => {
-                for (cid, pos) in all {
-                    tx.execute("UPDATE clips SET fav_order = ?1 WHERE id = ?2", params![pos, cid]).map_err(db_err)?;
-                }
-            }
-        }
-        tx.commit().map_err(db_err)
+        Ok(self.push_undo(UndoOp::Refavorite { prev: prev.into_iter().map(|(id, at)| (id, true, at)).collect() }))
     }
 
-    /// Move records into a folder (`None` = out of any folder), all or nothing. Returns the
-    /// ids and an undo token restoring each record's previous folder.
+    /// Manual order inside a folder: put `id` before `before_id` (None = at the end). Returns an
+    /// undo token restoring the exact places.
+    pub(crate) fn move_in_folder(&self, id: i64, before_id: Option<i64>) -> Result<String, String> {
+        let (folder, prev) = {
+            let mut conn = self.lock();
+            let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate).map_err(db_err)?;
+            let folder: Option<i64> = tx
+                .query_row("SELECT folder_id FROM clips WHERE id = ?1 AND deleted_at IS NULL", [id], |r| r.get(0))
+                .optional()
+                .map_err(db_err)?
+                .ok_or_else(|| format!("not_found: clip {id}"))?;
+            let Some(folder) = folder else { return Err(format!("invalid: clip {id} is in no folder")) };
+            let prev = reorder(&tx, "folder_order", &format!("folder_id = {folder}"), id, before_id)?;
+            tx.commit().map_err(db_err)?;
+            (folder, prev)
+        };
+        Ok(self.push_undo(UndoOp::Refolder { prev: prev.into_iter().map(|(id, at)| (id, Some(folder), at)).collect() }))
+    }
+
+    /// Move records into a folder (`None` = out of any folder), all or nothing. They land at the
+    /// top of the folder in the order given; records already there keep their place. Returns the
+    /// ids and an undo token restoring each record's previous folder and place.
     pub(crate) fn set_folder(&self, ids: &[i64], folder_id: Option<i64>) -> Result<(Vec<i64>, String), String> {
         let ids = dedup_ids(ids);
-        let mut prev: Vec<(i64, Option<i64>)> = Vec::with_capacity(ids.len());
+        let mut prev: Vec<(i64, Option<i64>, Option<f64>)> = Vec::with_capacity(ids.len());
         {
             let mut conn = self.lock();
             let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate).map_err(db_err)?;
@@ -696,33 +836,37 @@ impl Store {
                     return Err(format!("not_found: folder {fid}"));
                 }
             }
-            let mut found: HashMap<i64, Option<i64>> = HashMap::with_capacity(ids.len());
+            let mut found: HashMap<i64, (Option<i64>, Option<f64>)> = HashMap::with_capacity(ids.len());
             for chunk in ids.chunks(CHUNK) {
                 let sql = format!(
-                    "SELECT id, folder_id FROM clips WHERE deleted_at IS NULL AND id IN ({})",
+                    "SELECT id, folder_id, folder_order FROM clips WHERE deleted_at IS NULL AND id IN ({})",
                     placeholders(chunk.len())
                 );
                 let mut st = tx.prepare(&sql).map_err(db_err)?;
-                let rows = st.query_map(params_from_iter(chunk), |r| Ok((r.get(0)?, r.get(1)?))).map_err(db_err)?;
+                let rows =
+                    st.query_map(params_from_iter(chunk), |r| Ok((r.get(0)?, (r.get(1)?, r.get(2)?)))).map_err(db_err)?;
                 for row in rows {
-                    let (id, f): (i64, Option<i64>) = row.map_err(db_err)?;
-                    found.insert(id, f);
+                    let (id, at) = row.map_err(db_err)?;
+                    found.insert(id, at);
                 }
             }
             for id in &ids {
                 match found.get(id) {
-                    Some(f) => prev.push((*id, *f)),
+                    Some((f, at)) => prev.push((*id, *f, *at)),
                     None => return Err(format!("not_found: clip {id}")),
                 }
             }
-            for chunk in ids.chunks(CHUNK) {
-                let sql = format!(
-                    "UPDATE clips SET folder_id = ?1 WHERE id IN ({})",
-                    (2..chunk.len() + 2).map(|i| format!("?{i}")).collect::<Vec<_>>().join(",")
-                );
-                let mut values: Vec<rusqlite::types::Value> = vec![folder_id.into()];
-                values.extend(chunk.iter().map(|&i| rusqlite::types::Value::Integer(i)));
-                tx.execute(&sql, params_from_iter(values)).map_err(db_err)?;
+            let mut top: f64 = tx
+                .query_row("SELECT coalesce(min(folder_order), 1) FROM clips WHERE folder_id = ?1", [folder_id], |r| r.get(0))
+                .map_err(db_err)?;
+            {
+                let mut st =
+                    tx.prepare("UPDATE clips SET folder_id = ?1, folder_order = ?2 WHERE id = ?3").map_err(db_err)?;
+                // From the last one up: the first of the batch ends at the very top.
+                for (id, _, _) in prev.iter().rev().filter(|(_, f, _)| *f != folder_id) {
+                    top = top.floor() - 1.0;
+                    st.execute(params![folder_id, folder_id.map(|_| top), id]).map_err(db_err)?;
+                }
             }
             tx.commit().map_err(db_err)?;
         }
@@ -751,8 +895,9 @@ impl Store {
     /// Replace the text of a text record in place: new hash (`content_hash`), preview,
     /// metrics, classification; rich formats (html/rtf/png alternative) are dropped since
     /// they no longer match. Colliding with another live record → `invalid: duplicate`
-    /// (a soft-deleted twin is purged instead).
-    pub(crate) fn update_text(&self, id: i64, text: &str) -> Result<Clip, String> {
+    /// (a soft-deleted twin is purged instead). The undo token (`None` = the text was the same)
+    /// holds everything the edit replaced, the dropped formats included.
+    pub(crate) fn update_text(&self, id: i64, text: &str) -> Result<(Clip, Option<String>), String> {
         if text.is_empty() {
             return Err("invalid: empty text".into());
         }
@@ -760,6 +905,7 @@ impl Store {
         let hash = content::content_hash(Kind::Text, content::canonical_text(text));
         let mut doomed: Vec<i64> = Vec::new();
         let mut drop_media = false;
+        let mut before: Option<TextBefore> = None;
         let clip = {
             let mut conn = self.lock();
             let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate).map_err(db_err)?;
@@ -790,14 +936,9 @@ impl Store {
                 }
                 let (kind, meta) = classify(text, truncated);
                 let m = content::text_metrics(text);
-                drop_media = tx
-                    .query_row(
-                        "SELECT count(*) FROM clip_formats WHERE clip_id = ?1 AND format = 'png'",
-                        [id],
-                        |r| r.get::<_, i64>(0),
-                    )
-                    .map_err(db_err)?
-                    > 0;
+                let old = TextBefore::read(&tx, id, self.paths())?;
+                drop_media = old.formats.iter().any(|f| f.0 == "png");
+                before = Some(old);
                 tx.execute("DELETE FROM clip_formats WHERE clip_id = ?1", [id]).map_err(db_err)?;
                 tx.execute(
                     "UPDATE clips SET text = ?1, preview = ?2, hash = ?3, kind = ?4, meta = ?5,
@@ -826,7 +967,8 @@ impl Store {
         if drop_media {
             media::remove_files(&[self.paths().media_png(id)]);
         }
-        Ok(clip)
+        let token = before.map(|b| self.push_undo(UndoOp::Retext { id, before: Box::new(b) }));
+        Ok((clip, token))
     }
 
     /// FIX-08 (W3): file records stored before `ClipMeta.dir` existed get it — once, lazily,
@@ -900,6 +1042,7 @@ impl Store {
             Some(id) => {
                 tx.execute(
                     "UPDATE clips SET copied_at = max(copied_at, ?1), copy_count = copy_count + 1, deleted_at = NULL,
+                       folder_order = CASE WHEN ?2 IS NULL OR folder_id = ?2 THEN folder_order END,
                        folder_id = coalesce(?2, folder_id)
                      WHERE id = ?3",
                     params![now, folder_id, id],
@@ -933,6 +1076,9 @@ impl Store {
                 (id, true)
             }
         };
+        if folder_id.is_some() {
+            tx.execute(PLACE_IN_FOLDER_SQL, []).map_err(db_err)?;
+        }
         let clip = clip_by_id(&tx, id)?;
         tx.commit().map_err(db_err)?;
         drop(conn);
@@ -947,7 +1093,7 @@ impl Store {
 mod tests {
     use super::super::testutil::{files_clip, image_clip, png_bytes, text_clip, TestStore};
     use super::*;
-    use crate::model::Format;
+    use crate::model::{FeedQuery, Format};
 
     fn row_i64(t: &TestStore, sql: &str, id: i64) -> i64 {
         t.lock().query_row(sql, [id], |r| r.get(0)).unwrap()
@@ -1151,6 +1297,48 @@ mod tests {
         }
     }
 
+    /// Undo of an edit brings back the text, what was derived from it, the rich formats and the
+    /// picture alternative.
+    #[test]
+    fn undo_of_a_text_edit_restores_everything() {
+        let t = TestStore::new();
+        let mut c = text_clip("https://old.example", 1_000);
+        c.kind = Kind::Link;
+        c.html = Some("<a>old</a>".into());
+        c.png = Some(png_bytes(4, 4));
+        let id = t.insert_clip(c).unwrap().id;
+        let shown = |t: &TestStore| {
+            let d = t.clip_detail(id).unwrap();
+            (d.clip.kind, d.clip.preview, d.text, d.clip.formats, d.clip.size, d.clip.char_count, d.word_count)
+        };
+        let before = shown(&t);
+        assert_eq!(t.update_text(id, "https://old.example").unwrap().1, None, "nothing changed, nothing to undo");
+        let token = t.update_text(id, "two words").unwrap().1.unwrap();
+        assert_ne!(shown(&t), before);
+        assert_eq!(t.undo(&token).unwrap().unwrap().ids, Some(vec![id]));
+        assert_eq!(shown(&t), before);
+        let p = t.get_for_paste(id).unwrap();
+        assert_eq!(p.html.as_deref(), Some("<a>old</a>"));
+        assert_eq!(std::fs::read(p.png_path.unwrap()).unwrap(), png_bytes(4, 4));
+        let find = |w: &str| t.clips_list(&FeedQuery { text: w.into(), exclude: vec![], filter: Default::default(), cursor: None, limit: 40 }, false).unwrap().items.len();
+        assert_eq!((find("example"), find("words")), (1, 0), "the search index follows");
+        // The old text was copied again meanwhile: it is a record of its own, the edit stays.
+        let token = t.update_text(id, "edited").unwrap().1.unwrap();
+        let twin = t.add_text("https://old.example", 2_000);
+        assert_eq!(t.undo(&token).unwrap(), None);
+        assert_eq!(t.clip_detail(id).unwrap().text.as_deref(), Some("edited"));
+        // …and deleted: the twin gives way.
+        let token = t.update_text(id, "edited again").unwrap().1.unwrap();
+        t.update_text(id, "third").unwrap();
+        t.undo(&token).unwrap().unwrap();
+        assert_eq!(t.clip_detail(id).unwrap().text.as_deref(), Some("edited"));
+        t.delete(&[twin]).unwrap();
+        // The record itself deleted since: nothing to restore.
+        let token = t.update_text(id, "gone soon").unwrap().1.unwrap();
+        t.delete(&[id]).unwrap();
+        assert_eq!(t.undo(&token).unwrap(), None);
+    }
+
     #[test]
     fn rename_and_errors() {
         let t = TestStore::new();
@@ -1171,7 +1359,7 @@ mod tests {
         c.png = Some(png_bytes(4, 4));
         let id = t.insert_clip(c).unwrap().id;
         assert!(t.paths().media_png(id).exists());
-        let clip = t.update_text(id, "new text here").unwrap();
+        let (clip, _) = t.update_text(id, "new text here").unwrap();
         assert_eq!(clip.preview, "new text here");
         assert_eq!(clip.formats, vec![Format::Text]);
         assert_eq!(clip.char_count, Some(13));

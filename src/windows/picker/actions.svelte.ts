@@ -8,6 +8,7 @@ import {
   clipCopy,
   clipDragOut,
   clipMoveFavorite,
+  clipMoveInFolder,
   clipOpen,
   clipOpenWith,
   clipPaste,
@@ -33,7 +34,7 @@ import { feed } from "./feed.svelte";
 import { selection } from "./selection.svelte";
 import { shelf } from "./shelf.svelte";
 import { toasts } from "./toasts.svelte";
-import { folderIdOf } from "./pills";
+import { view } from "./view.svelte";
 import { overlays } from "./overlays.svelte";
 import { separatorPref } from "./overlays/separator.svelte";
 import { savedPathOf } from "./overlays/menuModel";
@@ -147,11 +148,17 @@ async function setFavorite(ids: number[], value: boolean): Promise<void> {
   if (list.length === 0) return;
   const changed = list.map((c) => c.id);
   shelf.markOwn(changed);
-  const leaveList = !value && shelf.pill === "favorites";
+  const leaveList = !value && shelf.manual === "favorites";
   const removed = leaveList ? shelf.dropRows(changed) : [];
   if (!leaveList) for (const c of list) feed.patch(c.id, { favorite: value });
   try {
-    await clipSetFavorite(changed, value);
+    const { undoToken } = await clipSetFavorite(changed, value);
+    const step = shelf.rememberUndo(undoToken, changed);
+    // On a card in the feed the heart says it; a card that left the list needs a way back in sight.
+    if (leaveList) {
+      selection.clearMulti();
+      toasts.show(t("picker.use.unfavorited"), { icon: "heart", action: shelf.undoAction(step) });
+    }
   } catch (e) {
     if (leaveList) feed.restore(removed);
     else for (const c of list) feed.patch(c.id, { favorite: c.favorite });
@@ -166,11 +173,8 @@ async function remove(ids: number[]): Promise<void> {
   selection.clearMulti();
   try {
     const { undoToken } = await clipsDelete(removed.map((r) => r.clip.id));
-    toasts.rememberUndo(undoToken);
-    toasts.show(t("picker.toast.deleted", { n: removed.length }), {
-      icon: "trash",
-      action: { label: t("common.undo"), run: () => void shelf.undo() },
-    });
+    const step = shelf.rememberUndo(undoToken, removed.map((r) => r.clip.id));
+    toasts.show(t("picker.toast.deleted", { n: removed.length }), { icon: "trash", action: shelf.undoAction(step) });
   } catch (e) {
     feed.restore(removed);
     toasts.error(errorMessage(e));
@@ -182,19 +186,15 @@ async function setFolder(ids: number[], folderId: number | null): Promise<void> 
   if (list.length === 0) return;
   const changed = list.map((c) => c.id);
   shelf.markOwn(changed);
-  const shown = folderIdOf(shelf.pill);
-  const leaveList = shown !== null && shown !== folderId;
+  const leaveList = shelf.manual === "folder"; // it shows one folder, and these are leaving it
   const removed = leaveList ? shelf.dropRows(changed) : [];
   if (!leaveList) for (const c of list) feed.patch(c.id, { folderId });
   try {
     const { undoToken } = await clipSetFolder(changed, folderId);
-    toasts.rememberUndo(undoToken);
+    const step = shelf.rememberUndo(undoToken, changed);
     const message =
       folderId === null ? t("picker.toast.removedFromFolder") : t("picker.toast.moved", { name: shelf.folderName(folderId) });
-    toasts.show(message, {
-      icon: folderId === null ? "folderMinus" : "folder",
-      action: { label: t("common.undo"), run: () => void shelf.undo() },
-    });
+    toasts.show(message, { icon: folderId === null ? "folderMinus" : "folder", action: shelf.undoAction(step) });
   } catch (e) {
     if (leaveList) feed.restore(removed);
     else for (const c of list) feed.patch(c.id, { folderId: c.folderId });
@@ -349,18 +349,38 @@ export function activate(id: number, byClick: boolean): Promise<void> {
   return runAction("paste", ids);
 }
 
-/** Manual order inside the Favorites pill (drag a card before another). */
-export async function moveFavorite(id: number, beforeId: number | null): Promise<void> {
-  if (id === beforeId) return;
+/** The user's own order, in Favorites and in folders: put a card before another (`null` = the end). */
+export async function moveManual(id: number, beforeId: number | null): Promise<void> {
+  const from = feed.indexOf(id);
+  const next = feed.idAt(from + 1);
+  if (!shelf.manual || from < 0 || id === beforeId || beforeId === next) return;
+  const move = shelf.manual === "favorites" ? clipMoveFavorite : clipMoveInFolder;
   shelf.markOwn([id]);
   const before = feed.items;
   feed.move(id, beforeId);
   try {
-    await clipMoveFavorite(id, beforeId);
+    const { undoToken } = await move(id, beforeId);
+    shelf.rememberUndo(undoToken, [id]);
   } catch (e) {
     feed.items = before;
     toasts.error(errorMessage(e));
   }
+}
+
+/** Alt+arrows: the current card takes the place next to it (↑↓ — a row away). */
+export async function moveCurrent(dir: "up" | "down" | "left" | "right"): Promise<void> {
+  const id = selection.current;
+  if (!shelf.manual || id === null) return;
+  const row = view.horizontal ? 1 : view.geometry.columns;
+  const delta = { left: -1, right: 1, up: -row, down: row }[dir];
+  // What follows the new place must be loaded to be named.
+  if (feed.indexOf(id) + delta + 1 >= feed.count && feed.hasMore) await feed.loadMore();
+  const from = feed.indexOf(id);
+  const to = from + delta;
+  if (from < 0 || to < 0 || to >= feed.count) return;
+  const moved = moveManual(id, feed.idAt(delta > 0 ? to + 1 : to));
+  view.reveal(feed.indexOf(id));
+  return moved;
 }
 
 // ── text (transform results, colour values, OCR text, paths) ──

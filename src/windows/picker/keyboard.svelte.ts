@@ -1,7 +1,7 @@
 // Window-level keyboard of the shelf: routes every key press — first to the open overlay
 // layer, then through the key map (`keymap.ts`, physical keys) to the shelf / actions.
 // Typing anywhere goes to the search field. Also tracks a held Ctrl (digits 1…9 on the
-// first nine cards on screen).
+// first nine cards on screen) and a held Alt (the same on the pills).
 import { isBrowserShortcut } from "$lib/browserKeys";
 import { settingsOpen } from "$lib/ipc/commands";
 import { errorMessage } from "$lib/ipc/errors";
@@ -12,32 +12,34 @@ import { shelf } from "./shelf.svelte";
 import { toasts } from "./toasts.svelte";
 import { view } from "./view.svelte";
 import { drag } from "./drag.svelte";
-import { copySnippet, pasteSnippet, runAction } from "./actions.svelte";
+import { copySnippet, moveCurrent, pasteSnippet, runAction } from "./actions.svelte";
 import { confirmSnippetDelete } from "./overlays/layerActions";
 import { isSwallowedRepeat, isTypingKey, resolveKey, type Command } from "./keymap";
 import { isImageKind } from "$lib/ipc/types";
 
-/** Ctrl must be held this long before the digits appear (quick chords don't flash them). */
-const CTRL_HINT_DELAY_MS = 120;
+/** Ctrl / Alt must be held this long before the digits appear (quick chords don't flash them). */
+const HINT_DELAY_MS = 120;
 
 /** Commands on records: they wait until the feed answers what is in the search field
  *  (`shelf.settle`) — in the order they were pressed ("type, ↓, Enter"). */
 const NEEDS_FEED: ReadonlySet<Command["type"]> = new Set<Command["type"]>([
   "nav", "paste", "pastePlain", "copy", "pasteKeepOpen", "pasteNth", "favorite", "rename", "open", "reveal",
-  "delete", "selectAll", "preview", "actions", "edit", "pin", "stack",
+  "delete", "selectAll", "mark", "move", "preview", "actions", "edit", "pin", "stack",
 ]);
 
 class Keyboard {
-  /** Ctrl is held: show 1…9 on the first nine cards on screen. */
-  ctrlHeld = $state(false);
-  #ctrlTimer: ReturnType<typeof setTimeout> | undefined;
+  /** The modifier held: "Control" — 1…9 on the first nine cards on screen, "Alt" — on the pills. */
+  held = $state<"Control" | "Alt" | null>(null);
+  #heldTimer: ReturnType<typeof setTimeout> | undefined;
 
   onKeydown = (e: KeyboardEvent): void => {
     // An input method is composing a character: its Enter / arrows / Esc are not the shelf's.
     if (!shelf.open || e.isComposing) return;
-    if ((e.key === "Control" || e.code.startsWith("Control")) && !e.repeat) {
-      clearTimeout(this.#ctrlTimer);
-      this.#ctrlTimer = setTimeout(() => (this.ctrlHeld = true), CTRL_HINT_DELAY_MS);
+    const mod = modifier(e);
+    if (mod && !e.repeat) {
+      this.release();
+      // AltGr is Ctrl+Alt: no digits for a letter being typed with it.
+      if (!(e.ctrlKey && e.altKey)) this.#heldTimer = setTimeout(() => (this.held = mod), HINT_DELAY_MS);
     }
     if (overlays.handleKey(e)) {
       // A layer took the keyboard but not this key: no browser feature behind its back either.
@@ -63,7 +65,7 @@ class Keyboard {
       searchEmpty: shelf.draft.length === 0,
       caretAtEnd,
       textSelected: inSearch && input !== null && input.selectionStart !== input.selectionEnd && !shelf.autoSelected,
-      undoAvailable: toasts.undoToken !== null,
+      undoAvailable: toasts.canUndo,
     };
     if (isSwallowedRepeat(e, ctx)) {
       e.preventDefault();
@@ -84,25 +86,33 @@ class Keyboard {
   };
 
   onKeyup = (e: KeyboardEvent): void => {
-    if (e.key === "Control" || e.code.startsWith("Control")) this.releaseCtrl();
+    const mod = modifier(e);
+    if (!mod) return;
+    // A lone Alt would hand the keyboard to the window menu.
+    if (mod === "Alt" && shelf.open) e.preventDefault();
+    this.release();
   };
 
-  releaseCtrl = (): void => {
-    clearTimeout(this.#ctrlTimer);
-    this.ctrlHeld = false;
+  release = (): void => {
+    clearTimeout(this.#heldTimer);
+    this.held = null;
   };
 
   async #run(cmd: Command): Promise<void> {
     if (NEEDS_FEED.has(cmd.type) && shelf.stale && !(await shelf.settle())) return;
-    // Nothing found, the other keyboard layout offered: Enter takes the offer.
-    if (cmd.type === "paste" && feed.count === 0 && shelf.otherLayout !== null) return shelf.useOtherLayout();
-    // …or the word names a filter ("telegram"): Enter shows what it filters.
-    if (cmd.type === "paste" && feed.count === 0 && shelf.offeredFilter) return shelf.takeOfferedFilter();
+    // Nothing found: Enter takes what is offered instead (the other keyboard layout, the filter the
+    // word names, the place where it is).
+    if (cmd.type === "paste" && feed.count === 0) return shelf.takeOffer();
     const ids = shelf.targets();
     const snippet = feed.mode === "snippets" && selection.current !== null ? feed.snippet(selection.current) : undefined;
     switch (cmd.type) {
       case "nav":
-        return shelf.navigate(cmd.dir, cmd.extend);
+        return shelf.navigate(cmd.dir, cmd.extend ? "extend" : cmd.keep ? "keep" : "move");
+      case "mark":
+        if (feed.mode === "clips" && selection.current !== null) selection.toggle(selection.current);
+        return;
+      case "move":
+        return moveCurrent(cmd.dir);
       case "paste":
         if (snippet) return pasteSnippet(snippet, false);
         return runAction("paste", ids);
@@ -190,6 +200,11 @@ export function cardAnchor(id: number | null): { x: number; y: number } | undefi
   const el = document.querySelector<HTMLElement>(`[data-card="${id}"]`);
   const r = el?.getBoundingClientRect();
   return r ? { x: r.left + 8, y: r.bottom - 40 } : undefined;
+}
+
+function modifier(e: KeyboardEvent): "Control" | "Alt" | null {
+  if (e.key === "Control" || e.code.startsWith("Control")) return "Control";
+  return e.key === "Alt" || e.code.startsWith("Alt") ? "Alt" : null;
 }
 
 export const keyboard = new Keyboard();

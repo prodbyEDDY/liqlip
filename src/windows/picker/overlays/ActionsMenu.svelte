@@ -324,6 +324,8 @@
         separatorPref.set(sep);
         return runAction("paste", ids, { separator: SEPARATOR_TEXT[sep] });
       }
+      case "pasteReversed":
+        return runAction("paste", [...ids].reverse());
       case "copyAll":
         return runAction("copy", ids, { separator: SEPARATOR_TEXT[n.arg as MergeSeparator] });
       case "merge":

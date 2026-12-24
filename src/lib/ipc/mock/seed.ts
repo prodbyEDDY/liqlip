@@ -22,6 +22,8 @@ export interface MockClip {
   favorite: boolean;
   favOrder: number | null;
   folderId: number | null;
+  /** Place in the folder (ascending; new members on top). */
+  folderOrder: number | null;
   size: number;
   width: number | null;
   height: number | null;
@@ -341,6 +343,7 @@ export function makeClip(id: number, kind: Kind, r: () => number, copiedAt: numb
     favorite: false,
     favOrder: null,
     folderId: null,
+    folderOrder: null,
     size: 0,
     width: null,
     height: null,
@@ -486,6 +489,8 @@ export function seed(opts: { size: number; empty: boolean }): MockDb {
     if (r() < 0.04 && c.kind !== "image") c.title = ["Важное", "Template", "For later", "Ключ API тестовый"][Math.floor(r() * 4)];
     clips.push(c);
   }
+  // Folders open newest first until the user drags a card.
+  for (const f of folders) clips.filter((c) => c.folderId === f.id).forEach((c, i) => (c.folderOrder = i + 1));
   // W5: every other seeded image (newest first) becomes a screenshot, up to SEEDED_SHOTS. A
   // separate generator, so the records above stay exactly what they were before W5.
   const rs = rng(20261126);

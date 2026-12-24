@@ -5,7 +5,7 @@ import test from "node:test";
 import { importTs } from "./helpers/bundle.mjs";
 
 const m = await importTs("src/windows/picker/preview.ts", "src/windows/picker/format.ts", "src/windows/picker/highlight.ts");
-const { entryFormat, fileFormat, pictureSize, isShortText, tableRows, fileIcon, baseName, pathTail, colorValue, formatSize, hostPath, linkHost, pluralCategory, searchTerms, segments } = m;
+const { dayName, startOfDay, entryFormat, fileFormat, pictureSize, isShortText, tableRows, fileIcon, baseName, pathTail, colorValue, formatSize, hostPath, linkHost, pluralCategory, searchTerms, segments } = m;
 
 const clip = (over) => ({ kind: "text", preview: "", meta: {}, formats: ["text"], width: null, height: null, ...over });
 
@@ -119,4 +119,54 @@ test("folder tail of a file card (FIX-08, meta.dir)", () => {
 test("highlighting treats е and ё as one letter, like the search", () => {
   assert.deepEqual(segments("Ещё отчёт", searchTerms("еще")), [{ text: "Ещё", hit: true }, { text: " отчёт", hit: false }]);
   assert.deepEqual(segments("отчет", searchTerms("отчёт")), [{ text: "отчет", hit: true }]);
+});
+
+// ── days (the scroll landmark, `date:` filters) ──
+// Node re-reads TZ when it is assigned, so one process can stand in several places.
+function inZone(tz, run) {
+  const before = process.env.TZ;
+  process.env.TZ = tz;
+  try {
+    run();
+  } finally {
+    if (before === undefined) delete process.env.TZ;
+    else process.env.TZ = before;
+  }
+}
+const at = (y, mo, d, h = 0, mi = 0, s = 0, ms = 0) => new Date(y, mo - 1, d, h, mi, s, ms).getTime();
+
+test("a day turns at local midnight, in any time zone", () => {
+  for (const tz of ["Europe/Moscow", "America/New_York", "Asia/Ho_Chi_Minh", "Pacific/Kiritimati", "UTC"]) {
+    inZone(tz, () => {
+      const now = at(2026, 12, 24, 0, 0, 1);
+      assert.equal(dayName(at(2026, 12, 24), now, "ru"), "today", tz);
+      assert.equal(dayName(at(2026, 12, 23, 23, 59, 59, 999), now, "ru"), "yesterday", `${tz}: a second after midnight`);
+      assert.equal(dayName(at(2026, 12, 23), now, "ru"), "yesterday", tz);
+      assert.deepEqual(dayName(at(2026, 12, 22, 23, 59, 59, 999), now, "ru"), { date: "Вторник, 22 декабря" }, tz);
+      assert.equal(startOfDay(now), at(2026, 12, 24));
+      assert.equal(startOfDay(now, 24), at(2026, 11, 30), "across a month");
+    });
+  }
+  // The same instant is another day elsewhere.
+  const instant = Date.UTC(2026, 11, 23, 22, 0);
+  inZone("Europe/Moscow", () => assert.equal(dayName(instant, Date.UTC(2026, 11, 24, 9), "en"), "today"));
+  inZone("UTC", () => assert.equal(dayName(instant, Date.UTC(2026, 11, 24, 9), "en"), "yesterday"));
+});
+
+test("days with a clock change are 23 and 25 hours long", () => {
+  inZone("Europe/Berlin", () => {
+    // 2026-10-25 has 25 hours, 2026-03-29 has 23.
+    assert.equal(startOfDay(at(2026, 10, 26, 12), 1), at(2026, 10, 25));
+    assert.equal(dayName(at(2026, 10, 25, 0, 30), at(2026, 10, 26, 0, 10), "en"), "yesterday");
+    assert.equal(startOfDay(at(2026, 3, 30, 0, 30), 1), at(2026, 3, 29));
+    assert.equal(dayName(at(2026, 3, 28, 23, 50), at(2026, 3, 30, 0, 30), "en").date, "Saturday, March 28");
+  });
+});
+
+test("older days: weekday and date; another year — with the year; a clock set back — today", () => {
+  const now = at(2026, 1, 2, 15);
+  assert.deepEqual(dayName(at(2025, 12, 30), now, "en"), { date: "December 30, 2025" });
+  assert.equal(dayName(at(2025, 12, 30), now, "ru").date.startsWith("30 декабря 2025"), true);
+  assert.equal(dayName(at(2026, 1, 1, 9), now, "en"), "yesterday", "across the new year");
+  assert.equal(dayName(now + 3_600_000, now, "en"), "today");
 });

@@ -2,11 +2,11 @@
   // The card grid: a virtualized listbox (only the viewport ± 300 px is in the DOM, plus the
   // current card), skeletons with the grid's own geometry (first load and the next page),
   // the next page pulled by an IntersectionObserver sentinel (one request in flight), the
-  // "New items · Show" plaque, and the empty / error states. Vertical grid in the centre and
+  // "New items · Show" plaque, the day under way while scrolling, and the empty / error states. Vertical grid in the centre and
   // side panels; one horizontal row in the strip, where the wheel scrolls sideways.
   import Ico from "$lib/components/Ico.svelte";
   import Button from "$lib/components/Button.svelte";
-  import { t } from "$lib/i18n/index.svelte";
+  import { getLocale, t } from "$lib/i18n/index.svelte";
   import Card from "./Card.svelte";
   import SkeletonCard from "./SkeletonCard.svelte";
   import GridEmpty from "./GridEmpty.svelte";
@@ -16,6 +16,7 @@
   import { keyboard } from "./keyboard.svelte";
   import { view } from "./view.svelte";
   import { geometry, tileRect, visibleRange } from "./layout";
+  import { dayName } from "./format";
 
   let scroller = $state<HTMLDivElement | null>(null);
   let sentinel = $state<HTMLDivElement | null>(null);
@@ -75,8 +76,9 @@
     const lg = geometry(n, view.width, view.height, view.horizontal);
     return { g: lg, list: Array.from({ length: n }, (_, i) => i) };
   });
+  // Not over a selection: there Ctrl is held to click, and the marks say what is picked.
   const digits = $derived.by(() => {
-    if (!keyboard.ctrlHeld) return null;
+    if (keyboard.held !== "Control" || selection.multi) return null;
     void view.offset;
     void feed.count;
     return new Map(view.onScreen().map((index, n) => [index, n + 1]));
@@ -89,8 +91,33 @@
     return feed.status === "ready" && (view.offset < end - 2 || feed.hasMore);
   });
 
+  // ── where in time ── The cards carry no dates; while the history scrolls, a capsule names the day
+  // on screen: of the card the keyboard is on, or of the first one in view.
+  const LANDMARK_MS = 1_000;
+  let landmark = $state("");
+  let scrolling = $state(false);
+  let landmarkTimer: ReturnType<typeof setTimeout> | undefined;
+  $effect(() => () => clearTimeout(landmarkTimer));
+  function nameDay() {
+    clearTimeout(landmarkTimer);
+    const byKey = performance.now() - view.revealedAt < 200;
+    const clip = feed.items[byKey ? feed.indexOf(selection.current) : (view.onScreen()[0] ?? -1)];
+    if (feed.mode !== "clips" || shelf.order !== null || !clip || view.offset < 2) {
+      scrolling = false;
+      return;
+    }
+    if (clip.favorite && shelf.settings?.picker.favoritesFirst) landmark = t("picker.pill.favorites");
+    else {
+      const day = dayName(clip.copiedAt, Date.now(), getLocale());
+      landmark = typeof day === "string" ? t(`picker.suggest.date.${day}`) : day.date;
+    }
+    scrolling = true;
+    landmarkTimer = setTimeout(() => (scrolling = false), LANDMARK_MS);
+  }
+
   function onScroll() {
     view.syncScroll();
+    nameDay();
     if (shelf.pendingNew && !view.scrolled) shelf.catchUp();
     const end = view.horizontal ? box.width : box.height;
     if (feed.hasMore && view.offset + view.extent + 320 >= end) void feed.loadMore();
@@ -130,6 +157,8 @@
       <span class="plaque__show">{t("picker.newItems.show")}</span>
     </button>
   {/if}
+
+  <div class="day" class:day--on={scrolling} class:day--low={shelf.pendingNew} aria-hidden="true">{landmark}</div>
 
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div
@@ -286,6 +315,36 @@
     height: 48px;
     color: var(--color-ink-2);
     font-size: var(--text-secondary);
+  }
+  /* The day under way: a quiet capsule over the top of the grid, there while the cards move. It
+     answers a scroll or a key, so it appears at once and only leaves softly. */
+  .day {
+    position: absolute;
+    top: 10px;
+    left: 50%;
+    z-index: 3;
+    display: flex;
+    align-items: center;
+    height: var(--h-sm);
+    padding: 0 12px;
+    border-radius: 999px;
+    background: var(--color-raised);
+    color: var(--color-ink);
+    font-size: var(--text-secondary);
+    font-weight: 600;
+    white-space: nowrap;
+    box-shadow: var(--shadow-pop);
+    opacity: 0;
+    pointer-events: none;
+    transform: translateX(-50%);
+    transition: opacity var(--dur-exit) var(--ease-out);
+  }
+  .day--on {
+    opacity: 1;
+    transition: none;
+  }
+  .day--low {
+    top: 48px;
   }
   /* "New items · Show" — an ink capsule floating over the top of the grid. */
   .plaque {

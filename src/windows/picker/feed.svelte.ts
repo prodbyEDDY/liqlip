@@ -13,6 +13,10 @@ import { errorCode } from "$lib/ipc/errors";
 import type { Clip, FeedQuery, Snippet } from "$lib/ipc/types";
 
 export const PAGE = 40;
+/** Rows per request when more than a page is wanted at once (the store's maximum). */
+const PAGE_MAX = 200;
+/** A quiet refresh keeps at most this many rows loaded. */
+const KEEP_MAX = 1_000;
 /** A slower answer shows the skeleton in place of the previous rows. */
 const SKELETON_AFTER_MS = 180;
 
@@ -78,7 +82,8 @@ class Feed {
 
   /**
    * Load the first page of `source`. `keep` = a refresh behind the user's back (live change):
-   * the rows on screen stay until the answer arrives and no skeleton flashes. Resolves true
+   * the rows on screen stay until the answer arrives and no skeleton flashes, and as many rows come
+   * back as were loaded — whoever has scrolled down stays where they are. Resolves true
    * when the result was applied (false: superseded or failed).
    */
   async load(source: FeedSource, keep = false): Promise<boolean> {
@@ -107,8 +112,14 @@ class Feed {
         return this.#apply(seq, "snippets", [], list, null, null);
       }
       const query = { ...source.query, cursor: null, limit: PAGE };
-      const page = await clipsList(query);
-      return this.#apply(seq, "clips", page.items, [], page.nextCursor, query);
+      const want = keep ? Math.min(KEEP_MAX, this.items.length) : 0;
+      let page = await clipsList({ ...query, limit: Math.min(PAGE_MAX, Math.max(PAGE, want)) });
+      let items = page.items;
+      while (page.nextCursor && items.length < want && seq === this.#seq) {
+        page = await clipsList({ ...query, cursor: page.nextCursor, limit: Math.min(PAGE_MAX, want - items.length) });
+        items = [...items, ...page.items];
+      }
+      return this.#apply(seq, "clips", items, [], page.nextCursor, query);
     } catch (e) {
       if (seq !== this.#seq) return false;
       if (keep && this.status === "ready") throw e; // the caller toasts; the rows stay
@@ -138,14 +149,21 @@ class Feed {
     this.pending = false;
   }
 
+  /** Load the rest, up to `max` rows (Ctrl+A means everything found, not the pages loaded so far). */
+  async loadAll(max: number): Promise<void> {
+    while (this.hasMore && this.items.length < max && !this.loadingMore) {
+      if (!(await this.loadMore(PAGE_MAX))) return;
+    }
+  }
+
   /** Append the next page. One request in flight; resolves true if rows were added. */
-  async loadMore(): Promise<boolean> {
+  async loadMore(limit = PAGE): Promise<boolean> {
     if (this.mode !== "clips" || this.pending || !this.hasMore || this.loadingMore || !this.#query || !this.#cursor) return false;
     const seq = this.#seq;
     this.loadingMore = true;
     this.moreFailed = false;
     try {
-      const page = await clipsList({ ...this.#query, cursor: this.#cursor });
+      const page = await clipsList({ ...this.#query, cursor: this.#cursor, limit });
       if (seq !== this.#seq) return false;
       const seen = this.index;
       const fresh = page.items.filter((c) => !seen.has(c.id));
@@ -207,7 +225,7 @@ class Feed {
     this.items = next;
   }
 
-  /** Reorder: move a record before another (manual Favorites order). */
+  /** Reorder: move a record before another (the manual order of Favorites and folders). */
   move(id: number, beforeId: number | null): void {
     const from = this.index.get(id);
     if (from === undefined || this.mode !== "clips") return;

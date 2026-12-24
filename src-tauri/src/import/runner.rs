@@ -49,6 +49,7 @@ pub(crate) fn run(
     let created = store.import_folders(folders, &mut session)?;
     progress("folders", nf, nf);
     let base = store.fav_order_base()?;
+    let folder_base = store.folder_order_base()?;
     let mut stats = BatchStats::default();
     let mut secret = 0i64;
     let mut ignored = 0i64;
@@ -63,6 +64,7 @@ pub(crate) fn run(
                 Ok(it) if it.clip.source.as_ref().is_some_and(|s| is_ignored(&s.exe, ignored_apps)) => ignored += 1,
                 Ok(mut it) => {
                     it.fav_order = it.fav_order.map(|rank| base + 1.0 + rank);
+                    it.folder_order = it.folder_order.map(|rank| folder_base + 1.0 + rank);
                     items.push(it);
                 }
                 Err(e) => {

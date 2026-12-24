@@ -11,8 +11,9 @@
   //          Ctrl+P → pin on screen, W6-F) · Ctrl+I invisibles · +/−/0 zoom · Ctrl+O open ·
   //          Ctrl+D favorite · Delete · Ctrl+K actions · Ctrl+C copies the record when no text
   //          is selected.
-  //   edit   textarea, Ctrl+S saves (`clip_update_text`), Esc cancels — with a confirmation
-  //          when there are unsaved changes; `invalid: duplicate` is explained at the field.
+  //   edit   textarea, Ctrl+S saves (`clip_update_text`; the toast undoes it), Ctrl+Enter saves and
+  //          pastes, Esc cancels — with a confirmation when there are unsaved changes;
+  //          `invalid: duplicate` is explained at the field.
   // Layout: preview beside the table on a wide panel, above it on a narrow one (container
   // query on the sheet's body).
   import { onMount, tick, untrack } from "svelte";
@@ -59,8 +60,9 @@
 
   // ── which record ──
   const opened = untrack(() => layer.ctx.ids ?? []);
-  /** Opened on several selected records: ←/→ browse those; otherwise the whole feed. */
-  const scope: number[] | null = opened.length > 1 ? opened : null;
+  /** Opened on several selected records: ←/→ browse those, as they stand in the feed (they come in
+   *  the order of pasting); otherwise the whole feed. */
+  const scope: number[] | null = opened.length > 1 ? untrack(() => [...opened].sort((a, b) => feed.indexOf(a) - feed.indexOf(b))) : null;
   let id = $state<number | null>(opened.includes(untrack(() => selection.current) ?? -1) ? untrack(() => selection.current) : (opened[0] ?? null));
 
   const snippetMode = $derived(feed.mode === "snippets");
@@ -163,29 +165,36 @@
     else stopEdit();
   }
 
-  async function save() {
-    if (!detail || saving) return;
+  async function saveAndPaste() {
+    if (await save()) paste(false);
+  }
+
+  /** False = still editing (nothing to save into, an error at the field). */
+  async function save(): Promise<boolean> {
+    if (!detail || saving) return false;
     if (draft === "") {
       editError = t("picker.ql.editEmpty");
-      return;
+      return false;
     }
     if (!dirty) {
       stopEdit();
-      return;
+      return true;
     }
     saving = true;
     editError = null;
     const target = detail.id;
     shelf.markOwn([target]);
     try {
-      const clip = await clipUpdateText(target, draft);
+      const { undoToken, ...clip } = await clipUpdateText(target, draft);
       feed.replace(clip);
       await load(target, true);
       stopEdit();
-      toasts.show(t("picker.ql.saved"));
+      toasts.show(t("picker.ql.saved"), undoToken ? { action: shelf.undoAction(shelf.rememberUndo(undoToken, [target])) } : {});
+      return true;
     } catch (e) {
       const raw = String(e);
       editError = errorCode(e) === "invalid" && raw.includes("duplicate") ? t("picker.ql.editDuplicate") : errorMessage(e);
+      return false;
     } finally {
       saving = false;
     }
@@ -349,6 +358,10 @@
           void save();
           return true;
         }
+        if (ctrl && !e.shiftKey && (e.code === "Enter" || e.code === "NumpadEnter")) {
+          if (!e.repeat) void saveAndPaste();
+          return true;
+        }
         if (e.key === "Escape") {
           cancelEdit();
           return true;
@@ -409,7 +422,7 @@
             return true;
           case "KeyZ":
             // Delete here shows "Deleted · Undo" over the sheet; Ctrl+Z works as on the grid.
-            if (toasts.undoToken) void shelf.undo();
+            if (toasts.canUndo) void shelf.undo();
             return true;
           case "KeyC":
             if (window.getSelection()?.toString()) return false; // copy the selected text natively
@@ -553,7 +566,8 @@
 
   // What has no button of its own in the footer.
   const hints = $derived.by((): [string, string][] => {
-    if (editing) return [["Esc", t("common.cancel")]];
+    // Beside two buttons an edge panel has no room for it; × in the header cancels too.
+    if (editing) return shelf.layout.width < 600 ? [] : [["Esc", t("common.cancel")]];
     const h: [string, string][] = [["← →", t("picker.preview.browse")]];
     if (canEdit || snippet) h.push(["Ctrl E", t("picker.ql.hint.edit")]);
     else if (picture) h.push(["E", t("picker.shot.ql.hintEdit")]);
@@ -787,7 +801,10 @@
     <LayerFooter {hints}>
         {#snippet actions()}
           {#if editing}
-            <Button variant="primary" size="sm" icon="check" loading={saving} onclick={() => void save()}>{t("common.save")}<span class="key">Ctrl S</span></Button>
+            <Button variant="secondary" size="sm" icon="check" loading={saving} onclick={() => void save()}>{t("common.save")}<span class="key">Ctrl S</span></Button>
+            <Button variant="primary" size="sm" icon={pastes ? "paste" : "copy"} title={t(pastes ? "picker.use.savePaste" : "picker.use.saveCopy")} disabled={saving} onclick={() => void saveAndPaste()}
+              >{shelf.layout.width < 600 ? t(pastes ? "common.paste" : "common.copy") : t(pastes ? "picker.use.savePaste" : "picker.use.saveCopy")}<span class="key">Ctrl Enter</span></Button
+            >
           {:else}
             {#if pastes}
               <Button variant="secondary" size="sm" icon="copy" title={t("picker.card.copy")} disabled={id === null} onclick={copy}>{t("common.copy")}</Button>

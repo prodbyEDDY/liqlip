@@ -62,17 +62,35 @@ pub(crate) fn load_payloads(app: &AppHandle, ids: &[i64]) -> Result<Vec<PastePay
 }
 
 /// `used_at`/`use_count` (+ `copied_at` with `picker.bumpOnPaste`) and `clips:changed {origin:'user'}`.
-fn mark_used(app: &AppHandle, ids: &[i64]) {
+/// `copied`: the user copied from the shelf instead of pasting. One record copied is the last thing
+/// copied, wherever the copy was made — it goes to the top like any copy, so that the hotkey and
+/// Enter paste it. Several joined are no record of the history: they stay where they are.
+fn mark_used(app: &AppHandle, ids: &[i64], copied: bool) {
     if ids.is_empty() {
         return;
     }
-    let bump = crate::settings::get(app).picker.bump_on_paste;
+    let bump = raises(ids.len(), copied, crate::settings::get(app).picker.bump_on_paste);
     match app.state::<Store>().mark_used(ids, bump) {
         Ok(()) => crate::events::clips_changed(
             app,
             &ClipsChanged { origin: ChangeOrigin::User, change: ClipsChange::Updated, ids: Some(ids.to_vec()) },
         ),
         Err(e) => crate::logx::warn("paste", &format!("mark_used: {e}")),
+    }
+}
+
+fn raises(records: usize, copied: bool, bump_on_paste: bool) -> bool {
+    bump_on_paste || (copied && records == 1)
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_copy_from_the_shelf_goes_to_the_top_a_paste_only_when_asked() {
+        assert!(super::raises(1, true, false));
+        assert!(!super::raises(3, true, false), "joined records are no record of the history");
+        assert!(!super::raises(1, false, false));
+        assert!(super::raises(1, false, true) && super::raises(3, false, true));
     }
 }
 
@@ -123,6 +141,7 @@ pub(crate) fn deliver(app: &AppHandle, payloads: &[PastePayload], d: Delivery<'_
         .as_ref()
         .map(|t| input::resolve_chord(&t.info.exe, &settings.picker.paste_keys))
         .unwrap_or(PasteChord::CtrlV);
+    let from_shelf = matches!(d.origin, Origin::Shelf { .. });
     let job = Job {
         origin: d.origin,
         target: d.target,
@@ -136,7 +155,11 @@ pub(crate) fn deliver(app: &AppHandle, payloads: &[PastePayload], d: Delivery<'_
         RunResult::WriteFailed(WriteError::Busy) => Ok(failed(PasteReason::ClipboardBusy)),
         RunResult::WriteFailed(e) => Err(e.to_command_error()),
         RunResult::Done(mut out) => {
-            mark_used(app, &composed.used);
+            // "Enter Copy": the shelf had nowhere to paste and said so.
+            let copied = from_shelf
+                && out.result == PasteResult::Copied
+                && matches!(out.reason, Some(PasteReason::NoTarget | PasteReason::Elevated));
+            mark_used(app, &composed.used, copied);
             if composed.partial && out.reason.is_none() {
                 out.reason = Some(PasteReason::Partial);
             }
@@ -192,7 +215,7 @@ pub(crate) fn copy_clips(app: &AppHandle, ids: &[i64], mode: PasteMode, sep: Opt
     let entries = writer::encode(&composed.content).map_err(|e| e.to_command_error())?;
     match writer::write(&entries) {
         Ok(()) => {
-            mark_used(app, &composed.used);
+            mark_used(app, &composed.used, true);
             Ok(PasteOutcome { result: PasteResult::Copied, reason: composed.partial.then_some(PasteReason::Partial) })
         }
         Err(WriteError::Busy) => Ok(failed(PasteReason::ClipboardBusy)),
