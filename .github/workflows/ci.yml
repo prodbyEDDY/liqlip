@@ -47,5 +47,15 @@ jobs:
         with:
           workspaces: src-tauri
 
+      # The build script of sherpa-onnx-sys downloads the library into target/sherpa-onnx-prebuilt.
+      # rust-cache empties that directory before saving but keeps the directories and the record that
+      # the script ran, so a restored cache fails to link (LNK1181 sherpa-onnx-c-api.lib).
+      # Both have to go: the script takes an existing, even empty, lib directory as downloaded.
+      - name: Refetch sherpa-onnx after a cache restore
+        shell: bash
+        run: |
+          rm -rf src-tauri/target/sherpa-onnx-prebuilt
+          cargo clean --manifest-path src-tauri/Cargo.toml --locked -p sherpa-onnx-sys
+
       - name: Rust tests
         run: cargo test --manifest-path src-tauri/Cargo.toml --locked
