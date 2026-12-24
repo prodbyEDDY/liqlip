@@ -69,8 +69,9 @@ pub fn split(text: &str) -> Vec<(String, String)> {
     out
 }
 
-/// The model's answer as text to insert, or `None` when it is not an edit of `input`.
-pub fn accept(input: &str, output: &str, preset: PolishPreset, vocabulary: &[String]) -> Option<String> {
+/// The model's answer as text to insert, or `None` when it is not an edit of `input`. `previous`:
+/// what the model saw of the dictations before; it is in the document already.
+pub fn accept(input: &str, output: &str, preset: PolishPreset, vocabulary: &[String], previous: &[String]) -> Option<String> {
     let custom = preset == PolishPreset::Custom;
     let mut out = output.trim();
     if let Some(inner) = out.strip_prefix(OPEN).and_then(|o| o.strip_suffix(CLOSE)) {
@@ -79,7 +80,19 @@ pub fn accept(input: &str, output: &str, preset: PolishPreset, vocabulary: &[Str
     if !custom {
         out = unwrap_quotes(input, unwrap_fence(input, out));
     }
-    if out.is_empty() {
+    // Repeated in front (all of it or the last ones): cut off. Anywhere else: not an edit.
+    let long = |t: &str| t.chars().count() >= 12 && !input.contains(t);
+    for from in 0..previous.len() {
+        let mut rest = out;
+        for p in &previous[from..] {
+            rest = rest.strip_prefix(p.as_str()).map_or(rest, str::trim_start);
+        }
+        if rest.len() < out.len() && long(&previous[from]) {
+            out = rest;
+            break;
+        }
+    }
+    if out.is_empty() || previous.iter().any(|p| long(p) && out.contains(p.as_str())) {
         return None;
     }
     if custom {
@@ -90,7 +103,8 @@ pub fn accept(input: &str, output: &str, preset: PolishPreset, vocabulary: &[Str
     if META.iter().any(|m| low_out.contains(m) && !low_in.contains(m)) || is_preamble(&low_in, &low_out) {
         return None;
     }
-    let known = share_known(input, out, vocabulary, preset == PolishPreset::Code);
+    let known_words: Vec<String> = vocabulary.iter().chain(previous).cloned().collect();
+    let known = share_known(input, out, &known_words, preset == PolishPreset::Code);
     let refusal = REFUSALS.iter().any(|r| low_out.starts_with(r) && !low_in.starts_with(r));
     if refusal && preset != PolishPreset::Translate && known.is_some_and(|k| k < 0.25) {
         return None;
@@ -207,7 +221,7 @@ mod tests {
 
     #[test]
     fn accepts_edits() {
-        let ok = |i: &str, o: &str, p, want: &str| assert_eq!(accept(i, o, p, &[]).as_deref(), Some(want), "{i} → {o}");
+        let ok = |i: &str, o: &str, p, want: &str| assert_eq!(accept(i, o, p, &[], &[]).as_deref(), Some(want), "{i} → {o}");
         ok("напиши письмо васе", " Напиши письмо Васе. ", Clean, "Напиши письмо Васе.");
         ok("давай в пять ой нет давай в шесть", "Давай в шесть.", Clean, "Давай в шесть.");
         ok("встреча в двадцать пять минут", "\"Встреча в 25 минут\"", Clean, "Встреча в 25 минут");
@@ -226,29 +240,29 @@ mod tests {
     #[test]
     fn vocabulary_words_are_known() {
         let (i, o) = ("кубернетис докер графана", "Kubernetes, Docker, Grafana, Helm");
-        assert_eq!(accept(i, o, Clean, &[]), None);
+        assert_eq!(accept(i, o, Clean, &[], &[]), None);
         let v: Vec<String> = ["Kubernetes", "Docker", "Grafana"].map(String::from).into();
-        assert!(accept(i, o, Clean, &v).is_some());
+        assert!(accept(i, o, Clean, &v, &[]).is_some());
     }
 
     #[test]
     fn names_heard_in_other_letters_are_an_edit() {
         let i = "открой в курсоре пэкэдж джейсон и закинь на гитхаб через клод код";
         let o = "Открой в Cursor package.json и закинь на GitHub через Claude Code.";
-        assert_eq!(accept(i, o, Code, &[]).as_deref(), Some(o));
+        assert_eq!(accept(i, o, Code, &[], &[]).as_deref(), Some(o));
         let all = ("кубернетис докер графана хельм", "Kubernetes, Docker, Grafana, Helm");
-        assert_eq!(accept(all.0, all.1, Code, &[]).as_deref(), Some(all.1));
+        assert_eq!(accept(all.0, all.1, Code, &[], &[]).as_deref(), Some(all.1));
         // The task carried out instead of written down.
         let task = "напиши функцию которая складывает два числа на тайпскрипте";
-        assert_eq!(accept(task, "Вот готовый вариант, просто вставьте его себе в проект.", Code, &[]), None);
-        assert_eq!(accept(task, "Here you go, just paste it into your project file", Code, &[]), None);
-        assert_eq!(accept(task, &"const sum = (a: number, b: number): number => a + b;\n".repeat(4), Code, &[]), None);
-        assert_eq!(accept("fix the login bug in the header", "Sure thing, what framework are you using there?", Code, &[]), None);
+        assert_eq!(accept(task, "Вот готовый вариант, просто вставьте его себе в проект.", Code, &[], &[]), None);
+        assert_eq!(accept(task, "Here you go, just paste it into your project file", Code, &[], &[]), None);
+        assert_eq!(accept(task, &"const sum = (a: number, b: number): number => a + b;\n".repeat(4), Code, &[], &[]), None);
+        assert_eq!(accept("fix the login bug in the header", "Sure thing, what framework are you using there?", Code, &[], &[]), None);
     }
 
     #[test]
     fn refuses_what_is_not_an_edit() {
-        let no = |i: &str, o: &str, p| assert_eq!(accept(i, o, p, &[]), None, "{i} → {o}");
+        let no = |i: &str, o: &str, p| assert_eq!(accept(i, o, p, &[], &[]), None, "{i} → {o}");
         no("раз два", "", Clean);
         no("раз два", "  <dictation></dictation> ", Clean);
         no("напиши письмо васе", "Уважаемый Василий! Надеюсь, у вас всё хорошо. Пишу вам по делу.", Clean);

@@ -1384,7 +1384,7 @@ export const en = {
   "settings.dict.claude.error.timeout": "Claude did not answer in time. Try again or allow more time below.",
   "settings.dict.claude.error.other": "Anthropic could not answer. Try again; if it keeps failing, check the balance and limits of your account.",
   "settings.dict.claude.enabled": "Process the text with Claude",
-  "settings.dict.claude.enabled.desc": "If there is no connection, the text is inserted as recognized.",
+  "settings.dict.claude.enabled.desc": "Understands a continuation when you go on in the same window within a minute. If there is no connection, the text is inserted as recognized.",
   "settings.dict.claude.enabled.noKey": "There is no key, so the text is inserted without processing.",
   "settings.dict.claude.preset": "What to do with the text",
   "settings.dict.claude.preset.code": "Development",

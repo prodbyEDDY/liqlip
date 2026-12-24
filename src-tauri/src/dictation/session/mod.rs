@@ -7,6 +7,7 @@
 
 pub mod lock;
 mod live;
+mod recent;
 mod machine;
 mod steady;
 mod trial;
@@ -53,6 +54,7 @@ struct Hub {
     recording: AtomicU32,
     /// `polish`'s own word for its failure.
     polish_notice: Mutex<Option<String>>,
+    recent: Mutex<recent::Recent>,
 }
 
 static HUB: OnceLock<Hub> = OnceLock::new();
@@ -222,6 +224,7 @@ fn hub(app: &AppHandle) -> &'static Hub {
             state: Mutex::new(idle_state()),
             recording: AtomicU32::new(0),
             polish_notice: Mutex::new(None),
+            recent: Mutex::default(),
         }
     })
 }
@@ -739,7 +742,8 @@ fn recognize(hub: &'static Hub, take: &Arc<Take>) {
 
 fn polish_text(hub: &'static Hub, take: &Arc<Take>) {
     let raw = take.text.lock().raw.clone();
-    let out = polish::run(&hub.app, &raw, &take.settings, &|| take.gone());
+    let previous = hub.recent.lock().before(take.window, take.pressed);
+    let out = polish::run(&hub.app, &raw, &previous, &take.settings, &|| take.gone());
     if take.gone() {
         return;
     }
@@ -769,6 +773,7 @@ fn insert_text(hub: &'static Hub, take: &Arc<Take>) {
         insert::with_trailing_space(text, take.settings.trailing_space)
     };
     insert::remember(&whole);
+    let said = whole.clone();
     if take.settings.history {
         // Beside the insertion: the text is safe even if the target hangs, and nobody waits for
         // the disk.
@@ -777,6 +782,11 @@ fn insert_text(hub: &'static Hub, take: &Arc<Take>) {
         std::thread::spawn(move || insert::keep(&app, &whole, target));
     }
     let end = insert::insert(&hub.app, &take.insertion(&text), &|| take.gone());
+    if !take.gone() && matches!(end, InsertEnd::Done) {
+        // The text went into the window in front, whichever the dictation began in.
+        let window = Some(foreground()).filter(|w| *w != 0).unwrap_or(take.window);
+        hub.recent.lock().add(window, &said, take.pressed, Instant::now());
+    }
     hub.post(Event::Inserted { id: take.id, end });
 }
 

@@ -44,9 +44,16 @@ pub fn uses_cloud(app: &AppHandle, text: &str, settings: &DictationSettings) -> 
 }
 
 /// Blocking: local rules, then Claude when enabled. Never fails: falls back to the local text.
-/// `cancelled` is polled so Escape does not wait for the network.
-pub fn run(app: &AppHandle, text: &str, settings: &DictationSettings, cancelled: &dyn Fn() -> bool) -> PolishOutcome {
-    run_with(anthropic::api, || key::get(app), text, settings, cancelled)
+/// `cancelled` is polled so Escape does not wait for the network. `previous` — the dictations this
+/// one goes on with; Claude sees them, the text of this one is all that comes back.
+pub fn run(
+    app: &AppHandle,
+    text: &str,
+    previous: &[String],
+    settings: &DictationSettings,
+    cancelled: &dyn Fn() -> bool,
+) -> PolishOutcome {
+    run_with(anthropic::api, || key::get(app), text, previous, settings, cancelled)
 }
 
 /// Open the connection to Anthropic while the user is still speaking. Returns at once; does
@@ -73,6 +80,7 @@ fn run_with<'a>(
     api: impl FnOnce() -> Option<&'a Api>,
     key: impl FnOnce() -> Option<String>,
     text: &str,
+    previous: &[String],
     s: &DictationSettings,
     cancelled: &dyn Fn() -> bool,
 ) -> PolishOutcome {
@@ -84,7 +92,7 @@ fn run_with<'a>(
     let started = Instant::now();
     let result = key().ok_or(CloudError::Key).and_then(|key| {
         let api = api().ok_or(CloudError::Network)?;
-        cloud(api, key, &prepared, s, cancelled)
+        cloud(api, key, &prepared, previous, s, cancelled)
     });
     let ms = started.elapsed().as_millis().max(1) as i64;
     match result {
@@ -103,6 +111,7 @@ fn cloud(
     api: &Api,
     key: String,
     prepared: &str,
+    previous: &[String],
     s: &DictationSettings,
     cancelled: &dyn Fn() -> bool,
 ) -> Result<String, CloudError> {
@@ -119,12 +128,17 @@ fn cloud(
     let parts = if guard::splits(preset) { guard::split(core) } else { vec![(core.to_string(), String::new())] };
     let request = Request { key, model: s.polish.model.clone(), system: prompts::system(s) };
     let messages =
-        parts.iter().map(|(t, _)| Part { user: prompts::user(t), max_tokens: max_tokens(t, preset) }).collect();
+        // Only the first part goes on with what was said before.
+        parts
+            .iter()
+            .enumerate()
+            .map(|(i, (t, _))| Part { user: prompts::user(t, if i == 0 { previous } else { &[] }), max_tokens: max_tokens(t, preset) })
+            .collect();
     let answers = api.ask(request, messages, Duration::from_secs(s.polish.timeout_sec.into()), cancelled)?;
 
     let mut out = String::from(before);
     for ((part, gap), answer) in parts.iter().zip(answers) {
-        out.push_str(&guard::accept(part, &answer, preset, &s.vocabulary).ok_or(CloudError::Answer)?);
+        out.push_str(&guard::accept(part, &answer, preset, &s.vocabulary, previous).ok_or(CloudError::Answer)?);
         out.push_str(gap);
     }
     out.push_str(after);
@@ -192,7 +206,7 @@ pub async fn dictation_polish_test(app: AppHandle, text: String) -> Result<Strin
         }
         let key = key::get(&app).ok_or(CloudError::Key.code())?;
         let api = anthropic::api().ok_or(CloudError::Network.code())?;
-        cloud(api, key, &prepared, &s, &|| false).map_err(|e| e.code().to_string())
+        cloud(api, key, &prepared, &[], &s, &|| false).map_err(|e| e.code().to_string())
     })
     .await
 }
@@ -210,7 +224,7 @@ mod tests {
     }
 
     fn go(server: &Server, text: &str, s: &DictationSettings) -> PolishOutcome {
-        run_with(|| Some(&server.api), || Some("test-key".into()), text, s, &|| false)
+        run_with(|| Some(&server.api), || Some("test-key".into()), text, &[], s, &|| false)
     }
 
     fn sent(server: &Server, n: usize) -> serde_json::Value {
@@ -251,7 +265,7 @@ mod tests {
             assert_eq!((r.text.as_str(), r.notice.as_deref()), (want, Some(notice)));
         }
         let server = serve(|_, _| Reply::Drop);
-        let r = run_with(|| Some(&server.api), || None, text, &settings(), &|| false);
+        let r = run_with(|| Some(&server.api), || None, text, &[], &settings(), &|| false);
         assert_eq!((r.text.as_str(), r.notice.as_deref()), (want, Some("polish_failed")));
         assert!(server.requests.lock().is_empty(), "no key, no request");
     }
@@ -261,7 +275,7 @@ mod tests {
         let server = serve(|_, _| Reply::Hang);
         let t = Instant::now();
         let cancelled = || t.elapsed() > Duration::from_millis(100);
-        let r = run_with(|| Some(&server.api), || Some("k".into()), "раз два три четыре", &settings(), &cancelled);
+        let r = run_with(|| Some(&server.api), || Some("k".into()), "раз два три четыре", &[], &settings(), &cancelled);
         assert_eq!((r.text.as_str(), r.notice), ("раз два три четыре", None));
         assert!(t.elapsed() < Duration::from_secs(1));
     }
@@ -280,6 +294,23 @@ mod tests {
         let r = go(&server, &"слово ".repeat(11_000), &settings());
         assert_eq!(r.notice.as_deref(), Some("polish_failed"));
         assert!(server.requests.lock().is_empty(), "too long");
+    }
+
+    #[test]
+    fn the_thread_goes_along_but_does_not_come_back() {
+        let previous = ["Открой в Cursor файл package.json.".to_string()];
+        let ask = |answer: &'static str| {
+            let server = serve(move |_, _| message(answer, "end_turn"));
+            let r = run_with(|| Some(&server.api), || Some("k".into()), "и обнови там реакт до последней", &previous, &settings(), &|| false);
+            (r, sent(&server, 0)["messages"][0]["content"].as_str().unwrap().to_string())
+        };
+        let (r, body) = ask("И обнови там React до последней.");
+        assert_eq!(r.text, "И обнови там React до последней.");
+        assert_eq!(body, "<previous>\nОткрой в Cursor файл package.json.\n</previous>\n<dictation>и обнови там реакт до последней</dictation>");
+        // Said again in front: taken off. In another way: the local text.
+        assert_eq!(ask("Открой в Cursor файл package.json. И обнови там React до последней.").0.text, "И обнови там React до последней.");
+        let mixed = ask("И обнови там React. Открой в Cursor файл package.json.").0;
+        assert_eq!((mixed.text.as_str(), mixed.notice.as_deref()), ("и обнови там реакт до последней", Some("polish_failed")));
     }
 
     #[test]

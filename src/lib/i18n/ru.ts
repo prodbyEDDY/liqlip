@@ -1383,7 +1383,7 @@ export const ru: Record<TranslationKey, string> = {
   "settings.dict.claude.error.timeout": "Claude не успел ответить. Повторите или дайте ему больше времени ниже.",
   "settings.dict.claude.error.other": "Anthropic не смог ответить. Повторите; если не поможет, проверьте баланс и лимиты в кабинете.",
   "settings.dict.claude.enabled": "Обрабатывать текст через Claude",
-  "settings.dict.claude.enabled.desc": "Если связи нет, вставится текст, как он распознан.",
+  "settings.dict.claude.enabled.desc": "Понимает продолжение, если вы диктуете в то же окно с паузой до минуты. Если связи нет, вставится текст, как он распознан.",
   "settings.dict.claude.enabled.noKey": "Ключа нет, поэтому текст вставляется без обработки.",
   "settings.dict.claude.preset": "Что делать с текстом",
   "settings.dict.claude.preset.code": "Разработка",

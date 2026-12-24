@@ -130,7 +130,7 @@ pub fn stop(app: &AppHandle) -> Result<DictationResult, String> {
                 out.recognition_ms = r.ms;
                 out.raw_text = r.text;
                 if !out.raw_text.trim().is_empty() {
-                    let p = polish::run(app, &out.raw_text, &settings::get(app).dictation, &|| false);
+                    let p = polish::run(app, &out.raw_text, &[], &settings::get(app).dictation, &|| false);
                     out.polish_ms = p.ms;
                     out.text = p.text.trim().to_string();
                 }

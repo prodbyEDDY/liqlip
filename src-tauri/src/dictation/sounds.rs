@@ -1,9 +1,9 @@
-//! The start and stop sounds (`settings.dictation.sounds`): two low notes of a felt
-//! mallet, a fifth up / down, synthesized in memory and played like the shutter click (`screenshot/sound.rs`).
+//! The start and stop sounds (`settings.dictation.sounds`): one short low knock on wood, a little
+//! lower at the end, synthesized in memory and played like the shutter click (`screenshot/sound.rs`).
 //!
 //! They stay out of the recording. The stop sound plays after the microphone is closed. The start
 //! sound plays at the key press, while the microphone is still opening; what the speakers leak
-//! into the first moments is removed by [`ToneFilter`] — a notch exactly at the two notes, so a
+//! into the first moments is removed by [`ToneFilter`] — notches exactly at its two tones, so a
 //! word spoken right at the press is kept (cutting the moment out would eat it).
 
 use super::audio::OUT_RATE;
@@ -11,19 +11,16 @@ use std::sync::OnceLock;
 use std::time::Duration;
 
 const RATE: u32 = 44_100;
-/// G3 and D4: deep, yet within what laptop speakers can play.
-const NOTES: [f32; 2] = [196.0, 293.66];
-/// The second note starts while the first still rings: one gesture, not two beeps.
-const STEP_MS: u32 = 75;
-const NOTE_MS: u32 = 300;
-const ATTACK_MS: f32 = 7.0;
-/// A struck bar: `(multiple of the note, loudness, decay in ms)`. The overtones die first, which
-/// leaves the warm low tone.
-const PARTIALS: [(f32, f32, f32); 4] = [(1.0, 1.0, 70.0), (2.0, 0.2, 38.0), (3.0, 0.06, 20.0), (4.0, 0.05, 11.0)];
-/// About −13 dBFS. The ear hears 200 Hz some 10 dB weaker than 1 kHz, so this is still quiet.
-const PEAK: f32 = 0.22;
+/// Start and stop: deep, yet within what laptop speakers can play.
+const NOTES: [f32; 2] = [247.0, 208.0];
+const NOTE_MS: u32 = 150;
+const ATTACK_MS: f32 = 2.5;
+/// A struck wooden bar: `(multiple of the note, loudness, decay in ms)`.
+const PARTIALS: [(f32, f32, f32); 3] = [(1.0, 1.0, 30.0), (2.76, 0.22, 10.0), (5.4, 0.06, 4.0)];
+/// About −12 dBFS. The ear hears 200 Hz some 10 dB weaker than 1 kHz, so this is still quiet.
+const PEAK: f32 = 0.24;
 /// From the press until the start sound has surely left the speakers (length + output latency).
-pub const START_TAIL: Duration = Duration::from_millis(460);
+pub const START_TAIL: Duration = Duration::from_millis(280);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Cue {
@@ -32,25 +29,16 @@ pub enum Cue {
 }
 
 fn samples(cue: Cue) -> Vec<f32> {
-    let n = (RATE * NOTE_MS / 1000) as usize;
-    let mut notes = NOTES;
-    if cue == Cue::Stop {
-        notes.reverse();
-    }
-    let step = (RATE * STEP_MS / 1000) as usize;
-    let mut out = vec![0f32; n + step];
-    for (k, freq) in notes.into_iter().enumerate() {
-        for i in 0..n {
+    use std::f32::consts::{FRAC_PI_2, TAU};
+    let freq = NOTES[cue as usize];
+    let ease = |x: f32| (FRAC_PI_2 * x.clamp(0.0, 1.0)).sin().powi(2);
+    let mut out: Vec<f32> = (0..RATE * NOTE_MS / 1000)
+        .map(|i| {
             let ms = i as f32 * 1000.0 / RATE as f32;
-            let ease = |x: f32| (std::f32::consts::FRAC_PI_2 * x.clamp(0.0, 1.0)).sin().powi(2);
-            let edge = ease(ms / ATTACK_MS) * ease((NOTE_MS as f32 - ms) / 40.0);
-            let tone: f32 = PARTIALS
-                .iter()
-                .map(|(m, gain, decay)| gain * (-ms / decay).exp() * (std::f32::consts::TAU * freq * m * ms / 1000.0).sin())
-                .sum();
-            out[k * step + i] += edge * tone;
-        }
-    }
+            let tone: f32 = PARTIALS.iter().map(|(m, gain, decay)| gain * (-ms / decay).exp() * (TAU * freq * m * ms / 1000.0).sin()).sum();
+            ease(ms / ATTACK_MS) * ease((NOTE_MS as f32 - ms) / 30.0) * tone
+        })
+        .collect();
     let peak = out.iter().fold(0f32, |m, s| m.max(s.abs()));
     out.iter_mut().for_each(|s| *s *= PEAK / peak);
     out
@@ -110,7 +98,7 @@ struct Notch {
 impl Notch {
     fn new(freq: f32) -> Notch {
         let w0 = std::f32::consts::TAU * freq / OUT_RATE as f32;
-        let alpha = w0.sin() / (2.0 * 6.0); // Q = 6: the notes ring, so they are narrow; the voice around them stays
+        let alpha = w0.sin() / (2.0 * 3.0); // Q = 3: wide enough for a short knock
         let a0 = 1.0 + alpha;
         Notch { b0: 1.0 / a0, b1: -2.0 * w0.cos() / a0, a2: (1.0 - alpha) / a0, x: [0.0; 2], y: [0.0; 2] }
     }
@@ -130,6 +118,11 @@ pub struct ToneFilter {
     left: usize,
 }
 
+/// The tones of the start sound that a microphone can pick up.
+fn heard() -> [Notch; 2] {
+    [PARTIALS[0].0, PARTIALS[1].0].map(|m| Notch::new(NOTES[0] * m))
+}
+
 /// The filter fades out over the last 10 ms, without a click.
 const FADE: usize = OUT_RATE as usize / 100;
 
@@ -137,11 +130,11 @@ impl ToneFilter {
     /// For a recording whose first sample came `after_press` the sound was started.
     pub fn new(after_press: Duration) -> ToneFilter {
         let left = START_TAIL.saturating_sub(after_press).as_millis() as usize * OUT_RATE as usize / 1000;
-        ToneFilter { notches: NOTES.map(Notch::new), left }
+        ToneFilter { notches: heard(), left }
     }
 
     pub fn off() -> ToneFilter {
-        ToneFilter { notches: NOTES.map(Notch::new), left: 0 }
+        ToneFilter { notches: heard(), left: 0 }
     }
 
     pub fn active(&self) -> bool {
@@ -176,7 +169,7 @@ mod tests {
     fn the_sounds_are_short_soft_and_different() {
         for cue in [Cue::Start, Cue::Stop] {
             let s = samples(cue);
-            assert!(s.len() < RATE as usize * 4 / 10);
+            assert!(s.len() < RATE as usize / 5);
             let peak = s.iter().fold(0f32, |m, v| m.max(v.abs()));
             assert!((peak - PEAK).abs() < 1e-4);
             assert!(s[0].abs() < 1e-3 && s[s.len() - 1].abs() < 1e-3, "no click at the edges");
