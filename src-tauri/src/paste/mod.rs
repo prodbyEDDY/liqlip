@@ -4,14 +4,17 @@
 //! Layout: `focus` (target), `uipi` (integrity levels), `writer` (clipboard transaction +
 //! byte formats), `input` (SendInput), `compose` (records → clipboard content), `flow`
 //! (ordered paste steps), `stack` (paste stack), `open` (open / open with / reveal),
-//! `dragout` (OLE drag), `commands` (§9.6).
+//! `dragout` (OLE drag), `commands` (§9.6); `dictation` (a dictated text into the active window)
+//! and `keep` (the clipboard saved around it) — v1.2, docs/dictation.md §3.
 
 pub mod commands;
 mod compose;
+pub(crate) mod dictation;
 pub mod dragout;
 mod flow;
 pub mod focus;
 mod input;
+mod keep;
 mod open;
 pub mod stack;
 mod uipi;

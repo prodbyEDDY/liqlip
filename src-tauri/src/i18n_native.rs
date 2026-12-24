@@ -86,6 +86,9 @@ pub enum Key {
     TrayShotDelay5s,
     TrayShotDelay10s,
     TrayShotText,
+    /// Tray, dictation (v1.2): start / stop
+    TrayDictationStart,
+    TrayDictationStop,
     /// "Save as…" dialog of a screenshot (W6-A, §18.4)
     ShotSaveAsTitle,
     ShotFilterPng,
@@ -184,6 +187,10 @@ pub fn tr(lang: Lang, key: Key) -> &'static str {
         (Lang::Ru, TrayShotDelay10s) => "10 секунд",
         (Lang::En, TrayShotText) => "Copy text from screen",
         (Lang::Ru, TrayShotText) => "Скопировать текст с экрана",
+        (Lang::En, TrayDictationStart) => "Start dictation",
+        (Lang::Ru, TrayDictationStart) => "Начать диктовку",
+        (Lang::En, TrayDictationStop) => "Stop dictation",
+        (Lang::Ru, TrayDictationStop) => "Остановить диктовку",
         (Lang::En, ShotSaveAsTitle) => "Save screenshot as",
         (Lang::Ru, ShotSaveAsTitle) => "Сохранить снимок как",
         (Lang::En, ShotFilterPng) => "PNG image",
@@ -215,7 +222,7 @@ mod tests {
             ConfirmDeleteRecentBody, ConfirmDelete, Cancel, PickExeTitle, PickExeFilter,
             BackupExportTitle, BackupRestoreTitle, BackupFilter, TrayShotRegion, TrayShotScreen,
             TrayShotWindow, TrayShotRepeat, TrayShotDelay, TrayShotDelay3s, TrayShotDelay5s,
-            TrayShotDelay10s, TrayShotText, ShotSaveAsTitle, ShotFilterPng, ShotFilterJpg,
+            TrayShotDelay10s, TrayShotText, TrayDictationStart, TrayDictationStop, ShotSaveAsTitle, ShotFilterPng, ShotFilterJpg,
             EditorUntitledShot, EditorUntitledImage, PickFolderTitle,
         ];
         for k in keys {

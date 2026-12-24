@@ -139,6 +139,34 @@ pub fn target_for(app: &AppHandle, hwnd: isize) -> Option<Target> {
     }
 }
 
+/// The window a dictated text may go to: any application window, and our own shelf, settings and
+/// editor when the user works there (they have text fields; every other own window — the
+/// dictation overlay, the HUD, the capture overlay — has none).
+pub fn dictation_target(app: &AppHandle, hwnd: isize) -> Option<Target> {
+    #[cfg(windows)]
+    {
+        use tauri::Manager;
+        if hwnd == 0 {
+            return None;
+        }
+        let probe = win::probe(hwnd);
+        let with_fields = probe.own_process
+            && [crate::events::PICKER, crate::events::SETTINGS, crate::events::EDITOR]
+                .iter()
+                .filter_map(|l| app.get_webview_window(l)?.hwnd().ok())
+                .any(|h| h.0 as isize == hwnd);
+        match classify(false, probe.own_process && !with_fields, &probe.class, probe.visible, probe.minimized) {
+            Verdict::Accept => win::describe(hwnd),
+            _ => None,
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (app, hwnd);
+        None
+    }
+}
+
 /// `true` while a `keepOpen` paste has moved focus from the shelf to the target and back.
 /// The shelf's focus-loss exit (W1-D, `WindowEvent::Focused(false)`) must ignore that
 /// deactivation while this is set.
@@ -202,6 +230,12 @@ fn is_picker(app: &AppHandle, hwnd: isize) -> bool {
 
 #[cfg(windows)]
 pub use win::{bring_to_front, foreground};
+
+/// A window of this process.
+#[cfg(windows)]
+pub fn is_own(hwnd: isize) -> bool {
+    win::probe(hwnd).own_process
+}
 
 #[cfg(windows)]
 mod win {

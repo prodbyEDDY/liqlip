@@ -6,7 +6,7 @@
 
 use crate::i18n_native::{self, Key, Lang};
 use crate::model::{ChangeOrigin, ClipsChange, ClipsChanged, ShotMode};
-use crate::{capture, events, logx, paste, picker, settings, store};
+use crate::{capture, dictation, events, logx, paste, picker, settings, store};
 use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::image::Image;
 use tauri::menu::{CheckMenuItem, IsMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem, Submenu};
@@ -157,6 +157,8 @@ struct TrayState {
     /// "Skip the next copy" is armed (`CaptureStatus.ignoreNext`, FIX-05).
     skip_next: bool,
     stack: usize,
+    /// `None` = dictation is off (no item); else "the microphone is on".
+    dictation: Option<bool>,
 }
 
 impl TrayState {
@@ -173,6 +175,7 @@ impl TrayState {
             paused_until: status.paused_until,
             skip_next: status.ignore_next,
             stack: paste::stack::len(app),
+            dictation: s.dictation.enabled.then(dictation::session::is_recording),
         }
     }
 
@@ -292,6 +295,14 @@ fn build_menu(app: &AppHandle, st: &TrayState) -> tauri::Result<Menu<tauri::Wry>
     )?;
     let settings_item = MenuItem::with_id(app, "settings", st.t(Key::TraySettings), true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", st.t(Key::TrayQuit), true, None::<&str>)?;
+    // Dictation (v1.2): only while it is switched on in settings.
+    let dictation = match st.dictation {
+        Some(recording) => {
+            let key = if recording { Key::TrayDictationStop } else { Key::TrayDictationStart };
+            Some((MenuItem::with_id(app, "dictation", st.t(key), true, None::<&str>)?, PredefinedMenuItem::separator(app)?))
+        }
+        None => None,
+    };
     let sep1 = PredefinedMenuItem::separator(app)?;
     let sep2 = PredefinedMenuItem::separator(app)?;
 
@@ -301,6 +312,10 @@ fn build_menu(app: &AppHandle, st: &TrayState) -> tauri::Result<Menu<tauri::Wry>
         items.push(item);
     }
     items.extend([&delay as &dyn IsMenuItem<tauri::Wry>, &shot_items[4]]);
+    if let Some((item, sep)) = &dictation {
+        items.push(sep);
+        items.push(item);
+    }
     items.extend([&sep1 as &dyn IsMenuItem<tauri::Wry>, pause_or_resume.as_ref(), &ignore, &delete]);
     if st.stack > 0 {
         items.push(&stack);
@@ -320,6 +335,10 @@ fn on_menu_event(app: &AppHandle, event: MenuEvent) {
         // Toggle on the real state (the tick the user saw may be older than a consumed skip).
         "ignore_next" if capture::status(app).ignore_next => capture::cancel_ignore_next(app).map(|_| ()),
         "ignore_next" => capture::ignore_next(app).map(|_| ()),
+        "dictation" => {
+            dictation::session::toggle(app);
+            Ok(())
+        }
         "settings" => {
             picker::show_settings(app, None);
             Ok(())

@@ -140,6 +140,10 @@ windows = { version = "0.62", features = [
     # default-device and endpoint-volume (mute while listening).
     "Win32_Security_Cryptography",
     "Win32_Media_Audio_Endpoints",
+    # v1.2 dictation: IMMDevice::Activate (mute) is gated on Variant; WTSQuerySessionInformationW
+    # tells a locked workstation (a recording must not go on behind the lock screen).
+    "Win32_System_Variant",
+    "Win32_System_RemoteDesktop",
 ] }
 
 # Release build for the NSIS installer (W2-D, ARCHITECTURE §16). Speed over size:
