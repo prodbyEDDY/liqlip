@@ -224,6 +224,7 @@ pub async fn snippets_list(app: AppHandle, text: String) -> Result<Vec<Snippet>,
 pub async fn snippet_save(app: AppHandle, input: SnippetInput) -> Result<Snippet, String> {
     let snippet = blocking(&app, move |s| s.snippet_save(&input)).await?;
     changed(&app, ClipsChange::Updated, None);
+    crate::expand::refresh(&app);
     Ok(snippet)
 }
 
@@ -232,6 +233,7 @@ pub async fn snippet_save(app: AppHandle, input: SnippetInput) -> Result<Snippet
 pub async fn snippet_delete(app: AppHandle, id: i64) -> Result<(), String> {
     blocking(&app, move |s| s.snippet_delete(id)).await?;
     changed(&app, ClipsChange::Updated, None);
+    crate::expand::refresh(&app);
     Ok(())
 }
 

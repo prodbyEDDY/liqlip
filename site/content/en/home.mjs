@@ -1,0 +1,55 @@
+export default {
+  title: "Liqlip: free offline voice dictation for Windows",
+  description: "Free, open source alternative to Wispr Flow and Spokenly for Windows. Speech is recognized on your PC by a 40 MB model. No account, no word limit, no cloud.",
+  h1: "Say it. It's written.",
+  lead: "Free voice dictation for Windows. It runs on your PC, with no cloud and no subscription.",
+  download: "Download for free",
+  chat: {
+    name: "Kate",
+    lines: [
+      ["in", "So, are we going on Saturday?"],
+      ["me", "Yes, we leave at nine. I'll bring the thermos and sandwiches."],
+      ["in", "Great! What about the rain?"],
+      ["me", "They promise sun, but take a jacket."],
+    ],
+    field: "Message",
+  },
+  how: "Hold the right <kbd>Alt</kbd>, talk, let go. The text lands in any app, right at the cursor.",
+  model: {
+    h2: "40 MB instead of 668",
+    lead: "That is the whole TinyASR model. In Russian it makes no more mistakes than a model 17 times its size, and an ordinary processor is enough.",
+    more: "How we measured",
+  },
+  clip: {
+    h2: "Everything you copied",
+    lead: "<kbd>Alt</kbd> <kbd>V</kbd> opens your clipboard history. Start typing and it's found.",
+    alt: "The Liqlip shelf over a letter: clipboard history with text, pictures, colors and files",
+  },
+  shots: {
+    h2: "Screenshots, done on the spot",
+    lead: "<kbd>PrtSc</kbd> freezes the screen. Select, draw an arrow, press Enter.",
+    alt: "A screenshot in Liqlip: a chart is selected, a red arrow points at it, the toolbar is below",
+  },
+  privacy: {
+    h2: "Your voice never leaves your PC",
+    lead: "There is nowhere to send it: Liqlip has no server, no accounts and no telemetry. The code is open.",
+    more: "Read the code",
+  },
+  compare: {
+    h2: "What talking costs",
+    lead: "Prices from the makers' sites, December 2026.",
+    more: "Detailed comparisons:",
+  },
+  faq: {
+    h2: "Questions",
+    items: [
+      ["Is there a free alternative to Wispr Flow for Windows?", "Yes. Liqlip is free and open source, has no word limit, and recognizes speech on your PC instead of in the cloud. It runs on Windows 10 and 11."],
+      ["Is Liqlip really free?", "Yes. No paid plan, no trial and no account. The only thing that can cost money is optional: clean-up by Claude with your own Anthropic key."],
+      ["Does it work without the internet?", "Yes. After the model is downloaded, dictation, the clipboard and screenshots work offline."],
+      ["Which languages can I dictate in?", "The first model covers Russian, English and Ukrainian. Other TinyASR models cover most European and many Asian languages, and Whisper models cover 99."],
+      ["How much memory does it take?", "The TinyASR weights take 40 to 46 MB, and live dictation as a whole about 90 MB. Parakeet Ultra took about 1 GB in the same test."],
+      ["Is there a Mac version?", "Not yet. A macOS port is in the works. Windows is the main platform."],
+    ],
+  },
+  end: "Say something",
+};

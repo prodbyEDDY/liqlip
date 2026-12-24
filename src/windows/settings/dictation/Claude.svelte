@@ -18,8 +18,9 @@
   import Fold from "../ui/Fold.svelte";
   import Group from "../ui/Group.svelte";
   import Row from "../ui/Row.svelte";
+  import AppStyles from "./AppStyles.svelte";
   import { langTitle } from "./dict.svelte";
-  import { claudeErrorKey, claudeModelName, keyLooksValid, PROMPT_MAX } from "./logic";
+  import { claudeErrorKey, claudeModelName, keyLooksValid, PRESETS, PROMPT_MAX } from "./logic";
 
   const CONSOLE = "console.anthropic.com/settings/keys";
   const p = $derived(settings.value!.dictation.polish);
@@ -122,7 +123,8 @@
   }
 
   // ── presets ──
-  const PRESETS: readonly PolishPreset[] = ["code", "clean", "message", "formal", "notes", "translate", "custom"];
+  /** The target language matters as soon as anything is translated. */
+  const used = (v: PolishPreset) => p.preset === v || p.apps.some((a) => a.preset === v);
   let presetEls = $state<HTMLButtonElement[]>([]);
   function onPresetKey(e: KeyboardEvent) {
     const step = e.key === "ArrowDown" || e.key === "ArrowRight" ? 1 : e.key === "ArrowUp" || e.key === "ArrowLeft" ? -1 : 0;
@@ -280,7 +282,7 @@
         </button>
       {/each}
     </div>
-    {#if p.preset === "translate"}
+    {#if used("translate")}
       <Row label={t("settings.dict.claude.translateTo")} error={settings.message("dictation.polish.translateTo")}>
         {#snippet control(ids)}
           <Dropdown options={targets} value={p.translateTo} onChange={(v) => settings.set("dictation.polish.translateTo", v)} ariaLabel={t("settings.dict.claude.translateTo")} describedby={ids.describedby} />
@@ -312,6 +314,8 @@
       {/snippet}
     </Row>
   </Group>
+
+  <AppStyles />
 
   <Group title={t("settings.dict.claude.sample")} desc={t("settings.dict.claude.sample.desc")} plain>
     <div class="sample">

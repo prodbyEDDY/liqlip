@@ -6,6 +6,7 @@ import { isImageKind, type Clip, type Format, type Kind, type MergeSeparator } f
 import type { IconName } from "$lib/icons";
 import type { TranslationKey } from "$lib/i18n/en";
 import { TRANSFORM_GROUPS, type TransformId } from "../transforms";
+import type { PartKind, TextPart } from "../extract";
 import type { KeyInput } from "../keymap";
 
 export type MenuCmd =
@@ -42,6 +43,9 @@ export type MenuCmd =
   | "transformPaste"
   | "transformCopy"
   | "transformSave"
+  | "pasteCleanLink"
+  | "part"
+  | "partCopy"
   | "snippetEdit"
   | "snippetNew"
   | "snippetSettings"
@@ -106,6 +110,10 @@ export interface MenuInput {
   /** The "region screenshot" hotkey (`hotkeys.shotRegion`), shown next to "Take a screenshot"
    *  (a global chord: it works anywhere, the menu only names it). */
   shotHotkey?: string;
+  /** Links, e-mails, phones and codes found in the text of a single record. */
+  parts?: readonly TextPart[];
+  /** A link record that has a tracking tail to drop. */
+  trackedLink?: boolean;
 }
 
 /** Kinds whose content is text (transform, edit, save as snippet). */
@@ -123,13 +131,20 @@ const TRANSFORM_LOOK: Record<TransformId, { icon: IconName; glyph?: string }> = 
   lower: { icon: "text", glyph: "ab" },
   title: { icon: "text", glyph: "Ab" },
   sentence: { icon: "text", glyph: "Ab." },
+  fixLayout: { icon: "keyboard" },
+  translit: { icon: "text", glyph: "яYa" },
   trim: { icon: "minus" },
+  squeeze: { icon: "minus" },
   joinLines: { icon: "text" },
   dropEmpty: { icon: "x" },
   sortLines: { icon: "arrowsUpDown" },
   dedupeLines: { icon: "layers" },
+  numberLines: { icon: "text", glyph: "1." },
+  bulletLines: { icon: "text", glyph: "•" },
+  quoteList: { icon: "text", glyph: "'a'" },
   jsonFormat: { icon: "code" },
   jsonMinify: { icon: "code" },
+  cleanLinks: { icon: "link" },
   urlEncode: { icon: "link" },
   urlDecode: { icon: "link" },
   base64Encode: { icon: "hash" },
@@ -214,6 +229,38 @@ export function transformMenu(): MenuNode {
     ),
   );
   return { id: "transform", cmd: "submenu", label: "picker.menu.transform", icon: "sparkles", children };
+}
+
+const PART_ICON: Record<PartKind, IconName> = { link: "link", email: "mail", phone: "phone", code: "hash" };
+const PART_KINDS = Object.keys(PART_ICON) as PartKind[];
+
+/** "Take from the text ▸": every part found; several of a kind can go in together. */
+function partsMenu(parts: readonly TextPart[]): MenuNode {
+  const groups = PART_KINDS.map((kind) => parts.filter((p) => p.kind === kind)).filter((g) => g.length > 0);
+  const children = groups.flatMap((g, gi) => {
+    const { kind } = g[0];
+    const rows: MenuNode[] = g.map((p, i) => ({
+      id: `part.${kind}.${i}`,
+      cmd: "part",
+      arg: p.text,
+      label: "picker.menu.parts",
+      text: p.text,
+      icon: PART_ICON[kind],
+      gapBefore: gi > 0 && i === 0,
+    }));
+    if (g.length > 1) {
+      rows.push({
+        id: `part.${kind}.all`,
+        cmd: "part",
+        arg: g.map((p) => p.text).join("\r\n"),
+        label: `picker.menu.parts.all.${kind}` as TranslationKey,
+        vars: { n: g.length },
+        icon: "layers",
+      });
+    }
+    return rows;
+  });
+  return { id: "parts", cmd: "submenu", label: "picker.menu.parts", icon: "search", children };
 }
 
 function formatMenu(id: "pasteAs" | "copyAs", formats: readonly Format[]): MenuNode {
@@ -305,6 +352,7 @@ function singleMenu(c: MenuClip, input: MenuInput): MenuNode[] {
     [
       { id: "paste", cmd: "paste", label: "picker.menu.paste", icon: "paste", keys: "↵" },
       !isImageKind(c.kind) && { id: "pastePlain", cmd: "pastePlain", label: "picker.menu.pastePlain", icon: "text", keys: "⇧ ↵", chord: C.shiftEnter },
+      !!input.trackedLink && { id: "pasteCleanLink", cmd: "pasteCleanLink", label: "picker.menu.pasteCleanLink", icon: "link" },
       rich && formatMenu("pasteAs", c.formats),
       { id: "pasteKeepOpen", cmd: "pasteKeepOpen", label: "picker.menu.pasteKeepOpen", icon: "paste", keys: "Alt ↵", chord: C.altEnter },
     ],
@@ -329,6 +377,7 @@ function singleMenu(c: MenuClip, input: MenuInput): MenuNode[] {
     ],
     picture ? pictureItems() : [],
     [
+      !!input.parts?.length && partsMenu(input.parts),
       text && transformMenu(),
       isImageKind(c.kind) && {
         id: "ocr",

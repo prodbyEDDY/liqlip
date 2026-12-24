@@ -307,8 +307,9 @@ pub fn combo_string(mods: Mods, token: &str) -> String {
 
 // ── Settings → desired bindings ─────────────────────────────────────────────
 
-/// Number of hotkey actions: the four shelf ones + the five screenshot ones (W6-A, §18.11).
-pub const SLOTS: usize = 9;
+/// Number of hotkey actions: the four shelf ones, the five screenshot ones (W6-A, §18.11),
+/// "insert the last dictation" and "paste without formatting".
+pub const SLOTS: usize = 11;
 
 /// The actions, in the fixed order used for slots, fields and error reporting (= the order of
 /// `HotkeySettings`).
@@ -322,6 +323,8 @@ pub const FIELDS: [&str; SLOTS] = [
     "hotkeys.shotWindow",
     "hotkeys.shotRepeat",
     "hotkeys.shotText",
+    "hotkeys.dictationLast",
+    "hotkeys.pastePlain",
 ];
 
 pub type Slots<T> = [T; SLOTS];
@@ -337,6 +340,8 @@ pub fn strings(h: &HotkeySettings) -> Slots<&str> {
         h.shot_window.as_str(),
         h.shot_repeat.as_str(),
         h.shot_text.as_str(),
+        h.dictation_last.as_str(),
+        h.paste_plain.as_str(),
     ]
 }
 
@@ -485,6 +490,8 @@ mod tests {
             shot_window: String::new(),
             shot_repeat: String::new(),
             shot_text: String::new(),
+            dictation_last: String::new(),
+            paste_plain: String::new(),
         }
     }
 
@@ -499,7 +506,8 @@ mod tests {
     #[test]
     fn screenshot_slots_follow_the_settings_order() {
         assert_eq!(FIELDS.len(), SLOTS);
-        assert_eq!(&FIELDS[4..], ["hotkeys.shotRegion", "hotkeys.shotScreen", "hotkeys.shotWindow", "hotkeys.shotRepeat", "hotkeys.shotText"]);
+        assert_eq!(&FIELDS[4..9], ["hotkeys.shotRegion", "hotkeys.shotScreen", "hotkeys.shotWindow", "hotkeys.shotRepeat", "hotkeys.shotText"]);
+        assert_eq!(&FIELDS[9..], ["hotkeys.dictationLast", "hotkeys.pastePlain"]);
         let mut next = hk("Alt + V", "", "", "");
         next.shot_region = "PrtSc".into();
         next.shot_screen = "Ctrl + PrtSc".into();

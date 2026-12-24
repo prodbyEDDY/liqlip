@@ -454,6 +454,42 @@ fn command_at(toks: &[&str], i: usize, out: &str) -> Option<(usize, &'static Com
     })
 }
 
+/// "Press enter" at the very end: the text without it, and whether it was there. Only the end of
+/// the whole dictation counts, so this is not one of [`COMMANDS`]. A sent message cannot be taken
+/// back, so in doubt it is text: the phrase must follow a pause (a sign), and after a comma the
+/// sentence must not be about pressing Enter ("чтобы отправить, нажми энтер").
+pub fn split_submit(text: &str) -> (&str, bool) {
+    const VERBS: &[&str] = &["нажми", "нажмите", "нажать", "press", "hit"];
+    const KEYS: &[&str] = &["энтер", "ентер", "интер", "enter"];
+    const ABOUT: &[&str] = &[
+        "чтобы", "чтоб", "если", "когда", "для", "потом", "затем", "после", "сначала", "и", "а", "или", "надо", "нужно",
+        "to", "if", "when", "then", "after", "before", "first", "and", "or", "you", "just",
+    ];
+    let whole = text.trim_end();
+    let mut words = whole.rsplitn(3, char::is_whitespace);
+    let (Some(key), Some(verb)) = (words.next(), words.next()) else { return (text, false) };
+    let before = words.next().unwrap_or("").trim_end();
+    let ((lead, key, trail), (verb_lead, verb, verb_trail)) = (edges(key), edges(verb));
+    let is = |list: &[&str], w: &str| list.contains(&w.to_lowercase().as_str());
+    let plain = lead.is_empty() && verb_lead.is_empty() && verb_trail.is_empty();
+    if !plain || !trail.chars().all(|c| matches!(c, '.' | '!' | '…')) || !is(KEYS, key) || !is(VERBS, verb) {
+        return (text, false);
+    }
+    let apart = match before.chars().last() {
+        None | Some('.' | '!' | '?' | '…') => true,
+        Some(',') => {
+            let sentence = before.rsplit(['.', '!', '?', '…', '\n']).next().unwrap_or(before);
+            !sentence.split_whitespace().any(|w| is(ABOUT, edges(w).1))
+        }
+        _ => false,
+    };
+    if apart {
+        (before.trim_end_matches(','), true)
+    } else {
+        (text, false)
+    }
+}
+
 // ── Switches ────────────────────────────────────────────────────────────────
 
 /// Remove sentence punctuation; keep marks inside words and numbers ("3.5", "1,25", "don't",
@@ -804,6 +840,37 @@ mod tests {
                 ("this is a question mark", "this is a question mark"),
             ],
         );
+    }
+
+    #[test]
+    fn press_enter_only_after_a_pause_at_the_end() {
+        for (text, rest) in [
+            ("Сделай деплой. Нажми энтер.", "Сделай деплой."),
+            ("Сделай деплой, нажми Enter", "Сделай деплой"),
+            ("Готово? Нажмите энтер!", "Готово?"),
+            ("Run the tests. Press Enter.", "Run the tests."),
+            ("Ship it, hit enter.", "Ship it"),
+            ("Если что, пиши. Нажми энтер.", "Если что, пиши."),
+            ("Нажми энтер.", ""),
+            ("press enter", ""),
+        ] {
+            assert_eq!(split_submit(text), (rest, true), "{text}");
+        }
+        for text in [
+            "Чтобы отправить, нажми энтер.",
+            "Открой файл, а потом, нажми энтер",
+            "Введи пароль и нажми энтер.",
+            "To send it, press Enter.",
+            "нажми энтер и подожди",
+            "Нажми энтер. Подожди.",
+            "Мне нажать энтер?",
+            "Нажми энтер?",
+            "Кнопка «нажми энтер»",
+            "энтер",
+            "",
+        ] {
+            assert_eq!(split_submit(text), (text, false), "{text}");
+        }
     }
 
     #[test]

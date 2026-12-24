@@ -240,6 +240,11 @@ export interface HotkeySettings {
   shotRepeat: string;
   /** copy text from the screen (OCR) — default "" */
   shotText: string;
+  /** insert the last dictation again, or bring back a cancelled one — "Alt + Shift + Z"; bound
+   *  only while dictation is on */
+  dictationLast: string;
+  /** paste the clipboard without formatting, in any window — default "" */
+  pastePlain: string;
 }
 
 export interface StorageSettings {
@@ -354,6 +359,20 @@ export interface TextPasteRequest {
   plain: boolean;
   caretBack?: number;
   keepOpen?: boolean;
+}
+
+/** `snippet:expand`: a snippet's keyword was typed in some window; answer with `snippet_expand`
+ *  and the same `token`. */
+export interface SnippetExpand {
+  token: number;
+  snippet: Snippet;
+}
+
+export interface SnippetExpandRequest {
+  token: number;
+  text: string;
+  /** ← presses after the insertion (`{cursor}`) */
+  caretBack?: number;
 }
 
 export type PasteResult = "pasted" | "copied" | "failed";
@@ -513,7 +532,7 @@ export interface HotkeysCaptured {
 
 /** `resumed` / `skip_next` — W1-D, additive: feedback for the pause / skip hotkeys.
  *  `countdown` (text = seconds left) / `shot_failed` / `text_copied` / `text_empty` — W5, additive (§18.10). */
-export type HudKind = "copied" | "stack_empty" | "paused" | "elevated" | "resumed" | "skip_next" | "countdown" | "shot_failed" | "text_copied" | "text_empty" | "text_unavailable" | "save_failed" | "copy_failed" | "dictation_ready";
+export type HudKind = "copied" | "stack_empty" | "paused" | "elevated" | "resumed" | "skip_next" | "countdown" | "shot_failed" | "text_copied" | "text_empty" | "text_unavailable" | "save_failed" | "copy_failed" | "dictation_ready" | "dictation_kept" | "dictation_none";
 
 export interface HudShow {
   kind: HudKind;
@@ -749,6 +768,16 @@ export interface PolishSettings {
   timeoutSec: number;
   /** shorter dictations skip the cloud — 4 */
   minWords: number;
+  /** apps with a preset of their own */
+  apps: AppPreset[];
+}
+
+/** What Claude does with a text dictated into one app. */
+export interface AppPreset {
+  /** file name, `"telegram.exe"` */
+  exe: string;
+  /** `null` = without Claude */
+  preset: PolishPreset | null;
 }
 
 /** `settings.dictation` (v1.2, additive). */

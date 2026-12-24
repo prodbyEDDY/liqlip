@@ -9,7 +9,7 @@
 //! something: the clipboard is held by another app or cannot be saved. Whatever cannot be
 //! delivered is left on the clipboard as a normal copy.
 
-use super::flow::{self, Miss};
+use super::flow::{self, AfterPaste, Miss};
 use super::focus::{self, Target};
 use super::{input, keep, writer};
 use crate::model::DictationInsert;
@@ -18,6 +18,7 @@ use tauri::AppHandle;
 
 /// The keys of the trigger are usually on their way up.
 const MODIFIERS_WAIT: Duration = Duration::from_millis(400);
+const HOTKEY_WAIT: Duration = Duration::from_millis(1500);
 /// Between two typed batches: the target takes them in without dropping any.
 const BATCH_PAUSE: Duration = Duration::from_millis(8);
 
@@ -30,6 +31,8 @@ pub(crate) struct Request<'a> {
     pub started_in: isize,
     /// A piece typed while the user is still speaking: no waiting for keys, no copy on failure.
     pub live: bool,
+    /// Press Enter in the same window after the text ("press enter"); the text may be empty.
+    pub submit: bool,
     pub cancelled: &'a dyn Fn() -> bool,
 }
 
@@ -43,13 +46,24 @@ pub(crate) enum Outcome {
     Elevated { copied: bool },
 }
 
+/// The hotkey that asked for the text: its main key must be up before anything is typed, or its
+/// autorepeat lands in the text. Blocking.
+pub(crate) fn wait_hotkey_up(chord: &str) {
+    #[cfg(windows)]
+    if let Some(vk) = crate::hotkeys::main_vk(chord) {
+        input::wait_released(&[vk], HOTKEY_WAIT);
+    }
+    #[cfg(not(windows))]
+    let _ = (chord, HOTKEY_WAIT);
+}
+
 /// Blocking; call from a worker.
 pub(crate) fn insert(app: &AppHandle, r: &Request<'_>) -> Outcome {
-    if r.text.is_empty() {
+    if r.text.is_empty() && !r.submit {
         return Outcome::Inserted;
     }
     let _serial = flow::serial();
-    let missed = |copy: bool| copy && !r.live && super::copy_text(r.text).map_err(|e| crate::logx::warn("paste", &e)).is_ok();
+    let missed = |copy: bool| copy && !r.live && !r.text.is_empty() && super::copy_text(r.text).map_err(|e| crate::logx::warn("paste", &e)).is_ok();
     let mut typed_some = false;
     // The user may switch windows at this very moment: look again instead of giving up.
     for _ in 0..3 {
@@ -65,12 +79,19 @@ pub(crate) fn insert(app: &AppHandle, r: &Request<'_>) -> Outcome {
             return Outcome::Cancelled;
         }
         let by_paste = match r.method {
+            _ if r.text.is_empty() => Some(Delivery::Ok),
             DictationInsert::Paste => paste(app, &target, r, false),
             DictationInsert::Auto if !r.live => paste(app, &target, r, true),
             _ => None,
         };
         match by_paste.unwrap_or_else(|| type_text(&target, r, &mut typed_some)) {
-            Delivery::Ok => return Outcome::Inserted,
+            Delivery::Ok => {
+                if r.submit {
+                    // Checks the focus once more: Enter never goes to another window.
+                    flow::after_paste(target.hwnd, AfterPaste::Enter);
+                }
+                return Outcome::Inserted;
+            }
             Delivery::Cancelled => return Outcome::Cancelled,
             Delivery::Missed(Miss::Blocked) => return Outcome::Elevated { copied: missed(true) },
             // Half of it is in the previous window: a second start would duplicate it.
@@ -81,7 +102,7 @@ pub(crate) fn insert(app: &AppHandle, r: &Request<'_>) -> Outcome {
     Outcome::NotInserted { copied: missed(true) }
 }
 
-enum Delivery {
+pub(super) enum Delivery {
     Ok,
     Cancelled,
     Missed(Miss),
@@ -117,7 +138,7 @@ fn destination(app: &AppHandle, started_in: isize) -> Option<Target> {
 }
 
 /// `None` = could not even start this way (the clipboard is busy, or would be lost): type.
-fn paste(app: &AppHandle, target: &Target, r: &Request<'_>, careful: bool) -> Option<Delivery> {
+pub(super) fn paste(app: &AppHandle, target: &Target, r: &Request<'_>, careful: bool) -> Option<Delivery> {
     let kept = if r.restore_clipboard {
         match keep::take_previous() {
             Ok(k) => Some(k),
@@ -158,7 +179,7 @@ fn paste(app: &AppHandle, target: &Target, r: &Request<'_>, careful: bool) -> Op
     })
 }
 
-fn type_text(target: &Target, r: &Request<'_>, typed_some: &mut bool) -> Delivery {
+pub(super) fn type_text(target: &Target, r: &Request<'_>, typed_some: &mut bool) -> Delivery {
     #[cfg(windows)]
     {
         let layout = input::foreground_layout(target.hwnd);

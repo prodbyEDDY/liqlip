@@ -77,6 +77,16 @@ export function placeChip(frame: Rect, chip: Size, view: Size, avoid: Rect | nul
   };
 }
 
+/** Where the size popover opens from the chip: above it, or below when there is no room. */
+export function placeSizer(chip: Rect, box: Size, view: Size): Point {
+  const above = chip.y - SIZER_GAP - box.h;
+  return {
+    x: clamp(chip.x, EDGE, Math.max(EDGE, view.w - box.w - EDGE)),
+    y: above >= EDGE ? above : Math.min(chip.y + chip.h + SIZER_GAP, Math.max(EDGE, view.h - box.h - EDGE)),
+  };
+}
+const SIZER_GAP = 6;
+
 /** Cursor → magnifier corner. */
 export const LOUPE_OFFSET = 16;
 

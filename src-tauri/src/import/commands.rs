@@ -64,6 +64,7 @@ fn progress(app: &AppHandle) -> impl Fn(&str, i64, i64) + '_ {
 fn changed(app: &AppHandle, change: ClipsChange) {
     events::clips_changed(app, &ClipsChanged { origin: ChangeOrigin::Import, change, ids: None });
     crate::ocr::wake(app);
+    crate::expand::refresh(app);
 }
 
 fn lt_db(app: &AppHandle) -> Result<PathBuf, String> {
