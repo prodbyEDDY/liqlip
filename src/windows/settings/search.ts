@@ -27,7 +27,7 @@ export const PLACES: readonly Place[] = [
   ]),
   ...inSection("hotkeys", [
     { label: "settings.section.hotkeys", words: "горячие сочетания хоткеи shortcuts hotkeys" },
-    { label: "settings.hotkeys.summon", words: "горячая клавиша сочетание хоткей alt v shortcut hotkey" },
+    { label: "settings.hotkeys.summon", words: "liqlip горячая клавиша сочетание хоткей alt v shortcut hotkey" },
     { label: "settings.hotkeys.pastePlain", words: "хоткей сочетание вставка чистый текст стиль hotkey shortcut plain clean" },
     { label: "settings.hotkeys.stackNext", words: "очередь стек stack queue" },
     { label: "settings.hotkeys.pauseToggle", words: "хоткей сочетание приватность hotkey shortcut" },

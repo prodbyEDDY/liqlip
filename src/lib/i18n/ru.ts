@@ -513,7 +513,7 @@ export const ru: Record<TranslationKey, string> = {
   "settings.apps.dialog.error": "Не удалось получить список запущенных приложений.",
   "settings.apps.dialog.added": "Добавлено",
 
-  "settings.hotkeys.summon": "Открыть Liqlip",
+  "settings.hotkeys.summon": "Открыть историю буфера",
   "settings.hotkeys.pastePlain": "Вставить без форматирования",
   "settings.hotkeys.pastePlain.desc": "Чистый текст из буфера в любом окне.",
   "settings.hotkeys.stackNext": "Вставить следующее из очереди",

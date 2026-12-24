@@ -512,7 +512,7 @@ export const en = {
   "settings.apps.dialog.error": "Couldn't list the running apps.",
   "settings.apps.dialog.added": "Added",
 
-  "settings.hotkeys.summon": "Open Liqlip",
+  "settings.hotkeys.summon": "Open clipboard history",
   "settings.hotkeys.pastePlain": "Paste without formatting",
   "settings.hotkeys.pastePlain.desc": "Plain text from the clipboard, in any window.",
   "settings.hotkeys.stackNext": "Paste next from the stack",
