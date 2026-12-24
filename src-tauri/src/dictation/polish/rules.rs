@@ -937,8 +937,7 @@ mod tests {
         });
         let text = "Эм, слово7 идёт в в магазин, потом слово999. ".repeat(1500);
         let t = std::time::Instant::now();
-        let out = local(&text, &s);
+        assert!(local(&text, &s).starts_with("Word7") || local(&text, &s).starts_with("word7"));
         assert!(t.elapsed().as_secs() < 5, "{:?}", t.elapsed());
-        assert!(out.to_lowercase().starts_with("word7"));
     }
 }
