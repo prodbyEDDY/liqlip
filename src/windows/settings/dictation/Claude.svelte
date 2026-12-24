@@ -35,6 +35,8 @@
   let check = $state<"idle" | "running" | "ok">("idle");
   let keyError = $state<TranslationKey | null>(null);
   const hasKey = $derived(!!key?.present);
+  /** Known to be missing: nothing is sent, whatever the switch was left at. */
+  const noKey = $derived(keyLoad === "ready" && !hasKey);
 
   async function loadKey() {
     keyLoad = "loading";
@@ -253,18 +255,17 @@
       {/if}
     {/snippet}
   </Row>
-  {#if hasKey || p.enabled}
-    <Row
-      label={t("settings.dict.claude.enabled")}
-      desc={t("settings.dict.claude.enabled.desc")}
-      error={settings.message("dictation.polish.enabled")}
-      note={p.enabled && keyLoad === "ready" && !hasKey ? t("settings.dict.claude.enabled.noKey") : null}
-    >
-      {#snippet control(ids)}
-        <Toggle checked={p.enabled} onChange={(v) => settings.set("dictation.polish.enabled", v)} ariaLabel={t("settings.dict.claude.enabled")} describedby={ids.describedby} />
-      {/snippet}
-    </Row>
-  {/if}
+  <Row
+    label={t("settings.dict.claude.enabled")}
+    desc={t("settings.dict.claude.enabled.desc")}
+    error={settings.message("dictation.polish.enabled")}
+    note={noKey ? t("settings.dict.claude.enabled.noKey") : null}
+    disabled={noKey}
+  >
+    {#snippet control(ids)}
+      <Toggle checked={p.enabled && !noKey} disabled={noKey} onChange={(v) => settings.set("dictation.polish.enabled", v)} ariaLabel={t("settings.dict.claude.enabled")} describedby={ids.describedby} />
+    {/snippet}
+  </Row>
 </Group>
 
 {#if hasKey}
@@ -284,9 +285,7 @@
     {#if used("translate")}
       <Row label={t("settings.dict.claude.translateTo")} error={settings.message("dictation.polish.translateTo")}>
         {#snippet control(ids)}
-          <div class="w-dd">
-            <Dropdown options={targets} value={p.translateTo} onChange={(v) => settings.set("dictation.polish.translateTo", v)} ariaLabel={t("settings.dict.claude.translateTo")} describedby={ids.describedby} />
-          </div>
+          <Dropdown options={targets} value={p.translateTo} onChange={(v) => settings.set("dictation.polish.translateTo", v)} ariaLabel={t("settings.dict.claude.translateTo")} describedby={ids.describedby} />
         {/snippet}
       </Row>
     {/if}
@@ -342,16 +341,12 @@
   <Group>
     <Row label={t("settings.dict.claude.timeout")} desc={t("settings.dict.claude.timeout.desc")} error={settings.message("dictation.polish.timeoutSec")}>
       {#snippet control(ids)}
-        <div class="w-dd">
-          <Dropdown options={timeouts} value={String(p.timeoutSec)} onChange={(v) => settings.set("dictation.polish.timeoutSec", Number(v))} ariaLabel={t("settings.dict.claude.timeout")} describedby={ids.describedby} />
-        </div>
+        <Dropdown options={timeouts} value={String(p.timeoutSec)} onChange={(v) => settings.set("dictation.polish.timeoutSec", Number(v))} ariaLabel={t("settings.dict.claude.timeout")} describedby={ids.describedby} />
       {/snippet}
     </Row>
     <Row label={t("settings.dict.claude.minWords")} desc={t("settings.dict.claude.minWords.desc")} error={settings.message("dictation.polish.minWords")}>
       {#snippet control(ids)}
-        <div class="w-dd">
-          <Dropdown options={minWords} value={String(p.minWords)} onChange={(v) => settings.set("dictation.polish.minWords", Number(v))} ariaLabel={t("settings.dict.claude.minWords")} describedby={ids.describedby} />
-        </div>
+        <Dropdown options={minWords} value={String(p.minWords)} onChange={(v) => settings.set("dictation.polish.minWords", Number(v))} ariaLabel={t("settings.dict.claude.minWords")} describedby={ids.describedby} />
       {/snippet}
     </Row>
   </Group>
@@ -368,13 +363,9 @@
 {/if}
 
 <style>
-  .w-dd {
-    width: 200px;
-    max-width: 100%;
-  }
   .honest {
     max-width: 66ch;
-    margin: 0 4px 16px;
+    margin: 0 16px 20px;
     color: var(--color-ink-2);
     font-size: var(--text-row);
     line-height: 1.5;

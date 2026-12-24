@@ -166,18 +166,18 @@
     justify-content: space-between;
     gap: 8px 12px;
   }
-  /* The same capsule of raised keycaps as in Hotkeys (36 px, keycaps inset 6 px). */
+  /* The same capsule of raised keycaps as in Hotkeys (32 px, keycaps inset 4 px). */
   .keys {
     display: inline-flex;
     align-items: center;
     gap: 4px;
-    height: var(--h-lg);
-    padding: 0 6px;
+    height: 32px;
+    padding: 0 4px;
     border-radius: 999px;
     background: var(--color-track);
   }
   .keys :global(.kbd) {
-    padding: 0 12px;
+    padding: 0 10px;
     background: var(--color-raised);
     color: var(--color-ink);
     font-weight: 600;
@@ -193,6 +193,7 @@
     align-items: center;
     gap: 4px;
     min-width: 0;
+    margin-left: auto;
   }
   .item__desc {
     margin: 6px 0 0;

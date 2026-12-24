@@ -90,51 +90,39 @@
   const now = (value: string) => (stats ? t("settings.storage.now", { value }) : t(failed ? "settings.storage.usage.error" : "common.loading"));
 </script>
 
-<Group>
+<Group title={t("settings.history.limits")} desc={t("settings.history.limits.desc")}>
   <Row label={t("settings.storage.retention")} desc={t("settings.storage.retention.desc")} error={settings.message("storage.retention")}>
     {#snippet control(ids)}
-      <div class="w-dd">
-        <Dropdown
-          describedby={ids.describedby}
-          options={retentions}
-          value={st.retention}
-          onChange={(v) => void setLimit("storage.retention", v as Retention, olderThan(v as Retention))}
-          ariaLabel={t("settings.storage.retention")}
-        />
-      </div>
+      <Dropdown
+        describedby={ids.describedby}
+        options={retentions}
+        value={st.retention}
+        onChange={(v) => void setLimit("storage.retention", v as Retention, olderThan(v as Retention))}
+        ariaLabel={t("settings.storage.retention")}
+      />
     {/snippet}
   </Row>
   <Row label={t("settings.storage.maxEntries")} desc={now(formatCount(stats?.clips ?? 0, locale))} error={settings.message("storage.maxEntries")}>
     {#snippet control(ids)}
-      <div class="w-dd">
-        <Dropdown
-          describedby={ids.describedby}
-          options={entries}
-          value={String(st.maxEntries)}
-          onChange={(v) => void setLimit("storage.maxEntries", Number(v), isStricter(st.maxEntries, Number(v)) && (stats === null || stats.clips > Number(v)))}
-          ariaLabel={t("settings.storage.maxEntries")}
-        />
-      </div>
+      <Dropdown
+        describedby={ids.describedby}
+        options={entries}
+        value={String(st.maxEntries)}
+        onChange={(v) => void setLimit("storage.maxEntries", Number(v), isStricter(st.maxEntries, Number(v)) && (stats === null || stats.clips > Number(v)))}
+        ariaLabel={t("settings.storage.maxEntries")}
+      />
     {/snippet}
   </Row>
   <Row label={t("settings.storage.maxSize")} desc={now(size(used))} error={settings.message("storage.maxSizeMb")}>
     {#snippet control(ids)}
-      <div class="w-dd">
-        <Dropdown
-          describedby={ids.describedby}
-          options={sizes}
-          value={String(st.maxSizeMb)}
-          onChange={(v) =>
-            void setLimit("storage.maxSizeMb", Number(v), isStricter(st.maxSizeMb, Number(v)) && (stats === null || used > Number(v) * 1024 * 1024))}
-          ariaLabel={t("settings.storage.maxSize")}
-        />
-      </div>
+      <Dropdown
+        describedby={ids.describedby}
+        options={sizes}
+        value={String(st.maxSizeMb)}
+        onChange={(v) =>
+          void setLimit("storage.maxSizeMb", Number(v), isStricter(st.maxSizeMb, Number(v)) && (stats === null || used > Number(v) * 1024 * 1024))}
+        ariaLabel={t("settings.storage.maxSize")}
+      />
     {/snippet}
   </Row>
 </Group>
-
-<style>
-  .w-dd {
-    width: 200px;
-  }
-</style>

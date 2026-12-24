@@ -9,6 +9,7 @@
   import { t } from "$lib/i18n/index.svelte";
   import { openFolder } from "../ui.svelte";
   import Group from "../ui/Group.svelte";
+  import LinkRow from "../ui/LinkRow.svelte";
   import Row from "../ui/Row.svelte";
   import BrandMark from "../ui/BrandMark.svelte";
   import LicenseText from "../ui/LicenseText.svelte";
@@ -56,9 +57,9 @@
     </div>
   </div>
 </div>
-<p class="local">{t("settings.about.local")}</p>
 
 <Group>
+  <LinkRow label={t("settings.about.network")} desc={t("settings.about.network.desc")} to={{ section: "privacy" }} />
   <Updates />
   <Row label={t("settings.about.logDir")} desc={t("settings.about.logDir.desc")}>
     {#snippet control()}
@@ -96,6 +97,7 @@
     display: flex;
     align-items: center;
     gap: 16px;
+    margin-bottom: 12px;
     padding: 16px;
     border-radius: var(--r-tile);
     background: var(--color-tile);
@@ -136,12 +138,5 @@
     gap: 6px;
     font-family: var(--font-sans);
   }
-  .local {
-    max-width: 62ch;
-    margin: 12px 4px 20px;
-    color: var(--color-ink-2);
-    font-size: var(--text-row);
-    line-height: 1.55;
-    text-wrap: pretty;
-  }
+
 </style>

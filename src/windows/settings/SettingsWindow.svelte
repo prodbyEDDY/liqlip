@@ -4,11 +4,12 @@
   // The onboarding (first launch) takes the same window.
   //
   // Navigation: sidebar (↑/↓/Enter), Ctrl+F — search, Ctrl+Tab / Ctrl+Shift+Tab (also
-  // Ctrl+PgDn/PgUp), `settings:navigate { section }` (from `settings_open`) and `?section=` in the
+  // Ctrl+PgDn/PgUp), Alt+← back from a link between pages, `settings:navigate { section }` (from `settings_open`) and `?section=` in the
   // URL (browser checks; kept in sync with replaceState). `?onboarding=1` forces the onboarding.
   import { isBrowserShortcut } from "$lib/browserKeys";
   import { refuseFileDrop } from "$lib/dropGuard";
   import Button from "$lib/components/Button.svelte";
+  import Ico from "$lib/components/Ico.svelte";
   import EmptyState from "$lib/components/EmptyState.svelte";
   import { tick } from "svelte";
   import { applyLanguage, t } from "$lib/i18n/index.svelte";
@@ -16,7 +17,7 @@
   import { applyThemePref } from "$lib/theme.svelte";
   import { stepIndex } from "./logic";
   import { nav } from "./nav.svelte";
-  import { ONBOARDING, resolveTarget, SECTION_KEYS, sectionTitleKey, type Target } from "./sections";
+  import { LEADS, ONBOARDING, resolveTarget, SECTION_KEYS, sectionTitleKey, type Target } from "./sections";
   import { settings } from "./settings.svelte";
   import { dialogs } from "./ui.svelte";
   import DialogHost from "./ui/DialogHost.svelte";
@@ -25,15 +26,34 @@
   import ToastHost from "./ui/ToastHost.svelte";
   import Onboarding from "./onboarding/Onboarding.svelte";
   import General from "./sections/General.svelte";
-  import Clipboard from "./sections/Clipboard.svelte";
+  import Window from "./sections/Window.svelte";
   import History from "./sections/History.svelte";
+  import Privacy from "./sections/Privacy.svelte";
+  import Folders from "./sections/Folders.svelte";
   import Snippets from "./sections/Snippets.svelte";
   import Screenshot from "./sections/Screenshot.svelte";
   import Dictation from "./dictation/Dictation.svelte";
+  import Models from "./dictation/Models.svelte";
+  import TextRules from "./dictation/TextRules.svelte";
+  import Claude from "./dictation/Claude.svelte";
   import Hotkeys from "./sections/Hotkeys.svelte";
   import About from "./sections/About.svelte";
 
-  const VIEWS = { general: General, clipboard: Clipboard, history: History, snippets: Snippets, screenshot: Screenshot, dictation: Dictation, hotkeys: Hotkeys, about: About };
+  const VIEWS = {
+    general: General,
+    hotkeys: Hotkeys,
+    window: Window,
+    history: History,
+    privacy: Privacy,
+    folders: Folders,
+    snippets: Snippets,
+    screenshot: Screenshot,
+    dictation: Dictation,
+    models: Models,
+    rules: TextRules,
+    claude: Claude,
+    about: About,
+  };
 
   settings.start();
 
@@ -81,11 +101,26 @@
   });
 
   let contentEl = $state<HTMLElement>();
+  let titleEl = $state<HTMLElement>();
   let sidebar = $state<Sidebar>();
   $effect(() => {
     void nav.section;
-    contentEl?.scrollTo({ top: 0 });
+    const top = nav.restore;
+    nav.restore = 0;
+    contentEl?.scrollTo({ top });
+    // Lists above the place may still be loading after a "back".
+    if (top > 0) void tick().then(() => contentEl?.scrollTo({ top }));
   });
+
+  /** The page changed under the focus: give it to the title, so Tab goes on from the top. */
+  async function focusTitle() {
+    await tick();
+    titleEl?.focus({ preventScroll: true });
+  }
+  async function back() {
+    nav.back();
+    await focusTitle();
+  }
 
   // ── a jump to a row ── Lists load after their section is shown, so the row is looked for over a
   // few frames; then it is centred, washed for a moment, and its control gets the focus.
@@ -100,7 +135,16 @@
   const titled = (key: Target["label"]) =>
     key && [...(contentEl?.querySelectorAll<HTMLElement>(".row__label, .group__title") ?? [])].find((el) => el.textContent?.trim() === t(key));
 
+  /** What a found row is operated with. Never "remove" or "reset": Enter must not undo a setting
+   *  the person only came to see. */
+  const controlOf = (row: HTMLElement) =>
+    row.matches("button") ? row : row.querySelector<HTMLElement>("button:not(:disabled, [tabindex='-1'], [data-aside]), input:not(:disabled)");
+
   async function reveal(target: Target, alive: () => boolean) {
+    if (target.label === sectionTitleKey(target.section)) {
+      nav.spot = null;
+      return void focusTitle(); // a page found by its name
+    }
     await tick();
     let title: HTMLElement | null | undefined;
     for (let i = 0; i < 20 && alive() && !title; i++) {
@@ -109,13 +153,33 @@
     }
     title ??= alive() ? titled(target.near) : null;
     if (!alive()) return;
-    nav.spot = null;
     const box = title?.closest<HTMLElement>(".row, .group");
-    if (!box) return;
-    box.scrollIntoView({ block: box.classList.contains("row") ? "center" : "start" });
-    box.querySelector<HTMLElement>("button:not(:disabled):not([tabindex='-1']), input:not(:disabled)")?.focus({ preventScroll: true });
+    // The row depends on something that is not there yet (no model, a list that failed): the page
+    // itself is the answer, and the keyboard is on it.
+    if (!box) {
+      nav.spot = null;
+      return void focusTitle();
+    }
+    const isRow = box.classList.contains("row");
+    box.scrollIntoView({ block: isRow ? "center" : "start" });
     box.dataset.spot = "";
     setTimeout(() => delete box.dataset.spot, 1200);
+    // The control of a row may still be loading. A group, or a row that stays without one, takes
+    // the focus itself: Tab goes on from there.
+    const before = document.activeElement;
+    let control = isRow ? controlOf(box) : null;
+    for (let i = 0; i < 20 && isRow && !control && alive(); i++) {
+      await new Promise((r) => setTimeout(r, 30));
+      control = controlOf(box);
+    }
+    if (!alive()) return;
+    if (document.activeElement !== before && document.activeElement !== document.body) {
+      nav.spot = null; // the person is already somewhere else
+      return;
+    }
+    if (!control) title!.tabIndex = -1;
+    (control ?? title!).focus({ preventScroll: true });
+    nav.spot = null;
   }
 
   function onKeydown(e: KeyboardEvent) {
@@ -125,6 +189,7 @@
     const blocked = onboarding || !!dialogs.current || !!document.querySelector("dialog[open]");
     if (isBrowserShortcut(e, { find: true })) {
       e.preventDefault();
+      if (!blocked && nav.from && e.altKey && e.code === "ArrowLeft") void back();
       if (!blocked && e.code === "KeyF" && e.ctrlKey) sidebar?.focusSearch();
       return;
     }
@@ -132,8 +197,9 @@
     const next = e.ctrlKey && (e.code === "Tab" || e.code === "PageDown" || e.code === "PageUp");
     if (!next || e.altKey || e.metaKey) return;
     e.preventDefault();
-    const back = e.code === "PageUp" || (e.code === "Tab" && e.shiftKey);
-    nav.go({ section: SECTION_KEYS[stepIndex(SECTION_KEYS.indexOf(nav.section), back ? -1 : 1, SECTION_KEYS.length)] });
+    const prev = e.code === "PageUp" || (e.code === "Tab" && e.shiftKey);
+    nav.go({ section: SECTION_KEYS[stepIndex(SECTION_KEYS.indexOf(nav.section), prev ? -1 : 1, SECTION_KEYS.length)] });
+    void focusTitle();
   }
 
   function finishOnboarding() {
@@ -152,8 +218,16 @@
   <div class="settings">
     <aside class="sidebar"><Sidebar bind:this={sidebar} /></aside>
     <main class="content" bind:this={contentEl} aria-labelledby="section-title">
-      <div class="content__inner">
-        <h1 class="title" id="section-title">{t(sectionTitleKey(nav.section))}</h1>
+      <div class="content__inner" class:content__inner--wide={nav.section === "snippets"}>
+        <header class="head">
+          {#if nav.from}
+            {@const to = t("settings.nav.back", { page: t(sectionTitleKey(nav.from.section)) })}
+            <button type="button" class="back" aria-label={to} title={to} onclick={back}><Ico name="chevronLeft" size={16} /></button>
+          {/if}
+          <h1 class="title" id="section-title" tabindex="-1" bind:this={titleEl}>{t(sectionTitleKey(nav.section))}</h1>
+          {#if nav.tools}<div class="head__tools">{@render nav.tools()}</div>{/if}
+        </header>
+        {#if LEADS[nav.section]}<p class="lead">{t(LEADS[nav.section]!)}</p>{/if}
         {#if settings.status === "loading"}
           <SkeletonRows rows={3} />
           <SkeletonRows rows={2} />
@@ -186,35 +260,96 @@
   :global(body) {
     background: var(--color-ground);
   }
-  /* Names of the sections stay at every width: eight bare icons would have to be learned. */
+  /* Names of the sections stay at every width: bare icons would have to be learned. */
   .settings {
     display: grid;
-    grid-template-columns: 228px minmax(0, 1fr);
+    grid-template-columns: 232px minmax(0, 1fr);
     height: 100%;
     background: var(--color-ground);
   }
   .sidebar {
-    padding: 20px 8px 16px 16px;
-    overflow-y: auto;
+    min-height: 0;
+    padding: 20px 8px 0 16px;
   }
   .content {
     overflow-y: auto;
     scrollbar-gutter: stable;
   }
-  /* Content is capped (it never stretches across a wide window) and sits next to the
-     sidebar, not floating in the middle of a 1200 px window. */
+  /* One column of the same width on every page, in the middle of what is left of the window. The
+     two panes of the snippets may take more. */
   .content__inner {
-    max-width: 736px;
-    padding: 24px 20px 56px 16px;
+    max-width: 720px;
+    margin: 0 auto;
+    padding: 12px 12px 64px 24px;
+  }
+  .content__inner--wide {
+    max-width: 1000px;
+  }
+  .head {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    position: sticky;
+    z-index: 2;
+    top: 0;
+    min-height: 60px;
+    margin: 0 -8px 12px;
+    padding: 12px 24px 8px; /* the texts of the rows stand on the same line: tile 4 + row 12 */
+    background: var(--color-ground);
+  }
+  /* What scrolls under the title fades out instead of being cut. */
+  .head::after {
+    position: absolute;
+    top: 100%;
+    right: 0;
+    left: 0;
+    height: 12px;
+    background: linear-gradient(var(--color-ground), transparent);
+    content: "";
+    pointer-events: none;
   }
   .title {
-    margin: 0 0 16px;
-    padding: 0 4px;
+    flex: 1 1 auto;
+    min-width: 0;
+    margin: 0;
     color: var(--color-ink);
-    font-size: var(--text-section);
-    font-weight: 700;
-    letter-spacing: -0.01em;
-    line-height: var(--text-section--line-height);
+    font-size: var(--text-title);
+    font-weight: 650;
+    letter-spacing: -0.02em;
+    line-height: var(--text-title--line-height);
+  }
+  .title:focus,
+  .content :global([tabindex="-1"]:is(.row__label, .group__title):focus) {
+    outline: none; /* it only holds the place of the keyboard; it does nothing */
+  }
+  .back {
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: center;
+    width: var(--h-md);
+    height: var(--h-md);
+    margin-left: -12px;
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    color: var(--color-ink-2);
+    transition: var(--tr-control);
+  }
+  .back:hover {
+    background: var(--color-track);
+    color: var(--color-ink);
+  }
+  .back:active {
+    background: var(--color-hover);
+  }
+  .lead {
+    max-width: 64ch;
+    margin: -8px 16px 20px;
+    color: var(--color-ink-2);
+    font-size: var(--text-row);
+    line-height: 1.55;
+    text-wrap: pretty;
   }
   .section {
     transition: opacity var(--dur-pop) var(--ease-out);
@@ -225,16 +360,15 @@
     }
   }
   .content :global(.group) {
-    scroll-margin-top: 16px;
+    scroll-margin-top: 72px; /* clear of the title */
   }
   /* "Here it is": the wash of a found row fades away on its own. */
   .content :global(.row),
-  .content :global(.group > .group__head) {
+  .content :global(.group > .group__body) {
     transition: background-color var(--dur-modal) ease;
   }
   .content :global(.row[data-spot]),
-  .content :global(.group[data-spot] > .group__head) {
-    border-radius: var(--r-tile-in);
+  .content :global(.group[data-spot] > .group__body) {
     background-color: var(--color-hover);
   }
   .failed {
@@ -248,10 +382,10 @@
       grid-template-columns: 222px minmax(0, 1fr);
     }
     .sidebar {
-      padding: 16px 4px 12px 12px;
+      padding: 16px 4px 0 12px;
     }
     .content__inner {
-      padding: 20px 16px 48px 12px;
+      padding: 4px 4px 48px 12px;
     }
   }
 </style>

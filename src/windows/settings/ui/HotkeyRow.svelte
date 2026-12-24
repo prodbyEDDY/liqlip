@@ -139,13 +139,14 @@
   onDestroy(stop);
 </script>
 
-<Row {label} desc={descKey ? t(descKey) : null} error={snipping ? null : error} note={retrying ? t("settings.hotkey.retryNote") : null}>
+<Row {label} desc={recording ? t("settings.hotkey.recordingHint") : descKey ? t(descKey) : null} error={snipping ? null : error} note={retrying ? t("settings.hotkey.retryNote") : null}>
   {#snippet control()}
     <div class="tools">
-      {#if def && value !== def}
+      {#if def && value !== def && !recording}
         <button
           type="button"
           class="tool"
+          data-aside
           aria-label={t("settings.hotkey.reset", { combo: comboLabel(def) })}
           title={t("settings.hotkey.reset", { combo: comboLabel(def) })}
           onclick={() => apply(def)}
@@ -153,10 +154,11 @@
           <Ico name="undo" size={14} />
         </button>
       {/if}
-      {#if value && !compact}
+      {#if value && !compact && !recording}
         <button
           type="button"
           class="tool"
+          data-aside
           aria-label={t("settings.hotkey.clear")}
           title={t("settings.hotkey.clear")}
           onclick={() => apply("")}
@@ -177,7 +179,6 @@
     >
       {#if recording}
         <span class="cap__rec">{t("settings.hotkey.recording")}</span>
-        <span class="cap__hint">{t("settings.hotkey.recordingHint")}</span>
       {:else if keys.length > 0}
         <span class="cap__keys">
           {#each keys as k, i (k + i)}
@@ -212,16 +213,15 @@
 </Row>
 
 <style>
-  /* The chord: a 36 px capsule of keycaps (24 px capsules inset 6 px — concentric). While
+  /* The chord: a 32 px capsule of keycaps (24 px capsules inset 4 px — concentric). While
      recording it inverts to ink so the state is unmistakable without a ring. */
   .cap {
     display: inline-flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    min-width: 168px;
-    height: var(--h-lg);
-    padding: 0 6px;
+    height: var(--h-md);
+    padding: 0 4px;
     border: 0;
     border-radius: 999px;
     background: var(--color-track);
@@ -258,9 +258,10 @@
     font-weight: 600;
   }
   .cap__none {
-    padding: 0 10px;
+    padding: 0 9px;
     color: var(--color-ink-3);
-    font-size: var(--text-row);
+    font-size: var(--text-secondary);
+    font-weight: 500;
   }
   /* ink-3 on the hover wash dips under 4.5:1; the placeholder darkens with its capsule. */
   .cap:hover .cap__none {
@@ -312,11 +313,6 @@
     font-weight: 600;
     line-height: 1.2;
     animation: pulse var(--dur-pulse) ease-in-out infinite;
-  }
-  .cap__hint {
-    color: color-mix(in srgb, var(--color-paper) 70%, transparent);
-    font-size: var(--text-meta);
-    line-height: 1.2;
   }
   /* On the inner side of the capsule, so that capsules end where every other control ends. */
   .tools {

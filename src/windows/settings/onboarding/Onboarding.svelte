@@ -111,7 +111,7 @@
     <ol class="steps" aria-label={t("onboarding.label")}>
       {#each STEPS as step, i (step)}
         <li class="step" class:step--cur={i === index} class:step--done={i < index} aria-current={i === index ? "step" : undefined}>
-          {#if i < index}<Ico name="check" size={12} />{/if}{t(`settings.section.${step}`)}
+          {#if i < index}<Ico name="check" size={12} />{/if}{t(step === "clipboard" ? "settings.cluster.clipboard" : `settings.section.${step}`)}
         </li>
       {/each}
     </ol>
