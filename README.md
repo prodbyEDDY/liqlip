@@ -8,7 +8,7 @@
 Everything you copy is one `Alt + V` away, and every screenshot one `PrtSc` away: searchable,
 private, and stored only on your PC.
 
-[![License: MIT](https://img.shields.io/badge/license-MIT-171717?style=flat-square)](LICENSE)
+[![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-171717?style=flat-square)](LICENSE)
 [![Windows 10 / 11](https://img.shields.io/badge/Windows-10%20%7C%2011-171717?style=flat-square)](#install)
 [![Tauri 2](https://img.shields.io/badge/Tauri-2-171717?style=flat-square)](https://v2.tauri.app)
 [![Svelte 5](https://img.shields.io/badge/Svelte-5-171717?style=flat-square)](https://svelte.dev)
@@ -465,7 +465,7 @@ the checks and the house rules. To report a vulnerability, see [SECURITY.md](SEC
 
 ## License
 
-[MIT](LICENSE) © 2026 prodbyEDDY
+[GPL-3.0-or-later](LICENSE) © 2026 prodbyEDDY. Versions up to 1.1.0 were released under MIT.
 
 Third-party components keep their own licenses; see
 [`public/licenses/THIRD-PARTY.txt`](public/licenses/THIRD-PARTY.txt). Icons are

@@ -83,4 +83,5 @@ TypeScript tests live in `tests/*.test.mjs`.
   For UI changes, add screenshots in both themes.
 - Code, comments and commit messages are in English.
 
-By contributing, you agree that your contributions are licensed under the [MIT License](LICENSE).
+By contributing, you agree that your contributions are licensed under the
+[GNU GPL v3.0 or later](LICENSE).

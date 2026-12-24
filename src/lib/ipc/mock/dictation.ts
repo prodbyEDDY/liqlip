@@ -334,7 +334,7 @@ const POLISHED = {
   },
 } as const;
 
-let session: DictationState = { phase: "idle", session: 0, error: null, target: null, triggerMode: "auto", startedAt: null, notice: null };
+let session: DictationState = { phase: "idle", session: 0, error: null, target: null, triggerMode: "auto", startedAt: null, notice: null, done: false };
 /** Bumped whenever the running flow must stop (cancel, a new session). */
 let flow = 0;
 let trying = false;
@@ -344,7 +344,7 @@ let lastText = "";
 let partialTimer: ReturnType<typeof setInterval> | undefined;
 
 function setPhase(phase: DictationPhase, patch: Partial<DictationState> = {}): void {
-  session = { ...session, error: null, ...patch, phase, startedAt: phase === "listening" ? Date.now() : null };
+  session = { ...session, error: null, done: false, ...patch, phase, startedAt: phase === "listening" ? Date.now() : null };
   mockEmit<DictationState>("dictation:state", session);
 }
 
@@ -442,7 +442,7 @@ async function finish(insert: boolean): Promise<DictationResult> {
     await wait(180);
     if (mine !== flow) return none(null);
   }
-  setPhase("idle", { notice });
+  setPhase("idle", { notice, done: insert && notice === null });
   return { text, rawText: raw, audioMs, recognitionMs: 340, polishMs, error: null };
 }
 

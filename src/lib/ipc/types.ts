@@ -787,6 +787,8 @@ export interface DictationState {
   startedAt: number | null;
   /** non-fatal: `"polish_failed"`, `"polish_timeout"`, `"copied"` */
   notice: string | null;
+  /** with `idle` only: the text of the last dictation was inserted and there is no remark */
+  done: boolean;
 }
 
 /** `dictation:partial` — live text. */

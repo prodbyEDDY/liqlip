@@ -1,28 +1,14 @@
 // What the dictation overlay shows (pure, tested in tests/dictationOverlay.test.mjs).
-// Views: Cap.svelte, LiveText.svelte, src/windows/dictation/Dictation.svelte (docs/dictation.md §6).
+// The motion is in stage.ts, the view in src/windows/dictation/Dictation.svelte (docs/dictation.md §6).
 import type { TranslationKey } from "$lib/i18n/en";
-import type { DictationErrorCode, DictationPhase, DictationState } from "$lib/ipc/types";
+import type { DictationErrorCode, DictationState } from "$lib/ipc/types";
 
-/** Exit animation; Rust hides the window at 360 ms (`dictation/overlay.rs::EXIT`). */
-export const EXIT_MS = 320;
-/** An error or a notice stays this long (`dictation/overlay.rs::READ`). */
+/** Exit without a check mark; Rust hides the window at 360 ms (`dictation/overlay.rs::EXIT`). */
+export const EXIT_MS = 160;
+/** From "inserted" to an empty window, the check mark included (`EXIT_DONE` there). */
+export const DONE_MS = 1345;
+/** An error or a notice stays this long (`READ` there). */
 export const READ_MS = 2600;
-
-export type CapState = "idle" | "listening" | "transcribing" | "polishing" | "inserting" | "error";
-
-const CAP: Record<DictationPhase, CapState> = {
-  idle: "idle",
-  starting: "listening", // the cap answers the key at once, before the microphone opens
-  listening: "listening",
-  transcribing: "transcribing",
-  polishing: "polishing",
-  inserting: "inserting",
-  error: "error",
-};
-
-export function capState(phase: DictationPhase): CapState {
-  return CAP[phase];
-}
 
 const ERRORS = {
   no_model: "dictation.error.noModel",
@@ -46,15 +32,14 @@ const NOTICES: Record<string, TranslationKey> = {
 
 export interface Message {
   key: TranslationKey;
-  icon: "warning" | "info" | "sparkles";
+  icon: "warning" | "info";
 }
 
-/** The sentence next to the cap: an error, a notice, or what Claude is doing. */
+/** The sentence in the capsule: an error or a notice. */
 export function messageOf(s: DictationState): Message | null {
   if (s.phase === "error") return { key: ERRORS[s.error ?? "failed"] ?? ERRORS.failed, icon: "warning" };
   const notice = s.notice ? NOTICES[s.notice] : undefined;
   if (notice) return { key: notice, icon: "info" };
-  if (s.phase === "polishing") return { key: "dictation.polishing", icon: "sparkles" };
   return null;
 }
 
@@ -68,22 +53,8 @@ export function isTimed(s: DictationState): boolean {
   return s.phase === "error" || (s.phase === "idle" && isVisible(s));
 }
 
-/** Longest text kept in the DOM, and what stays after a cut. */
-const TEXT_MAX = 400;
-const TEXT_KEEP = 200;
-
-/** Where the shown text starts. The cut moves rarely and by a lot (never word by word), so the
- *  line does not have to be laid out from a new beginning on every partial. */
-export function nextCut(cut: number, text: string): number {
-  if (cut > text.length) return nextCut(0, text); // a revised or a new text
-  if (text.length - cut <= TEXT_MAX) return cut;
-  const at = text.length - TEXT_KEEP;
-  const space = text.indexOf(" ", at);
-  return space < 0 ? at : space + 1;
-}
-
 /** Microphone RMS → 0..1 for the liquid. Follows the room: the floor learns the background noise,
- *  the ceiling the speaker's loudness, so a quiet microphone moves the cap as well as a loud one. */
+ *  the ceiling the speaker's loudness, so a quiet microphone moves the liquid as well as a loud one. */
 export class LevelShaper {
   private floor = 0.01;
   private peak = 0.1;
