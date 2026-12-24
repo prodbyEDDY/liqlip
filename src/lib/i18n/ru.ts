@@ -91,7 +91,7 @@ export const ru: Record<TranslationKey, string> = {
   "picker.count.items.many": "{n} записей",
   "picker.list.label": "Записи буфера",
   "picker.card.actions": "Действия с карточкой",
-  "picker.card.copy": "Копировать (Ctrl+Enter)",
+  "picker.card.copy": "Копировать (Ctrl+C)",
   "picker.card.favoriteAdd": "В избранное (Ctrl+D)",
   "picker.card.unfavorite": "Убрать из избранного (Ctrl+D)",
   "picker.card.more": "Ещё действия (Ctrl+K)",
@@ -1217,6 +1217,23 @@ export const ru: Record<TranslationKey, string> = {
   // <<< dictation overlay
 
   // >>> shelf round v1.2: picker.v12.*
+  "picker.v12.filters": "Фильтр: приложение, тип, папка, дата (или введите «:»)",
+  "picker.v12.filters.label": "Фильтры поиска",
+  "picker.v12.key.app": "приложение",
+  "picker.v12.key.type": "тип",
+  "picker.v12.key.in": "папка",
+  "picker.v12.key.is": "только",
+  "picker.v12.key.date": "дата",
+  "picker.v12.example.app": "приложение:chrome",
+  "picker.v12.example.type": "тип:ссылки",
+  "picker.v12.example.in": "папка:работа",
+  "picker.v12.example.is": "только:избранное",
+  "picker.v12.example.date": "дата:сегодня",
+  "picker.v12.otherLayout": "Искать «{text}»",
+  "picker.v12.otherLayout.title": "Те же клавиши в другой раскладке (Enter)",
+  "picker.v12.limit.title": "Удалить старые записи сейчас?",
+  "picker.v12.limit.body": "Записи, которые не укладываются в новый лимит, удалятся сразу, и вернуть их нельзя. Избранное, папки и сниппеты останутся.",
+  "picker.v12.limit.confirm": "Изменить и удалить",
   // <<< shelf round v1.2
 
   // >>> screenshot capture round v1.2: capture.v12.*

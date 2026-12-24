@@ -297,12 +297,17 @@ fn register_functions(conn: &Connection) -> rusqlite::Result<()> {
     )
 }
 
-/// Unicode-aware case-insensitive `contains`.
+/// ё → е in lower-cased text: the two are one letter for the search.
+pub(crate) fn fold_yo(lower: &str) -> String {
+    lower.replace('ё', "е")
+}
+
+/// Unicode-aware case-insensitive `contains`, е ≡ ё.
 pub(crate) fn icontains(hay: &str, needle: &str) -> bool {
     if needle.is_empty() {
         return true;
     }
-    hay.to_lowercase().contains(&needle.to_lowercase())
+    fold_yo(&hay.to_lowercase()).contains(&fold_yo(&needle.to_lowercase()))
 }
 
 #[cfg(test)]

@@ -50,19 +50,20 @@
   /** Content size including the trailing skeleton row. */
   const box = $derived(extra ? geometry(feed.count + extra, view.width, view.height, view.horizontal) : g);
   const range = $derived(visibleRange(box, Math.max(0, view.offset - view.lead), view.extent));
+  // Numbers, not the fresh array: scrolling inside the same rows re-renders nothing.
+  const first = $derived(range[0]);
+  const end = $derived(range[1]);
   const indices = $derived.by(() => {
-    const [start, end] = range;
     const out: number[] = [];
-    for (let i = start; i < Math.min(end, feed.count); i++) out.push(i);
+    for (let i = first; i < Math.min(end, feed.count); i++) out.push(i);
     // The current card stays mounted (aria-activedescendant, rename field) even off-screen.
     const cur = feed.indexOf(selection.current);
-    if (cur >= 0 && (cur < start || cur >= end)) out.push(cur);
+    if (cur >= 0 && (cur < first || cur >= end)) out.push(cur);
     return out;
   });
   const skeletonIndices = $derived.by(() => {
-    const [start, end] = range;
     const out: number[] = [];
-    for (let i = Math.max(start, feed.count); i < Math.min(end, feed.count + extra); i++) out.push(i);
+    for (let i = Math.max(first, feed.count); i < Math.min(end, feed.count + extra); i++) out.push(i);
     return out;
   });
   /** First-load skeleton: enough tiles to fill the viewport. */
@@ -90,6 +91,7 @@
 
   function onScroll() {
     view.measure();
+    if (shelf.pendingNew && !view.scrolled) shelf.catchUp();
     const end = view.horizontal ? box.width : box.height;
     if (feed.hasMore && view.offset + view.extent + 320 >= end) void feed.loadMore();
   }
@@ -155,6 +157,7 @@
         role="listbox"
         tabindex="-1"
         aria-label={t("picker.list.label")}
+        aria-busy={feed.pending}
         aria-multiselectable={feed.mode === "clips"}
         aria-orientation={view.horizontal ? "horizontal" : "vertical"}
         style:width={view.horizontal ? `${box.width + view.lead * 2}px` : "100%"}

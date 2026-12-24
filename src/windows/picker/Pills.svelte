@@ -176,6 +176,8 @@
   }
 
   function onPillDown(p: Pill, e: PointerEvent) {
+    // A reorder dropped over another pill gets no click to swallow: don't eat the next one.
+    suppressClick = false;
     if (p.folderId === null || e.button !== 0 || shelf.renamingFolder !== null) return;
     press = { id: p.folderId, x: e.clientX, y: e.clientY };
     window.addEventListener("pointermove", onPressMove);

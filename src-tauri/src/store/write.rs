@@ -352,7 +352,10 @@ impl Store {
             .optional()
             .map_err(db_err)?;
         let missing = |path: PathBuf| !path.exists();
-        let need_png = p.png.is_some() && pre.is_none_or(|id| missing(self.paths().media_png(id)));
+        // An image is identified by its pixels, so an existing file is already right. The picture
+        // of a text record (an Excel range) is not part of its hash: the newest copy wins.
+        let replace_png = !p.kind.is_image();
+        let need_png = p.png.is_some() && (replace_png || pre.is_none_or(|id| missing(self.paths().media_png(id))));
         let need_thumb = p.thumb.is_some() && pre.is_none_or(|id| missing(self.paths().thumb_png(id)));
         // Big images are written here, not while holding the DB lock.
         let staged_png = match (&p.png, need_png) {
@@ -461,9 +464,12 @@ impl Store {
             }
             if let Some(png) = &p.png {
                 let dest = self.paths().media_png(id);
-                if created || !dest.exists() {
+                let had_file = !created && dest.exists();
+                if !had_file || !p.kind.is_image() {
                     media::place(staged_png, png, &dest)?;
-                    written.push(dest);
+                    if !had_file {
+                        written.push(dest); // a replaced file stays if the transaction fails
+                    }
                 }
                 upsert_format(&tx, id, "png", None, Some(&media_rel(id)), png.len())?;
             }
@@ -945,6 +951,21 @@ mod tests {
 
     fn row_i64(t: &TestStore, sql: &str, id: i64) -> i64 {
         t.lock().query_row(sql, [id], |r| r.get(0)).unwrap()
+    }
+
+    /// The same cells copied again after a formatting change: the picture alternative of the
+    /// record ("Paste as… PNG") is the newest one, and so is its recorded size.
+    #[test]
+    fn a_recopied_range_replaces_its_picture() {
+        let t = TestStore::new();
+        let with = |png: Vec<u8>, at| NewClip { png: Some(png), ..text_clip("A\tB", at) };
+        let id = t.insert_clip(with(png_bytes(4, 4), 1)).unwrap().id;
+        let newer = png_bytes(40, 30);
+        assert_eq!(t.insert_clip(with(newer.clone(), 2)).unwrap().id, id);
+        assert_eq!(std::fs::read(t.get_for_paste(id).unwrap().png_path.unwrap()).unwrap(), newer);
+        assert_eq!(row_i64(&t, "SELECT size FROM clip_formats WHERE clip_id = ?1 AND format = 'png'", id), newer.len() as i64);
+        let left = std::fs::read_dir(t.paths().media.clone()).unwrap().flatten();
+        assert_eq!(left.filter(|e| e.file_name().to_string_lossy().starts_with(".staging")).count(), 0);
     }
 
     #[test]

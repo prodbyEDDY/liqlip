@@ -242,3 +242,9 @@ formatDate(date, format, locale) · applyOffset(date, "+2d") · parseOffset · c
 кодом — `resetDefaults()`),
 `tests/settingsSync.test.mjs` (9), `tests/i18n.test.mjs` (4: порядок ключей, одинаковые `{слоты}`,
 подстановка за один проход, мёртвые ключи вне `picker.*`), `tests/scrollFade.test.mjs` (2), `tests/hudToast.test.mjs`.
+
+## Лимиты хранения (v1.2)
+
+Более строгий срок, число записей или размер применяются сразу, удаление необратимо. Поэтому, если под
+новый лимит что-то попадает (`logic.isStricter` + проверка истории / `storage_stats`), раздел сначала
+спрашивает; отмена оставляет прежнее значение. Более мягкий лимит сохраняется без вопроса.

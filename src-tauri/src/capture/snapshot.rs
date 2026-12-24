@@ -555,7 +555,10 @@ pub fn snapshot_with_deadline<C: ClipboardApi>(
             raw.incomplete = true;
             if raw.markers_checked && raw.has_content() {
                 SnapshotOutcome::Snapshot(raw)
-            } else if seq == 0 {
+            } else if seq == 0 || raw.markers_checked {
+                // Not opened yet — or the only content (a big picture, a large Excel range) is
+                // still being rendered: the owner finishes that render while the reader waits
+                // for it, so a later attempt finds it ready. Skipping here lost such copies.
                 SnapshotOutcome::Busy
             } else {
                 SnapshotOutcome::Skipped { reason: SkipReason::Timeout, seq }
@@ -1136,6 +1139,21 @@ mod tests {
         cb.release();
         wait_reader_gone(&busy);
         assert!(!cb.is_open());
+    }
+
+    /// A picture that takes longer than the per-format deadline to render is retried, not lost.
+    #[test]
+    fn slow_only_format_is_retried_and_then_captured() {
+        let png = super::super::imaging::encode_png(1, 1, &[1, 2, 3, 255]).unwrap();
+        let cb = FakeClipboard::new();
+        cb.set(vec![(IDS.png, png)], None, owner("c:\\apps\\photoshop.exe"));
+        cb.hang(IDS.png);
+        let busy = Arc::new(AtomicBool::new(false));
+        let state = Arc::new(CaptureState::new());
+        assert!(matches!(snapshot_with_deadline(&cb, &state, &cfg(), &production(), &busy), SnapshotOutcome::Busy));
+        cb.release();
+        wait_reader_gone(&busy);
+        assert!(snapshot(snapshot_with_deadline(&cb, &state, &cfg(), &production(), &busy)).image.is_some());
     }
 
     #[test]

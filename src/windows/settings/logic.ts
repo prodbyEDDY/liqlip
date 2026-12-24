@@ -1,6 +1,6 @@
 // Pure logic of the settings window (no Svelte, no IPC, no i18n runtime) — covered by
 // tests/settingsLogic.test.mjs. Components turn the returned i18n keys into text.
-import type { CaptureStatus, HotkeySettings, SettingsError } from "$lib/ipc/types";
+import type { CaptureStatus, HotkeySettings, Retention, SettingsError } from "$lib/ipc/types";
 import type { TranslationKey } from "$lib/i18n/en";
 
 // ── dotted paths ─────────────────────────────────────────────────────────────
@@ -390,4 +390,19 @@ export function importErrorKey(err: unknown): TranslationKey | "cancelled" | nul
   if (d.includes("liquid tools")) return "settings.import.error.lt";
   if (d.includes("backup")) return "settings.import.error.backupDamaged";
   return null;
+}
+
+/** Age limit of a retention choice in ms (`null` = keep forever) — the store's own steps
+ *  (`store/lifecycle.rs::retention_ms`). */
+export function retentionMs(r: Retention): number | null {
+  const days: Record<Retention, number | null> = { "1d": 1, "1w": 7, "1m": 30, "3m": 90, "6m": 180, "1y": 365, forever: null };
+  const d = days[r];
+  return d === null ? null : d * 86_400_000;
+}
+
+/** A tighter limit than the current one (`null` / 0 = no limit): saving it deletes at once
+ *  whatever no longer fits. */
+export function isStricter(current: number | null, next: number | null): boolean {
+  if (!next) return false;
+  return !current || next < current;
 }

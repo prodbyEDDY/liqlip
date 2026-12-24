@@ -147,6 +147,9 @@ export function searchTermsOf(text: string): string[] {
   return out.slice(0, 32);
 }
 
+/** е ≡ ё, any case (the store's search, ARCHITECTURE §4.4). */
+const foldYo = (s: string) => s.toLowerCase().replaceAll("ё", "е");
+
 /** Terms of ≥ 3 characters search the full text, title and OCR (FTS trigram); shorter ones
  *  only the preview and title. */
 function matchesTerm(c: MockClip, term: string): boolean {
@@ -154,7 +157,7 @@ function matchesTerm(c: MockClip, term: string): boolean {
   const fields = short
     ? [c.preview, c.title]
     : [c.title, c.text, c.preview, c.meta.url, c.ocrText, ...(c.files ?? []).map((f) => f.path)];
-  return fields.some((f) => !!f && f.toLowerCase().includes(term));
+  return fields.some((f) => !!f && foldYo(f).includes(foldYo(term)));
 }
 
 function clipsList({ q }: Args): Page {
@@ -479,7 +482,7 @@ function snippetsList({ text }: Args): Snippet[] {
   if (flags.error) throw fail("busy", "mock-error");
   const terms = searchTermsOf(String(text ?? ""));
   return db()
-    .snippets.filter((s) => terms.every((t) => s.name.toLowerCase().includes(t) || s.body.toLowerCase().includes(t)))
+    .snippets.filter((s) => terms.every((t) => foldYo(s.name).includes(foldYo(t)) || foldYo(s.body).includes(foldYo(t))))
     .sort((a, b) => a.position - b.position)
     .map(snippetOut);
 }

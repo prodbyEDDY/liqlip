@@ -26,39 +26,50 @@
   const stackCount = $derived(shelf.stack.items.length);
   /** "Collect new copies" is on: the stack indicator stays visible (even at 0) and pulses a dot. */
   const collecting = $derived(shelf.capture.collectToStack);
+  /** The grid is known to be empty (nothing found, first run, an error). */
+  const nothing = $derived(!feed.pending && (feed.status === "error" || (feed.status === "ready" && feed.count === 0)));
   const selected = $derived(selection.ids.size);
 </script>
 
 <footer class="footer">
   <div class="hints">
-    <span class="hint hint--main">
-      <Kbd>↵</Kbd>
-      {#if target && !target.elevated}
-        <span class="hint__label">{t("picker.hint.pasteInto")}</span>
-        <span class="target" title={target.title}>
-          {#if target.iconUrl && !iconFailed}
-            <img src={target.iconUrl} alt="" onerror={() => (iconFailed = true)} />
-          {:else}
-            <Ico name="appWindow" size={14} />
-          {/if}
-          <span class="target__name">{target.name}</span>
-        </span>
-      {:else if target?.elevated}
-        <span class="hint__label">{t("picker.hint.copy")}</span>
-        <span class="hint__sub" title={`${t("picker.hint.elevated")} · ${target.title}`}
-          ><Ico name="shield" size={13} /><span class="hint__subtext">{t("picker.hint.elevated")}</span></span
-        >
-      {:else}
-        <span class="hint__label">{t("picker.hint.copy")}</span>
+    {#if nothing}
+      <!-- No record to act on: the paste / preview hints would promise what the keys don't do. -->
+      {#if shelf.otherLayout !== null}
+        <span class="hint hint--main"><Kbd>↵</Kbd><span class="hint__label hint__subtext">{t("picker.v12.otherLayout", { text: shelf.otherLayout })}</span></span>
       {/if}
-    </span>
+    {:else}
+      <span class="hint hint--main">
+        <Kbd>↵</Kbd>
+        {#if target && !target.elevated}
+          <span class="hint__label">{t("picker.hint.pasteInto")}</span>
+          <span class="target" title={target.title}>
+            {#if target.iconUrl && !iconFailed}
+              <img src={target.iconUrl} alt="" onerror={() => (iconFailed = true)} />
+            {:else}
+              <Ico name="appWindow" size={14} />
+            {/if}
+            <span class="target__name">{target.name}</span>
+          </span>
+        {:else if target?.elevated}
+          <span class="hint__label">{t("picker.hint.copy")}</span>
+          <span class="hint__sub" title={`${t("picker.hint.elevated")} · ${target.title}`}
+            ><Ico name="shield" size={13} /><span class="hint__subtext">{t("picker.hint.elevated")}</span></span
+          >
+        {:else}
+          <span class="hint__label">{t("picker.hint.copy")}</span>
+        {/if}
+      </span>
+    {/if}
     {#if selected > 1}
       <span class="hint hint--selected">{t("picker.hint.selected", { n: selected })}</span>
     {/if}
-    {#if feed.mode === "clips"}
+    {#if feed.mode === "clips" && !nothing}
       <span class="hint hint--plain"><Kbd>⇧↵</Kbd><span class="hint__label">{t("picker.hint.plain")}</span></span>
     {/if}
-    <span class="hint hint--preview"><Kbd>Space</Kbd><span class="hint__label">{t("picker.hint.preview")}</span></span>
+    {#if !nothing}
+      <span class="hint hint--preview"><Kbd>Space</Kbd><span class="hint__label">{t("picker.hint.preview")}</span></span>
+    {/if}
     <span class="hint hint--actions"><Kbd>Ctrl K</Kbd><span class="hint__label">{t("picker.hint.actions")}</span></span>
   </div>
 

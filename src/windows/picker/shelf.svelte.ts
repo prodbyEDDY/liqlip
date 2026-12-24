@@ -10,6 +10,7 @@ import {
   clipDetail,
   clipRename,
   clipsCounts,
+  clipsList,
   clipsUndo,
   folderCreate,
   folderDelete,
@@ -57,12 +58,14 @@ import { view } from "./view.svelte";
 import { buildPills, cyclePill, folderIdOf, folderPillId, pillFilter, type Pill, type PillId } from "./pills";
 import { extractChips, mergeFilters, parseQuery, type ParsedQuery, type QueryContext } from "./query";
 import { searchTerms } from "./highlight";
+import { swapLayout } from "./layoutSwap";
 import { indexAfterRemoval, navGrid, navigate, rangeBetween, type NavDir } from "./gridNav";
 
 const DEFAULT_LAYOUT: PickerLayout = { position: "center", centerRow: false, width: 760, height: 640, bleed: 72 };
 /** Rows stay painted through the exit animation, then are released (ARCHITECTURE §9.7). */
 const RELEASE_MS = 260;
-const SEARCH_DEBOUNCE_MS = 120;
+/** Short: the previous rows stay until the answer, so an extra query costs nothing visible. */
+const SEARCH_DEBOUNCE_MS = 60;
 /** A burst of live changes (copies, retention) becomes one refresh. */
 const CHANGED_DEBOUNCE_MS = 250;
 const REMEMBER_MS = 60_000;
@@ -105,7 +108,7 @@ class Shelf {
   chips = $state.raw<string[]>([]);
   /** Text in the search input (as typed). */
   draft = $state("");
-  /** `draft` after the 120 ms debounce — what the feed is queried with. */
+  /** `draft` after the debounce — what the feed is queried with. */
   query = $state("");
   /** The clock `date:` tokens are relative to (set on open). */
   clock = $state(Date.now());
@@ -113,6 +116,10 @@ class Shelf {
   // ── ui ──
   /** A capture arrived while scrolled down: "New items · Show". */
   pendingNew = $state(false);
+  /** The search found nothing, but the same keys in the other layout would ("ghbdtn" → "привет"). */
+  otherLayout = $state<string | null>(null);
+  /** The remembered search was selected by the shelf on open (not by the user). */
+  autoSelected = false;
   /** Card whose title is being edited inline (F2). */
   renamingId = $state<number | null>(null);
   /** Card under the pointer (its hover actions are rendered). */
@@ -128,6 +135,8 @@ class Shelf {
 
   #closedAt = 0;
   #lastKey = "";
+  /** The latest feed load, selection included (`settle` waits for it). */
+  #loading: Promise<void> = Promise.resolve();
   #releaseTimer: ReturnType<typeof setTimeout> | undefined;
   #searchTimer: ReturnType<typeof setTimeout> | undefined;
   #changedTimer: ReturnType<typeof setTimeout> | undefined;
@@ -254,8 +263,14 @@ class Shelf {
     this.target = p.target;
     this.interactive = p.interactive;
     this.pendingNew = false;
-    // Reopened within the exit animation with the same query: the rows are still there.
-    const keep = feed.status === "ready" && this.sourceKey === this.#lastKey;
+    // Reopened within the exit animation with the same query: the rows are still there — from
+    // the top, like any other open.
+    const keep = feed.status === "ready" && !feed.pending && this.sourceKey === this.#lastKey;
+    if (keep) {
+      view.scrollToStart();
+      selection.clearMulti();
+      selection.focus(feed.idAt(0), false);
+    }
     selection.userMoved = false;
     this.open = true;
     this.rendered = true;
@@ -265,7 +280,13 @@ class Shelf {
     void tick().then(() => {
       void this.panelEl?.getBoundingClientRect();
       this.shown = this.open;
-      if (this.open && this.interactive) this.#focusAfterOpen();
+      if (!this.open || !this.interactive) return;
+      this.#focusAfterOpen();
+      // A remembered search is selected: typing starts a new one instead of continuing the old.
+      if (this.draft && this.searchEl) {
+        this.searchEl.select();
+        this.autoSelected = true;
+      }
     });
     const t0 = performance.now();
     void this.#reload(keep).then(async () => {
@@ -303,6 +324,7 @@ class Shelf {
   #onClose(): void {
     if (!this.open) return;
     this.open = false;
+    this.otherLayout = null;
     this.shown = false;
     this.#closedAt = Date.now();
     overlays.closeAll();
@@ -328,14 +350,39 @@ class Shelf {
 
   // ── loading ──
 
-  async #reload(keep: boolean): Promise<void> {
+  #reload(keep: boolean): Promise<void> {
+    // A live refresh in the middle of a new query answers that query: it is not a quiet one.
+    this.#loading = this.#load(keep && !feed.pending);
+    return this.#loading;
+  }
+
+  /** What is on screen does not answer the search field yet (typed text not queried, answer on
+   *  its way, first rows after opening). */
+  get stale(): boolean {
+    return this.draft !== this.query || feed.pending || (this.open && this.sourceKey !== this.#lastKey);
+  }
+
+  /** Bring the feed up to date with the search field NOW (no debounce) and wait for it: Enter
+   *  right after typing — or right after the hotkey — acts on the record the search finds, never
+   *  on the one left from the previous query. False = nothing to act on (closed, failed). */
+  async settle(): Promise<boolean> {
+    while (this.open && this.stale) {
+      clearTimeout(this.#searchTimer);
+      this.query = this.draft;
+      if (this.sourceKey !== this.#lastKey) {
+        this.#lastKey = this.sourceKey;
+        void this.#reload(false);
+      }
+      await this.#loading;
+    }
+    return this.open && feed.status === "ready";
+  }
+
+  async #load(keep: boolean): Promise<void> {
     const source = this.source;
     const prevId = selection.current;
     const prevIndex = feed.indexOf(prevId);
-    if (!keep) {
-      this.pendingNew = false;
-      view.scrollToStart();
-    }
+    if (!keep) this.otherLayout = null;
     let ok: boolean;
     try {
       ok = await feed.load(source, keep);
@@ -344,6 +391,11 @@ class Shelf {
       return;
     }
     if (!ok) return;
+    this.pendingNew = false; // whatever arrived meanwhile is in these rows
+    if (!keep) {
+      view.scrollToStart();
+      if (feed.count === 0) void this.#tryOtherLayout();
+    }
     if (!keep || !selection.userMoved) {
       selection.focus(feed.idAt(0), false);
       selection.userMoved = false;
@@ -353,6 +405,37 @@ class Shelf {
     }
     selection.prune((id) => feed.index.has(id));
     this.#ensureApps();
+  }
+
+  /** Nothing found: does the text make sense typed in the other keyboard layout? Offered only
+   *  when it finds something. */
+  async #tryOtherLayout(): Promise<void> {
+    const source = this.source;
+    const other = swapLayout(this.query);
+    if (source.mode !== "clips" || !source.query.text || !other) return;
+    const key = this.#lastKey;
+    const text = parseQuery([...this.chips, other].join(" "), this.queryCtx).text;
+    try {
+      const page = await clipsList({ ...source.query, text, limit: 1 });
+      if (page.items.length && this.open && key === this.#lastKey && this.draft === this.query) this.otherLayout = other;
+    } catch {
+      // Only a suggestion: "Nothing found" stands without it.
+    }
+  }
+
+  /** "Search for «привет»" (the button, or Enter while it is offered). */
+  useOtherLayout(): void {
+    const other = this.otherLayout;
+    if (other === null) return;
+    this.otherLayout = null;
+    this.draft = other;
+    this.query = other;
+  }
+
+  /** Scrolled back up to the newest records while "New items" was waiting: show them, keeping
+   *  the card under the cursor. */
+  catchUp(): void {
+    if (this.pendingNew && !overlays.top && this.renamingId === null) void this.#reload(true);
   }
 
   /** Error state → "Try again". */
@@ -478,6 +561,7 @@ class Shelf {
   /** Input text changed. Finished tokens become chips; returns the text the input should
    *  now hold (differs from `value` when a chip was taken out). */
   setDraft(value: string): string {
+    this.autoSelected = false;
     const { chips, rest } = extractChips(value, this.queryCtx);
     if (chips.length) {
       this.chips = [...this.chips, ...chips];
@@ -628,6 +712,7 @@ class Shelf {
 
   async commitRename(id: number, title: string): Promise<void> {
     this.renamingId = null;
+    this.focusSearch(false);
     const clip = feed.clip(id);
     const next = title.trim() || null;
     if (!clip || next === clip.title) return;
@@ -639,7 +724,6 @@ class Shelf {
       feed.patch(id, { title: clip.title });
       toasts.error(errorMessage(e));
     }
-    this.focusSearch(false);
   }
 
   // ── folders ──
