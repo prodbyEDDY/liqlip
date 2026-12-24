@@ -85,6 +85,7 @@
           <button
             type="button"
             class="exe__remove"
+            data-aside
             aria-label={t("settings.apps.remove", { app: look.name })}
             title={t("settings.apps.remove", { app: look.name })}
             {disabled}

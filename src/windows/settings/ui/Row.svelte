@@ -76,7 +76,7 @@
     display: flex;
     flex-direction: column;
     gap: 12px;
-    min-height: 48px;
+    min-height: 52px;
     justify-content: center;
     padding: 10px 12px;
     border-radius: var(--r-tile-in);
@@ -128,6 +128,21 @@
     gap: 8px;
     min-width: 0;
     margin-left: auto;
+  }
+  /* Controls of a row share one height (32 px) and are as wide as what they say: the eye runs
+     down one right edge instead of a column of long empty capsules. */
+  .row__control :global(.dd-trigger) {
+    width: auto;
+    max-width: 260px;
+    height: var(--h-md);
+    padding: 0 9px 0 13px;
+    gap: 6px;
+  }
+  .row__control :global(.seg) {
+    height: var(--h-md);
+  }
+  .row__control :global(.seg__opt) {
+    padding: 0 12px;
   }
   .row__below {
     min-width: 0;

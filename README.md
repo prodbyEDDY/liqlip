@@ -486,11 +486,11 @@ Developer docs are in [`docs/`](docs/), written in Russian:
   carry our own signature and are checked against it.
 - **OCR quality depends on the Windows language pack.** In *System* mode, Windows may pick a
   non-English engine that misreads Latin text. For English screenshots, choose English in
-  Settings → Screenshots → Text in images.
+  Settings → History → Text in images.
 - **Very short search terms.** Terms of one or two characters match titles and previews rather
   than the full text, because the full-text index works on trigrams.
 - **Built-in `Shift + Insert` paste** applies only to mintty and PuTTY. For other terminals,
-  set a per-app paste shortcut in Settings → Clipboard → Advanced.
+  set a per-app paste shortcut in Settings → Window and pasting.
 - **Screenshots are still images.** There is no scrolling capture, no video or GIF recording and
   no cloud upload, and the mouse cursor isn't captured. An area can't span two monitors.
 - **Capture uses GDI.** On HDR displays and for DRM-protected video, parts of a shot may come

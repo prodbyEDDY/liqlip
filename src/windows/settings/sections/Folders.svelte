@@ -12,6 +12,7 @@
   import type { Folder } from "$lib/ipc/types";
   import { getLocale, t } from "$lib/i18n/index.svelte";
   import { FOLDER_NAME_MAX, formatCount, validateFolderName, type NameIssue } from "../logic";
+  import { nav } from "../nav.svelte";
   import { createReorder } from "../reorder.svelte";
   import { dialogs, toasts } from "../ui.svelte";
   import Group from "../ui/Group.svelte";
@@ -161,14 +162,20 @@
   }
 
   const createId = $props.id();
+
+  $effect(() => {
+    nav.tools = tools;
+    return () => (nav.tools = null);
+  });
 </script>
 
-<Group title={t("settings.picker.folders")} desc={t("settings.picker.folders.desc")}>
-  {#snippet aside()}
-    {#if status === "ready" && !creating}
-      <Button variant="secondary" size="sm" icon="folderPlus" onclick={() => (creating = true)}>{t("settings.picker.folders.new")}</Button>
-    {/if}
-  {/snippet}
+{#snippet tools()}
+  {#if status === "ready" && !creating}
+    <Button variant="secondary" size="sm" icon="folderPlus" onclick={() => (creating = true)}>{t("settings.picker.folders.new")}</Button>
+  {/if}
+{/snippet}
+
+<Group>
   {#if status === "loading"}
     <SkeletonRows rows={2} title={false} />
   {:else if status === "error"}

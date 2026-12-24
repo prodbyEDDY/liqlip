@@ -1,6 +1,6 @@
 <script lang="ts">
-  // Text in images (SPEC §3.12, §4; engine W2-A), two parts of the Screenshots section: the
-  // switch and the language, and (`part="again"`, under Advanced) recognizing everything anew.
+  // Text in images (SPEC §3.12, §4; engine W2-A), a group of the History page: the switch, the
+  // language, and recognizing everything anew.
   // `ocr_status` is reloaded quietly on `clips:changed` (debounced 1 s), so "In the queue: N"
   // stays live. Recognition needs a language installed in Windows (`available`); without one the
   // switch says where to get it. Turning recognition off mid-reindex pauses it (no "cancelled"
@@ -20,8 +20,6 @@
   import { toasts } from "../ui.svelte";
   import Group from "../ui/Group.svelte";
   import Row from "../ui/Row.svelte";
-
-  let { part = "main" }: { part?: "main" | "again" } = $props();
 
   const s = $derived(settings.value!);
   let status = $state<OcrStatus | null>(null);
@@ -132,35 +130,30 @@
   const pct = $derived(progress ? Math.round((progress.done / Math.max(1, progress.total)) * 100) : 0);
 </script>
 
-{#if part === "main"}
-  <Group title={t("settings.ocr.group")}>
-    <Row
-      label={t("settings.ocr.enabled")}
-      desc={t("settings.ocr.enabled.desc")}
-      error={settings.message("ocr.enabled")}
-      note={phase === "unavailable" ? t("settings.ocr.unavailable") : phase === "error" ? t("settings.ocr.status.error") : none ? t("settings.ocr.status.none") : null}
-    >
+<Group title={t("settings.ocr.group")}>
+  <Row
+    label={t("settings.ocr.enabled")}
+    desc={t("settings.ocr.enabled.desc")}
+    error={settings.message("ocr.enabled")}
+    note={phase === "unavailable" ? t("settings.ocr.unavailable") : phase === "error" ? t("settings.ocr.status.error") : none ? t("settings.ocr.status.none") : null}
+  >
+    {#snippet control(ids)}
+      <Toggle describedby={ids.describedby} checked={s.ocr.enabled} onChange={(v) => settings.set("ocr.enabled", v)} ariaLabel={t("settings.ocr.enabled")} />
+    {/snippet}
+  </Row>
+  {#if s.ocr.enabled && !none}
+    <Row label={t("settings.ocr.language")} desc={list ? t("settings.ocr.status.ready", { list }) : null} error={settings.message("ocr.language")}>
       {#snippet control(ids)}
-        <Toggle describedby={ids.describedby} checked={s.ocr.enabled} onChange={(v) => settings.set("ocr.enabled", v)} ariaLabel={t("settings.ocr.enabled")} />
+        <Dropdown
+          describedby={ids.describedby}
+          options={languages}
+          value={s.ocr.language}
+          onChange={(v) => settings.set("ocr.language", v)}
+          ariaLabel={t("settings.ocr.language")}
+        />
       {/snippet}
     </Row>
-    {#if s.ocr.enabled && !none}
-      <Row label={t("settings.ocr.language")} desc={list ? t("settings.ocr.status.ready", { list }) : null} error={settings.message("ocr.language")}>
-        {#snippet control(ids)}
-          <div class="w-dd">
-            <Dropdown
-              describedby={ids.describedby}
-              options={languages}
-              value={s.ocr.language}
-              onChange={(v) => settings.set("ocr.language", v)}
-              ariaLabel={t("settings.ocr.language")}
-            />
-          </div>
-        {/snippet}
-      </Row>
-    {/if}
-  </Group>
-{:else}
+  {/if}
   <Row label={t("settings.ocr.reindex")} desc={againDesc} disabled={!canReindex && !running} note={none ? t("settings.ocr.reindex.needsLanguage") : null}>
     {#snippet control()}
       <Button variant="secondary" size="sm" loading={starting || running} disabled={!canReindex} onclick={reindex}>
@@ -191,13 +184,9 @@
       </div>
     {/if}
   </Row>
-{/if}
+</Group>
 
 <style>
-  .w-dd {
-    width: 240px;
-    max-width: 100%;
-  }
   .progress {
     display: flex;
     align-items: center;

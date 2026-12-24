@@ -92,26 +92,18 @@
 <Group title={t("settings.storage.clear")}>
   <Row label={t("settings.privacy.recent")} desc={t("settings.privacy.recent.desc")}>
     {#snippet control(ids)}
-      <div class="period">
-        <Dropdown options={periods} value={period} onChange={(v) => (period = v)} ariaLabel={t("settings.privacy.recent.period")} describedby={ids.describedby} />
-      </div>
-      <Button variant="danger" loading={running === "recent"} disabled={running !== null} onclick={deleteRecent}>{t("settings.privacy.recent.button")}</Button>
+      <Dropdown options={periods} value={period} onChange={(v) => (period = v)} ariaLabel={t("settings.privacy.recent.period")} describedby={ids.describedby} />
+      <Button variant="danger" size="sm" loading={running === "recent"} disabled={running !== null} onclick={deleteRecent}>{t("settings.privacy.recent.button")}</Button>
     {/snippet}
   </Row>
   <Row label={t("settings.storage.clearHistory")} desc={t("settings.storage.clearHistory.desc")}>
     {#snippet control()}
-      <Button variant="secondary" loading={running === "history"} disabled={running !== null} onclick={clearHistory}>{t("settings.storage.clearHistory.button")}</Button>
+      <Button variant="secondary" size="sm" loading={running === "history"} disabled={running !== null} onclick={clearHistory}>{t("settings.storage.clearHistory.button")}</Button>
     {/snippet}
   </Row>
   <Row label={t("settings.storage.clearAll")} desc={t("settings.storage.clearAll.desc")}>
     {#snippet control()}
-      <Button variant="danger" loading={running === "all"} disabled={running !== null} onclick={clearAll}>{t("settings.storage.clearAll.button")}</Button>
+      <Button variant="danger" size="sm" loading={running === "all"} disabled={running !== null} onclick={clearAll}>{t("settings.storage.clearAll.button")}</Button>
     {/snippet}
   </Row>
 </Group>
-
-<style>
-  .period {
-    width: 128px;
-  }
-</style>

@@ -164,10 +164,6 @@ test("options keep a custom current value; navigation helpers", () => {
   assert.equal(L.stepIndex(0, -1, 9), 8);
   assert.equal(L.stepIndex(8, 1, 9), 0);
   assert.equal(L.stepIndex(3, 1, 0), 0);
-  const keys = ["main", "models"];
-  assert.equal(L.resolveKey("Models", keys), "models");
-  assert.equal(L.resolveKey("nope", keys), null);
-  assert.equal(L.resolveKey(null, keys), null);
   assert.deepEqual(L.moveBefore([1, 2, 3, 4], 4, 2), [1, 4, 2, 3]);
   assert.deepEqual(L.moveBefore([1, 2, 3, 4], 1, null), [2, 3, 4, 1]);
   assert.deepEqual(L.moveBefore([1, 2, 3], 2, 9), [1, 2, 3], "unknown anchor → unchanged");
