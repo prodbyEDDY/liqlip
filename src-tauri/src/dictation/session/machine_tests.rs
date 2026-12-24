@@ -10,7 +10,7 @@ fn press(mode: TriggerMode) -> Event {
     Event::Press { mode, cfg: CFG }
 }
 fn release(mode: TriggerMode) -> Event {
-    Event::Release { mode }
+    Event::Release { mode, held: 0 }
 }
 fn recorded(id: u32) -> Event {
     Event::Recorded { id, ms: 2_000, silent: false }
@@ -459,4 +459,14 @@ fn random_storms_keep_the_invariants() {
         }
         assert_eq!(r.phase(), Phase::Idle);
     }
+}
+
+/// The hook's own measure wins: a lone modifier is reported 120 ms after it went down.
+#[test]
+fn hold_is_measured_from_the_real_press() {
+    let mut r = Rig::new();
+    r.at(0, press(Auto));
+    r.at(100, Event::MicLive { id: 1 });
+    let fx = r.at(130, Event::Release { mode: Auto, held: 350 });
+    assert!(fx.contains(&Effect::CloseMic { id: 1 }), "{fx:?}");
 }

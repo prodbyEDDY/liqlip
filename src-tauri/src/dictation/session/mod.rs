@@ -167,7 +167,7 @@ pub fn on_trigger(app: &AppHandle, mode: TriggerMode, pressed: bool) {
             send(app, Event::Press { mode, cfg });
         }
     } else if HUB.get().is_some() {
-        send(app, Event::Release { mode });
+        send(app, Event::Release { mode, held: triggers::held_ms() });
     }
 }
 

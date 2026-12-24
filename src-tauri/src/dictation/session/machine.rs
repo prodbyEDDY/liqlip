@@ -45,7 +45,9 @@ pub struct Cfg {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Event {
     Press { mode: TriggerMode, cfg: Cfg },
-    Release { mode: TriggerMode },
+    /// `held` — how long the key was really down by the hook's clock (a lone modifier is reported
+    /// some time after it went down); 0 = unknown.
+    Release { mode: TriggerMode, held: Ms },
     /// Tray, command.
     Toggle { cfg: Cfg },
     /// Escape.
@@ -246,7 +248,7 @@ impl Machine {
         self.wake_up(now, &mut fx);
         match event {
             Event::Press { mode, cfg } => self.press(now, mode, cfg, &mut fx),
-            Event::Release { mode } => self.release(now, mode, &mut fx),
+            Event::Release { mode, held } => self.release(now, mode, held, &mut fx),
             Event::Toggle { cfg } => {
                 if self.rec.is_some() {
                     self.stop(now, &mut fx);
@@ -332,13 +334,13 @@ impl Machine {
         }
     }
 
-    fn release(&mut self, now: Ms, mode: TriggerMode, fx: &mut Vec<Effect>) {
+    fn release(&mut self, now: Ms, mode: TriggerMode, held: Ms, fx: &mut Vec<Effect>) {
         if self.down.is_some_and(|(m, _)| m == mode) {
             self.down = None;
         }
         let Some(r) = self.rec.as_mut().filter(|r| r.mode == mode && r.held) else { return };
         r.held = false;
-        let long = now.saturating_sub(r.pressed_at) >= HOLD_MS;
+        let long = held.max(now.saturating_sub(r.pressed_at)) >= HOLD_MS;
         if mode == TriggerMode::Hold || (mode == TriggerMode::Auto && long) {
             self.stop(now, fx);
         }

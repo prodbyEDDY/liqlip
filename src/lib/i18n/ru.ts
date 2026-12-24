@@ -1212,6 +1212,21 @@ export const ru: Record<TranslationKey, string> = {
   // <<< dictation settings UI
 
   // >>> dictation overlay: dictation.*
+  "dictation.polishing": "Claude приводит текст в порядок…",
+  "dictation.notice.polishFailed": "Claude не ответил — вставили как есть",
+  "dictation.notice.polishTimeout": "Claude не успел — вставили как есть",
+  "dictation.notice.copied": "Текст скопирован — нажмите Ctrl+V",
+  "dictation.error.noModel": "Скачайте модель в настройках",
+  "dictation.error.modelLoading": "Модель загружается — подождите немного",
+  "dictation.error.modelFailed": "Модель не запустилась — выберите другую",
+  "dictation.error.noMic": "Микрофон не найден",
+  "dictation.error.micDenied": "Разрешите доступ к микрофону в Windows",
+  "dictation.error.micLost": "Микрофон отключился",
+  "dictation.error.tooShort": "Слишком коротко — говорите чуть дольше",
+  "dictation.error.noSpeech": "Речи не слышно",
+  "dictation.error.insertFailed": "Не получилось вставить текст",
+  "dictation.error.elevated": "Окно администратора — нажмите Ctrl+V",
+  "dictation.error.failed": "Что-то пошло не так — попробуйте ещё раз",
   // <<< dictation overlay
 
   // >>> shelf round v1.2: picker.v12.*
