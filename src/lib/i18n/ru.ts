@@ -1611,4 +1611,15 @@ export const ru: Record<TranslationKey, string> = {
   "editor.actions.more": "Другие действия",
   "editor.v12.done.hint": "Сохранить правки и закрыть",
   // <<< screenshot editor round v1.2
+
+  // >>> screenshot round v1.3: capture.v13.*, editor.v13.*, shots.v13.*
+  "capture.v13.size.hint": "Щёлкните, чтобы задать точный размер",
+  "capture.v13.size.title": "Точный размер",
+  "capture.v13.size.width": "Ширина, px",
+  "capture.v13.size.height": "Высота, px",
+  "capture.v13.size.ratio": "Пропорции",
+  "editor.v13.keys.wheel": "Колесо: толщина",
+  "shots.v13.folder": "В папке",
+  "shots.v13.closeAll": "Закрыть · Shift — все",
+  // <<< screenshot round v1.3
 };

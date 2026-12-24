@@ -46,7 +46,7 @@
         <section class="cs__group">
           <h3 class="cs__cap">{t(g.title)}</h3>
           <ul class="cs__list">
-            {#each g.rows.filter((r) => !r.window || win) as r (r.label)}
+            {#each g.rows.filter((r) => (r.window ? win : !r.overlay || !win)) as r (r.label)}
               <li class="cs__row">
                 <span class="cs__label">{t(r.label)}</span>
                 <span class="cs__keys">{#each r.keys as k, i (i)}<Kbd size="sm">{k}</Kbd>{/each}</span>

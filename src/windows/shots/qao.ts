@@ -162,6 +162,13 @@ export function createQao(state: QaoState, api: QaoApi) {
     relayout(false);
   }
 
+  /** Every card at once (Shift + ×). A card still working on something stays with its answer. */
+  function dismissAll(): void {
+    state.items = state.items.filter((i) => i.busy !== null);
+    if (down && !find(down.key)) down = null;
+    relayout(false);
+  }
+
   /** A shot was taken: a card at the bottom, the window grows (Rust has clicked the shutter, W8-A). */
   function add(p: ShotAdded): void {
     state.capturing = false; // a finished shot ends any capture pause, even without `shot:end`
@@ -340,6 +347,7 @@ export function createQao(state: QaoState, api: QaoApi) {
   return {
     add,
     dismiss,
+    dismissAll,
     act,
 
     /** Left press on a thumbnail. `true` → the caller captures the pointer. */

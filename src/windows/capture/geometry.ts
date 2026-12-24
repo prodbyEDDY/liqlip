@@ -232,6 +232,27 @@ export function nudgeRect(r: Rect, d: Point, step: number, mode: "move" | "resiz
   };
 }
 
+/** An exact size (the size chip's fields): the top-left corner stays; without room to the right or
+ *  below the rectangle steps back, never past the frame. */
+export function sizeTo(r: Rect, size: Partial<Size>, frame: Size): Rect {
+  const w = clamp(Math.round(size.w ?? r.w), 1, frame.w);
+  const h = clamp(Math.round(size.h ?? r.h), 1, frame.h);
+  return { x: clamp(r.x, 0, frame.w - w), y: clamp(r.y, 0, frame.h - h), w, h };
+}
+
+/** The proportions `ratio` (w / h) around the same middle with the same area, so going through the
+ *  ratios neither grows nor shrinks the frame; what doesn't fit the monitor is scaled down. */
+export function ratioTo(r: Rect, ratio: number, frame: Size): Rect {
+  const area = r.w * r.h;
+  const w0 = Math.min(Math.sqrt(area * ratio), frame.w, frame.h * ratio);
+  const w = clamp(Math.round(w0), 1, frame.w);
+  const h = clamp(Math.round(w0 / ratio), 1, frame.h);
+  return moveRect({ x: Math.round(r.x + (r.w - w) / 2), y: Math.round(r.y + (r.h - h) / 2), w, h }, 0, 0, frame);
+}
+
+/** Is `r` already `ratio`, to the pixel? */
+export const hasRatio = (r: Rect, ratio: number): boolean => Math.abs(r.w - r.h * ratio) < Math.max(1, ratio);
+
 // ── frame chrome (view px) ───────────────────────────────────────────────────
 // The handles are brackets hugging the frame from OUTSIDE: corners and bars, the crop language of
 // every photo app — and nothing like the round handles of a selected annotation inside. They are
