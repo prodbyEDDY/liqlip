@@ -4,9 +4,9 @@
   "version": "1.1.0",
   "identifier": "com.liqlip.app",
   "build": {
-    "beforeDevCommand": "pnpm dev",
+    "beforeDevCommand": "node scripts/fetch-stt-runtime.mjs --optional && pnpm dev",
     "devUrl": "http://localhost:1430",
-    "beforeBuildCommand": "pnpm build",
+    "beforeBuildCommand": "node scripts/fetch-stt-runtime.mjs && pnpm build",
     "frontendDist": "../dist"
   },
   "app": {
@@ -34,6 +34,13 @@
       "icons/128x128@2x.png",
       "icons/icon.ico"
     ],
+    "resources": {
+      "resources/stt/sherpa-onnx-c-api.dll": "sherpa-onnx-c-api.dll",
+      "resources/stt/onnxruntime.dll": "onnxruntime.dll",
+      "resources/stt/silero_vad.onnx": "stt/silero_vad.onnx",
+      "resources/stt/directml/": "stt/directml/",
+      "resources/stt/licenses/": "stt/licenses/"
+    },
     "windows": {
       "nsis": {
         "installMode": "currentUser",

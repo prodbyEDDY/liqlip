@@ -45,9 +45,9 @@ pub enum Arch {
 }
 
 impl Arch {
-    /// Can run on the video card (DirectML); sherpa-onnx models use the processor.
+    /// Can run on the video card (DirectML, `ort_nemo.rs`); the others use the processor.
     pub fn gpu(self) -> bool {
-        self == Arch::OrtNemoTdt
+        matches!(self, Arch::OrtNemoTdt | Arch::NemoTransducer | Arch::NemoCtc)
     }
 }
 
