@@ -1,9 +1,10 @@
 <script lang="ts">
   // One QAO card (SPEC §9.4): a raised squircle r16 with a 4 px frame around the picture well
   // (r12 — concentric). The picture is the click target (→ editor) and the drag source (> 6 px →
-  // PNG file into any app). On hover: the tools capsule in the middle (raised, 40 px, 32 px circles
-  // inset 4 — the buttons of the editor's bar) — Copy · Edit · Pin · Save | Show in folder · Text ·
-  // Delete — and × in the top-left corner (24 px, inset 4: 12 + 4 = 16). A shot kept out of history
+  // PNG file into any app). On hover (v1.3): the two things a shot is taken for as words in the
+  // middle — Copy · Save | In folder; the rest as icons along the bottom — Edit · Pin · Text ·
+  // Delete; × in the top-left corner (24 px, inset 4: 12 + 4 = 16; Shift + × — every card, the
+  // middle button anywhere on the card — this one) and beside it what is under the pointer. A shot kept out of history
   // (`clip: null`) shows its temp file (`liq://temp/<name>`) and only Copy · Save as… · ×
   // (INT-5); it can't be edited, pinned or dragged. The timer is a hairline in the card's own
   // frame, never over the picture; the toasts and the save notice live INSIDE the card, never over a neighbour (LT defect П-16). The window is
@@ -20,8 +21,12 @@
     qao: Qao;
     ocr: OcrGate;
     dragging: boolean;
+    /** more than one card: Shift + × closes them all */
+    many: boolean;
+    /** the user has already dragged a card out or clicked it to edit: no more teaching */
+    learned: boolean;
   }
-  let { shot, qao, ocr, dragging }: Props = $props();
+  let { shot, qao, ocr, dragging, many, learned }: Props = $props();
 
   const clip = $derived(shot.clip);
   const hasRecord = $derived(clip !== null);
@@ -51,17 +56,34 @@
   interface Tool {
     cmd: ShotCmd;
     label: TranslationKey;
+    /** the word on a big button, when the label is too long for it */
+    word?: TranslationKey;
     icon: IconName;
     disabled?: boolean;
     hint?: TranslationKey;
   }
-  const tools = $derived.by((): Tool[] =>
+  /** What a shot is taken for — words in the middle, no aiming. */
+  const main = $derived.by((): Tool[] =>
     hasRecord
       ? [
           { cmd: "copy", label: "shots.copy", icon: "copy" },
+          shot.savedPath
+            ? { cmd: "reveal", label: "shots.reveal", word: "shots.v13.folder", icon: "folderOpen" }
+            : { cmd: "save", label: "shots.save", icon: "download" },
+        ]
+      : shot.tempPath
+        ? [
+            { cmd: "copy", label: "shots.copy", icon: "copy" },
+            { cmd: "saveAs", label: "shots.saveAs", word: "shots.save", icon: "download" },
+          ]
+        : [],
+  );
+  /** The rest — icons along the bottom. */
+  const rest = $derived.by((): Tool[] =>
+    hasRecord
+      ? [
           { cmd: "edit", label: "shots.edit", icon: "edit" },
           { cmd: "pin", label: "shots.pin", icon: "pin" },
-          shot.savedPath ? { cmd: "reveal", label: "shots.reveal", icon: "folderOpen" } : { cmd: "save", label: "shots.save", icon: "download" },
           {
             cmd: "text",
             label: "shots.text",
@@ -69,19 +91,19 @@
             disabled: ocr !== "ready",
             hint: ocr === "off" ? "shots.textOff" : ocr === "nolang" ? "shots.textNoLang" : undefined,
           },
+          { cmd: "delete", label: "shots.delete", icon: "trash" },
         ]
-      : shot.tempPath
-        ? [
-            { cmd: "copy", label: "shots.copy", icon: "copy" },
-            { cmd: "saveAs", label: "shots.saveAs", icon: "download" },
-          ]
-        : [],
+      : [],
   );
+  /** The save notice takes the bottom of the card: everything goes into one row of icons above it. */
+  const icons = $derived(shot.error ? [...main, ...rest] : rest);
 
-  /** The caption under the tools: what the button under the pointer does; over the picture — what
-   *  the picture itself does (drag it out, click to edit). At once, unlike a native `title`. */
-  let hot = $state<TranslationKey | null>(null);
-  const caption = $derived(hot ? t(hot) : hasRecord ? t("editor.v12.qao.hint") : null);
+  /** The caption beside ×: what the button under the pointer does; over the picture — what the
+   *  picture itself does (drag it out, click to edit), and once that is known, its size. At once,
+   *  unlike a native `title`. `""` — a button that already says it all. */
+  let hot = $state<TranslationKey | "" | null>(null);
+  const size = $derived(clip?.width && clip.height ? `${clip.width} × ${clip.height}` : null);
+  const caption = $derived(hot === "" ? null : hot ? t(hot === "shots.close" && many ? "shots.v13.closeAll" : hot) : hasRecord ? (learned && size ? size : t("editor.v12.qao.hint")) : null);
 
   function run(cmd: ShotCmd): void {
     void qao.act(shot.key, cmd);
@@ -99,17 +121,27 @@
       if (el.hasPointerCapture(e.pointerId)) el.releasePointerCapture(e.pointerId);
     }
   }
+  /** The middle button closes a card, as it closes a tab. */
+  function onAux(e: MouseEvent): void {
+    if (e.button !== 1) return;
+    e.preventDefault();
+    run("close");
+  }
   function onUp(e: PointerEvent): void {
     qao.release(shot.key, { pointerId: e.pointerId, x: e.clientX, y: e.clientY });
   }
 </script>
 
+<!-- the middle button is a shortcut for ×, which is a real button -->
+<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <div
   class="card squircle"
   class:card--dragging={dragging}
   class:card--notice={shot.error !== null}
   role="group"
   aria-label={t("shots.card")}
+  onmousedown={(e) => e.button === 1 && e.preventDefault()}
+  onauxclick={onAux}
 >
   <button
     type="button"
@@ -151,43 +183,50 @@
 
   <span class="veil squircle" aria-hidden="true"></span>
 
-  {#if tools.length}
-    <div class="tools">
-      {#each tools as tool (tool.cmd)}
-        <button
-          type="button"
-          class="tool"
-          disabled={tool.disabled || (shot.busy !== null && shot.busy !== tool.cmd)}
-          aria-busy={shot.busy === tool.cmd || undefined}
-          title={tool.hint ? `${t(tool.label)} — ${t(tool.hint)}` : undefined}
-          aria-label={t(tool.label)}
-          onpointerenter={() => (hot = tool.label)}
-          onpointerleave={() => (hot = null)}
-          onclick={() => run(tool.cmd)}
-        >
-          {#if shot.busy === tool.cmd}
-            <span class="spin"><Ico name="loaderCircle" size={16} /></span>
-          {:else}
-            <Ico name={tool.icon} size={16} />
-          {/if}
-        </button>
-      {/each}
-      {#if hasRecord}<button
-        type="button"
-        class="tool tool--delete"
-        disabled={shot.busy !== null && shot.busy !== "delete"}
-        aria-busy={shot.busy === "delete" || undefined}
-        aria-label={t("shots.delete")}
-        onpointerenter={() => (hot = "shots.delete")}
-        onpointerleave={() => (hot = null)}
-        onclick={() => run("delete")}
-      >
-        {#if shot.busy === "delete"}<span class="spin"><Ico name="loaderCircle" size={16} /></span>{:else}<Ico name="trash" size={16} />{/if}
-      </button>{/if}
+  {#snippet glyph(tool: Tool)}
+    {#if shot.busy === tool.cmd}
+      <span class="spin"><Ico name="loaderCircle" size={16} /></span>
+    {:else}
+      <Ico name={tool.icon} size={16} />
+    {/if}
+  {/snippet}
+  {#snippet button(tool: Tool, big: boolean)}
+    <button
+      type="button"
+      class={big ? "word" : "tool"}
+      class:word--main={big && tool.cmd === "copy"}
+      class:tool--delete={tool.cmd === "delete"}
+      disabled={tool.disabled || (shot.busy !== null && shot.busy !== tool.cmd)}
+      aria-busy={shot.busy === tool.cmd || undefined}
+      title={tool.hint ? `${t(tool.label)}. ${t(tool.hint)}` : undefined}
+      aria-label={t(tool.label)}
+      onpointerenter={() => (hot = big && !tool.word ? "" : tool.label)}
+      onpointerleave={() => (hot = null)}
+      onclick={() => run(tool.cmd)}
+    >
+      {@render glyph(tool)}{#if big}<span class="word__text">{t(tool.word ?? tool.label)}</span>{/if}
+    </button>
+  {/snippet}
+
+  {#if main.length && !shot.error}
+    <div class="words">
+      {#each main as tool (tool.cmd)}{@render button(tool, true)}{/each}
+    </div>
+  {/if}
+  {#if icons.length}
+    <div class="tools" class:tools--away={shot.toast !== null && !shot.error}>
+      {#each icons as tool (tool.cmd)}{@render button(tool, false)}{/each}
     </div>
   {/if}
 
-  <button type="button" class="close" aria-label={t("shots.close")} onpointerenter={() => (hot = "shots.close")} onpointerleave={() => (hot = null)} onclick={() => run("close")}>
+  <button
+    type="button"
+    class="close"
+    aria-label={t("shots.close")}
+    onpointerenter={() => (hot = "shots.close")}
+    onpointerleave={() => (hot = null)}
+    onclick={(e) => (e.shiftKey ? qao.dismissAll() : run("close"))}
+  >
     <Ico name="x" size={14} />
   </button>
 
@@ -197,7 +236,7 @@
     >
   {/if}
 
-  {#if caption && !shot.toast && !shot.error}
+  {#if caption && !(shot.toast && shot.error)}
     <div class="caption" aria-hidden="true"><span class="caption__text">{caption}</span></div>
   {/if}
 
@@ -285,9 +324,9 @@
     font-size: var(--text-secondary);
     font-weight: 500;
   }
-  /* the tools capsule takes the middle on hover (a temp card whose picture is gone) */
-  .card:hover .empty__text,
-  .card:focus-within .empty__text {
+  /* the words take the middle on hover (a temp card whose picture is gone) */
+  .card:hover .empty,
+  .card:focus-within .empty {
     visibility: hidden;
   }
 
@@ -307,6 +346,7 @@
   }
 
   /* Tools: a raised capsule (40 px, padding 4, 32 px circles), centred. */
+  .words,
   .tools,
   .close,
   .caption {
@@ -314,6 +354,8 @@
     pointer-events: none;
     transition: opacity var(--dur-press) ease;
   }
+  .card:hover .words,
+  .card:focus-within .words,
   .card:hover .tools,
   .card:focus-within .tools,
   .card:hover .close,
@@ -324,29 +366,91 @@
   .card:hover .caption {
     opacity: 1;
   }
+  .card--dragging .words,
   .card--dragging .tools,
   .card--dragging .caption,
   .card--dragging .close {
     opacity: 0;
     pointer-events: none;
   }
+  /* a toast speaks where the icons are: they step aside for it, the words stay */
+  .card .tools.tools--away {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  /* The words: 32 px capsules in the middle of the picture. */
+  .words {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    pointer-events: none; /* between the words is the picture: drag it, click it */
+  }
+  .card:hover .words,
+  .card:focus-within .words {
+    pointer-events: none;
+  }
+  .word {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 6px;
+    height: var(--h-md);
+    padding: 0 13px 0 10px;
+    border: 0;
+    border-radius: 999px;
+    background: var(--color-raised);
+    box-shadow: var(--shadow-over);
+    color: var(--color-ink);
+    font: inherit;
+    font-size: var(--text-secondary);
+    font-weight: 600;
+    white-space: nowrap;
+    transition: var(--tr-control);
+  }
+  .card:hover .word,
+  .card:focus-within .word {
+    pointer-events: auto;
+  }
+  .word:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--color-ink) 8%, var(--color-raised));
+  }
+  .word--main {
+    background: var(--color-ink);
+    color: var(--color-paper);
+  }
+  .word--main:hover:not(:disabled) {
+    background: var(--color-ink-hover);
+  }
+  .word:active:not(:disabled) {
+    --press: 0.96;
+  }
+  .word:disabled:not([aria-busy="true"]) {
+    opacity: 0.6;
+  }
+
+  /* The icons: a raised capsule (36 px, padding 4, 28 px circles) along the bottom of the picture. */
   .tools {
     position: absolute;
-    top: 50%;
+    bottom: calc(2 * var(--pad-card));
     left: 50%;
     z-index: 2;
     display: flex;
     align-items: center;
-    height: 40px;
-    padding: 4px;
+    padding: var(--pad-card);
     border-radius: 999px;
     background: var(--color-raised);
     box-shadow: var(--shadow-over);
-    transform: translate(-50%, -50%);
+    transform: translateX(-50%);
   }
-  /* With the save notice at the bottom the tools move into the free space above it. */
+  /* With the save notice at the bottom they move into the free space above it. */
   .card--notice .tools {
-    top: 26%;
+    top: 34px;
+    bottom: auto;
   }
   .tool,
   .close {
@@ -362,8 +466,9 @@
     transition: var(--tr-control);
   }
   .tool {
-    width: 32px;
-    height: 32px;
+    width: 28px;
+    height: 28px;
+    margin: 0 2px;
   }
   .tool--delete {
     margin-left: 6px; /* destructive action set apart by space (no dividers) */
@@ -385,6 +490,7 @@
     color: var(--color-ink);
   }
   .tool:focus-visible,
+  .word:focus-visible,
   .close:focus-visible {
     outline-offset: -2px;
   }
@@ -434,15 +540,15 @@
     transition: transform var(--dur-live) linear; /* = the tick in Shots.svelte */
   }
 
-  /* What the thing under the pointer does — a 24 px capsule where the toast appears. */
+  /* What the thing under the pointer does — a 24 px capsule in the row of ×, as far from the edge. */
   .caption {
     position: absolute;
-    right: 12px;
-    bottom: 12px;
-    left: 12px;
+    top: var(--pad-card);
+    right: var(--pad-card);
+    left: calc(var(--pad-card) + 2 * var(--r-card-in) + 4px);
     z-index: 1;
     display: flex;
-    justify-content: center;
+    justify-content: flex-end;
   }
   .caption__text {
     overflow: hidden;
@@ -455,6 +561,7 @@
     color: var(--color-ink);
     font-size: var(--text-secondary);
     font-weight: 500;
+    font-variant-numeric: tabular-nums;
     line-height: 24px;
     text-overflow: ellipsis;
     white-space: nowrap;

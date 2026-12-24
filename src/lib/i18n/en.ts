@@ -1620,6 +1620,17 @@ export const en = {
   "editor.actions.more": "More actions",
   "editor.v12.done.hint": "Save the changes and close",
   // <<< screenshot editor round v1.2
+
+  // >>> screenshot round v1.3: capture.v13.*, editor.v13.*, shots.v13.*
+  "capture.v13.size.hint": "Click for the exact size",
+  "capture.v13.size.title": "Exact size",
+  "capture.v13.size.width": "Width, px",
+  "capture.v13.size.height": "Height, px",
+  "capture.v13.size.ratio": "Proportions",
+  "editor.v13.keys.wheel": "Wheel: thickness",
+  "shots.v13.folder": "Show file",
+  "shots.v13.closeAll": "Close · Shift — all",
+  // <<< screenshot round v1.3
 } as const;
 
 export type TranslationKey = keyof typeof en;
