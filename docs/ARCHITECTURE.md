@@ -97,8 +97,8 @@ Tools: ленивый `.build()` из синхронной команды/хот
 
 | Окно | Свойства | Кто показывает |
 |---|---|---|
-| `picker` | прозрачное, без рамки, always-on-top, skip-taskbar, не в Alt+Tab (`WS_EX_TOOLWINDOW`), `disable_drag_drop_handler`, размер по расположению + прозрачное поле `BLEED` под тень | хоткей, трей, наведение на край |
-| `settings` | обычное окно Windows: системный заголовок, `decorations: true`, мин. 720×520, запоминает размер/позицию (`settings.json` → `window`), **CloseRequested → hide**, а не уничтожение; при `onboardingDone == true` строится лениво на рабочем потоке при первом открытии сразу с `?section=…` (`SETTINGS_HWND` обновляется динамически) | трей, `Ctrl+,` в шелфе, онбординг при первом запуске |
+| `picker` | прозрачное, без рамки, always-on-top, skip-taskbar, не в Alt+Tab (`WS_EX_TOOLWINDOW`), `disable_drag_drop_handler`, размер по расположению + прозрачное поле `BLEED` под тень | хоткей, меню трея, наведение на край |
+| `settings` | обычное окно Windows: системный заголовок, `decorations: true`, мин. 720×520, запоминает размер/позицию (`settings.json` → `window`), **CloseRequested → hide**, а не уничтожение; при `onboardingDone == true` строится лениво на рабочем потоке при первом открытии сразу с `?section=…` (`SETTINGS_HWND` обновляется динамически) | трей (клик по иконке, «Открыть Liqlip», «Настройки…»), `Ctrl+,` в шелфе, онбординг при первом запуске |
 | `hud` | прозрачное, без рамки, always-on-top, skip-taskbar, **неактивируемое** (`WS_EX_NOACTIVATE`), click-through, ~320×56 | Rust: `hud::show(kind, text)` у курсора, автоскрытие 1.6 с |
 | `capture` (W5) | оверлей захвата: прозрачное, без рамки, always-on-top, skip-taskbar, focusable, `shadow(false)`, `disable_drag_drop_handler`, `WDA_EXCLUDEFROMCAPTURE`; заранее размер основного монитора | сессия скриншота (W6-A, §18.3) |
 
@@ -2211,7 +2211,7 @@ pub mod stack {
 
 ```rust
 pub fn init(app: &AppHandle);                          // после создания окон: subscribe(picker.*), hover-поллер
-pub fn summon(app: &AppHandle);                        // ← хоткей, трей, single-instance (повтор = закрыть)
+pub fn summon(app: &AppHandle);                        // ← хоткей, меню трея, single-instance (повтор = закрыть)
 pub fn hide_now(app: &AppHandle);                      // ← paste: мгновенно, БЕЗ возврата фокуса
 pub fn show_settings(app: &AppHandle, section: Option<&str>); // ← settings_open, трей, онбординг (setup шаг 10)
 pub mod hud { pub fn show(app: &AppHandle, kind: HudKind, text: Option<String>); } // ← paste, хоткеи
@@ -2338,6 +2338,10 @@ PNG ближайшего размера не меньше нужного; обо
 `i18n_native` (`TrayTooltipPausedUntil`, `TrayTooltipSkipNext`); самая длинная подсказка < 128
 UTF-16 (предел `szTip`, тест).
 
+**Клик.** Левая кнопка (отпускание) и пункт «Открыть Liqlip» — `picker::show_settings(app, None)`:
+окно приложения на последнем разделе, повторный клик выводит его вперёд, а не прячет. Шелф —
+пункт «История буфера обмена» (`clipboard`, справа сочетание `hotkeys.summon`) и «Очередь: N».
+
 **Меню** сверено со SPEC §5. «Пропустить следующее копирование» — check-пункт Tauri
 (`CheckMenuItem`, FIX-05): отмечен, пока пропуск взведён (`CaptureStatus.ignoreNext`); клик по
 отмеченному снимает пропуск (`capture::cancel_ignore_next`), по неотмеченному — взводит. muda сам
@@ -2345,10 +2349,10 @@ UTF-16 (предел `szTip`, тест).
 принимается по текущему статусу, а не по увиденной галочке. Когда пропуск срабатывает (захват
 тратит его) или снимается, `capture` зовёт `publish` → `tray::refresh` — отметка исчезает.
 
-**Скриншоты** (W6-A, SPEC §9.8 + пункты «трей» из §9.1), сразу после «Открыть Liqlip»: «Снимок
+**Скриншоты** (W6-A, SPEC §9.8 + пункты «трей» из §9.1), сразу после «Истории буфера обмена»: «Снимок
 области» · «Снимок экрана» · «Снимок активного окна» · «Повторить прошлую область» · «Снимок с
 задержкой ▸ 3 / 5 / 10 с» (область после отсчёта) · «Скопировать текст с экрана». Справа — сочетание из
-`hotkeys.shot*` (через таб, как у «Открыть»; не задано — без подсказки). Клик (главный поток) →
+`hotkeys.shot*` (через таб, как у «Истории буфера обмена»; не задано — без подсказки). Клик (главный поток) →
 короткий поток ждёт 250 мс, пока меню растворится (иначе оно попадёт в кадр), и зовёт
 `screenshot::shot_capture { mode, delay }`. Ключи `i18n_native::TrayShot*`. Меню перестраивается при
 смене любого хоткея (`old.hotkeys != new.hotkeys`).

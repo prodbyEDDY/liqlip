@@ -157,7 +157,7 @@ pub fn init(app: &AppHandle) {
     dispatch(app, Event::Init);
 }
 
-/// Open the shelf from the hotkey, the tray or a second instance (toggle: closes it when
+/// Open the shelf from the hotkey, the tray menu or a second instance (toggle: closes it when
 /// it is open from a summon and active; a passive one is activated first — FIX-10). Never
 /// blocks; the work runs on the main thread.
 pub fn summon(app: &AppHandle) {
@@ -186,7 +186,7 @@ pub fn close(app: &AppHandle, restore_focus: bool) {
 /// Show + activate the settings window, optionally on a section (`settings:navigate`).
 /// Closes an open shelf first (always-on-top, it would cover settings). Builds the window
 /// on demand on a worker thread if it was not pre-created (onboarding already done). Used by
-/// `settings_open`, the tray and the first-run onboarding (`setup()` step 10).
+/// `settings_open`, the tray (icon click and menu) and the first-run onboarding (`setup()` step 10).
 pub fn show_settings(app: &AppHandle, section: Option<&str>) {
     let section = section.map(str::to_string);
     if app.get_webview_window(events::SETTINGS).is_some() {
