@@ -228,11 +228,15 @@ fn open_db(path: &Path, verify: bool) -> Result<Connection, OpenError> {
     // commits, never corrupt). secure_delete=FAST zeroes deleted content on b-tree pages at
     // no extra I/O; privacy actions switch to ON for their duration (lifecycle.rs).
     // journal_size_limit keeps the WAL from staying huge after a large transaction.
+    // temp_store=MEMORY avoids temp-file I/O on sorts/FTS; cache_size=-8000 (8 MiB) keeps
+    // hot feed/FTS/kind indexes resident instead of thrashing the 2 MiB default.
     conn.execute_batch(
         "PRAGMA synchronous = NORMAL;
          PRAGMA foreign_keys = ON;
          PRAGMA secure_delete = FAST;
-         PRAGMA journal_size_limit = 16777216;",
+         PRAGMA journal_size_limit = 16777216;
+         PRAGMA temp_store = MEMORY;
+         PRAGMA cache_size = -8000;",
     )?;
     register_functions(&conn)?;
     if verify {
@@ -242,6 +246,12 @@ fn open_db(path: &Path, verify: bool) -> Result<Connection, OpenError> {
         }
     }
     migrate(&mut conn, tables)?;
+    // Covering partial index for `apps_list()` (GROUP BY app_id over live rows without main-table
+    // lookups); idempotent and backwards-compatible (does not bump `user_version`).
+    conn.execute_batch(
+        "CREATE INDEX IF NOT EXISTS idx_clips_app_live
+         ON clips(app_id, deleted_at) WHERE deleted_at IS NULL AND app_id IS NOT NULL;",
+    )?;
     // Invariant of the manual Favorites order: every favorite has a fav_order.
     conn.execute(
         "UPDATE clips SET fav_order = id WHERE favorite = 1 AND fav_order IS NULL",
@@ -292,22 +302,210 @@ fn register_functions(conn: &Connection) -> rusqlite::Result<()> {
             let (ValueRef::Text(hay), ValueRef::Text(needle)) = (ctx.get_raw(0), ctx.get_raw(1)) else {
                 return Ok(false);
             };
-            Ok(icontains(&String::from_utf8_lossy(hay), &String::from_utf8_lossy(needle)))
+            match (std::str::from_utf8(hay), std::str::from_utf8(needle)) {
+                (Ok(h), Ok(n)) => Ok(icontains(h, n)),
+                _ => Ok(icontains(&String::from_utf8_lossy(hay), &String::from_utf8_lossy(needle))),
+            }
         },
     )
 }
 
 /// ё → е in lower-cased text: the two are one letter for the search.
 pub(crate) fn fold_yo(lower: &str) -> String {
-    lower.replace('ё', "е")
+    if lower.contains('ё') {
+        lower.replace('ё', "е")
+    } else {
+        lower.to_string()
+    }
 }
 
-/// Unicode-aware case-insensitive `contains`, е ≡ ё.
+/// Single-char search fold (lowercase + `ё` → `е`). Fast-paths ASCII and Cyrillic `А..Я`/`а..я`
+/// without table lookup; returns `None` only for rare 1-to-many Unicode lowercase expansions
+/// (e.g. Turkish `İ` → `i\u{307}`), which fall back to the allocating implementation.
+#[inline]
+fn fold_char(c: char) -> Option<char> {
+    let u = c as u32;
+    if u < 128 {
+        let b = u as u8;
+        return Some(if b >= b'A' && b <= b'Z' { (b + 32) as char } else { c });
+    }
+    if u >= 0x0430 && u <= 0x044F {
+        return Some(c);
+    }
+    if u >= 0x0410 && u <= 0x042F {
+        // SAFETY: U+0410..=U+042F + 32 = U+0430..=U+044F (valid Unicode scalars).
+        return char::from_u32(u + 32);
+    }
+    if u == 0x0451 || u == 0x0401 {
+        return Some('е');
+    }
+    let mut it = c.to_lowercase();
+    let first = it.next()?;
+    if it.next().is_none() {
+        Some(if first == 'ё' { 'е' } else { first })
+    } else {
+        None
+    }
+}
+
+fn icontains_slow(hay: &str, needle: &str) -> bool {
+    fold_yo(&hay.to_lowercase()).contains(&fold_yo(&needle.to_lowercase()))
+}
+
+/// Pure ASCII case-insensitive byte scan. Valid on arbitrary UTF-8 because ASCII bytes (< 0x80)
+/// never occur inside multi-byte UTF-8 sequences. Caller guarantees no non-ASCII char in `hay`
+/// can lowercase to a char in `needle` (i.e. `hay.is_ascii()` or `needle` has no `i`/`k`).
+#[inline]
+fn ascii_icontains_bytes(hb: &[u8], nb: &[u8]) -> bool {
+    let nlen = nb.len();
+    if nlen > hb.len() {
+        return false;
+    }
+    let b0 = nb[0];
+    let lo = if b0 >= b'A' && b0 <= b'Z' { b0 + 32 } else { b0 };
+    let hi = if b0 >= b'a' && b0 <= b'z' { b0 - 32 } else { b0 };
+    let limit = hb.len() - nlen;
+    if nlen == 1 {
+        return hb.iter().any(|&b| b == lo || b == hi);
+    }
+    let rest = &nb[1..];
+    let mut i = 0;
+    while i <= limit {
+        let b = hb[i];
+        if (b == lo || b == hi) && hb[i + 1..i + nlen].eq_ignore_ascii_case(rest) {
+            return true;
+        }
+        i += 1;
+    }
+    false
+}
+
+/// Unicode-aware case-insensitive `contains`, е ≡ ё. Allocation-free on the hot path
+/// (ASCII and short/1-to-1 Unicode needles such as 1–2 char Latin or Cyrillic searches).
 pub(crate) fn icontains(hay: &str, needle: &str) -> bool {
     if needle.is_empty() {
         return true;
     }
-    fold_yo(&hay.to_lowercase()).contains(&fold_yo(&needle.to_lowercase()))
+    if hay.is_empty() {
+        return false;
+    }
+    // ASCII needle fast path: only U+0130 (`İ` → `i\u{307}`) and U+212A (`K` → `k`) in all of
+    // Unicode lowercase to an ASCII byte, so any ASCII needle without `i`/`k` (or any ASCII
+    // haystack) can scan UTF-8 bytes directly without decoding or allocating.
+    if needle.is_ascii() {
+        let nb = needle.as_bytes();
+        let has_ik = nb.iter().any(|&b| matches!(b, b'i' | b'I' | b'k' | b'K'));
+        if !has_ik || hay.is_ascii() {
+            return ascii_icontains_bytes(hay.as_bytes(), nb);
+        }
+    }
+    // Fold short 1-to-1 Unicode needles onto the stack (covers every 1–2 char search without
+    // heap allocation). Rare multi-char expansions or > 32-char needles fall back cleanly.
+    let mut folded = ['\0'; 32];
+    let mut nlen = 0usize;
+    for nc in needle.chars() {
+        if nlen >= folded.len() {
+            return icontains_slow(hay, needle);
+        }
+        let Some(fc) = fold_char(nc) else {
+            return icontains_slow(hay, needle);
+        };
+        folded[nlen] = fc;
+        nlen += 1;
+    }
+    let first = folded[0];
+    let rest = &folded[1..nlen];
+    // Fast byte-skip when the first folded char is Russian Cyrillic (`а..=я`): every uppercase/
+    // lowercase Russian Cyrillic letter is a 2-byte UTF-8 sequence starting with 0xD0 or 0xD1.
+    // Skip pure ASCII bytes (< 0x80) directly without UTF-8 decoding.
+    let first_u = first as u32;
+    if first_u >= 0x0430 && first_u <= 0x044F {
+        let hb = hay.as_bytes();
+        let mut i = 0;
+        let len = hb.len();
+        while i < len {
+            let b = hb[i];
+            if b < 0x80 {
+                i += 1;
+                continue;
+            }
+            // Fast 2-byte Cyrillic decode (0xD0 / 0xD1).
+            if (b == 0xD0 || b == 0xD1) && i + 1 < len {
+                let cp = (((b & 0x1F) as u32) << 6) | ((hb[i + 1] & 0x3F) as u32);
+                let fc = if cp >= 0x0430 && cp <= 0x044F {
+                    cp
+                } else if cp >= 0x0410 && cp <= 0x042F {
+                    cp + 32
+                } else if cp == 0x0451 || cp == 0x0401 {
+                    0x0435
+                } else {
+                    0
+                };
+                if fc != 0 {
+                    if fc == first_u {
+                        if rest.is_empty() {
+                            return true;
+                        }
+                        if match_rest(&hay[i + 2..], rest).unwrap_or_else(|| icontains_slow(hay, needle)) {
+                            return true;
+                        }
+                    }
+                    i += 2;
+                    continue;
+                }
+            }
+            // Any other non-ASCII char: decode char and handle rare multi-char fallback.
+            let ch = hay[i..].chars().next().unwrap();
+            let Some(fc) = fold_char(ch) else {
+                return icontains_slow(hay, needle);
+            };
+            let next_i = i + ch.len_utf8();
+            if fc == first {
+                if rest.is_empty() {
+                    return true;
+                }
+                if match_rest(&hay[next_i..], rest).unwrap_or_else(|| icontains_slow(hay, needle)) {
+                    return true;
+                }
+            }
+            i = next_i;
+        }
+        return false;
+    }
+    for (idx, hc) in hay.char_indices() {
+        let Some(fc) = fold_char(hc) else {
+            return icontains_slow(hay, needle);
+        };
+        if fc != first {
+            continue;
+        }
+        if rest.is_empty() {
+            return true;
+        }
+        match match_rest(&hay[idx + hc.len_utf8()..], rest) {
+            Some(true) => return true,
+            Some(false) => {}
+            None => return icontains_slow(hay, needle),
+        }
+    }
+    false
+}
+
+/// Match `rest` (already folded) against the start of `tail`. `None` signals a rare 1-to-many
+/// lowercase expansion in `tail` requiring fallback to `icontains_slow`.
+#[inline]
+fn match_rest(tail: &str, rest: &[char]) -> Option<bool> {
+    let mut hit = tail.chars();
+    for &want in rest {
+        let Some(next_c) = hit.next() else {
+            return Some(false);
+        };
+        let next_f = fold_char(next_c)?;
+        if next_f != want {
+            return Some(false);
+        }
+    }
+    Some(true)
 }
 
 #[cfg(test)]
@@ -329,6 +527,10 @@ mod tests {
         assert_eq!(fk, 1);
         let sd: i64 = c.query_row("PRAGMA secure_delete", [], |r| r.get(0)).unwrap();
         assert_eq!(sd, 2, "secure_delete must be FAST");
+        let ts: i64 = c.query_row("PRAGMA temp_store", [], |r| r.get(0)).unwrap();
+        assert_eq!(ts, 2, "temp_store must be MEMORY");
+        let cs: i64 = c.query_row("PRAGMA cache_size", [], |r| r.get(0)).unwrap();
+        assert_eq!(cs, -8000, "cache_size must be 8 MiB");
         let fts_sd: String = c
             .query_row("SELECT v FROM clips_fts_config WHERE k = 'secure-delete'", [], |r| r.get::<_, i64>(0).map(|v| v.to_string()))
             .unwrap();
@@ -434,10 +636,43 @@ mod tests {
 
     #[test]
     fn icontains_is_unicode_aware() {
-        assert!(icontains("Привет, Мир", "мир"));
-        assert!(icontains("ЁЖИК", "ёж"));
-        assert!(icontains("Hello", "LL"));
-        assert!(!icontains("abc", "abd"));
-        assert!(icontains("x", ""));
+        let cases = [
+            ("Привет, Мир", "мир", true),
+            ("ЁЖИК", "ёж", true),
+            ("ЁЖИК", "еж", true),
+            ("ежик", "ЁЖ", true),
+            ("Отчёт за четверг", "от", true),
+            ("Отчёт за четверг", "zq", false),
+            ("Hello", "LL", true),
+            ("aaab", "aab", true),
+            ("abc", "abd", false),
+            ("x", "", true),
+            ("", "x", false),
+            ("İstanbul", "i\u{307}s", true),
+            ("straße", "STRASSE", false),
+            ("Їжак", "їж", true),
+            ("a🙂b", "🙂", true),
+        ];
+        for (hay, needle, want) in cases {
+            assert_eq!(icontains(hay, needle), want, "icontains({hay:?}, {needle:?})");
+            assert_eq!(icontains(hay, needle), icontains_slow(hay, needle), "parity({hay:?}, {needle:?})");
+        }
+        // Exhaustively verify our Unicode fast-path invariants across every Unicode scalar:
+        // 1. Only U+0130 (`İ`) and U+212A (`K`) lowercase to an ASCII char outside ASCII.
+        // 2. No non-Russian char lowercases to Russian `а..=я` (except `Ё`/`ё` → `е`).
+        for u in 128u32..=0x10FFFF {
+            let Some(c) = char::from_u32(u) else { continue };
+            for lc in c.to_lowercase() {
+                if lc.is_ascii() {
+                    assert!(matches!(lc, 'i' | 'k'), "unexpected non-ASCII -> ASCII fold: U+{u:04X} -> {lc:?}");
+                }
+                if ('а'..='я').contains(&lc) {
+                    assert!(
+                        ('а'..='я').contains(&c) || ('А'..='Я').contains(&c),
+                        "unexpected fold to Cyrillic: U+{u:04X} -> {lc:?}"
+                    );
+                }
+            }
+        }
     }
 }

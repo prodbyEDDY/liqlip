@@ -147,7 +147,7 @@ class Feed {
     try {
       const page = await clipsList({ ...this.#query, cursor: this.#cursor });
       if (seq !== this.#seq) return false;
-      const seen = new Set(this.items.map((c) => c.id));
+      const seen = this.index;
       const fresh = page.items.filter((c) => !seen.has(c.id));
       this.items = fresh.length ? [...this.items, ...fresh] : this.items;
       this.#cursor = page.nextCursor;

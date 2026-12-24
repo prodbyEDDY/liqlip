@@ -63,7 +63,7 @@ impl Store {
     pub(crate) fn folders_list(&self) -> Result<Vec<Folder>, String> {
         let conn = self.lock();
         let mut st = conn
-            .prepare(
+            .prepare_cached(
                 "SELECT f.id, f.name, f.position,
                    (SELECT count(*) FROM clips c WHERE c.folder_id = f.id AND c.deleted_at IS NULL)
                  FROM folders f ORDER BY f.position, f.id",

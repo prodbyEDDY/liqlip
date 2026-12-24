@@ -31,7 +31,7 @@ export async function importRunes(...entries) {
     target: "es2022",
     mainFields: ["module", "main"],
     conditions: ["browser", "production"],
-    define: { "import.meta.env.DEV": "false" },
+    define: { "import.meta.env.DEV": "false", __TAURI_BUILD__: "false" },
     alias: { $lib: "./src/lib" },
     plugins: [runes],
     logLevel: "silent",

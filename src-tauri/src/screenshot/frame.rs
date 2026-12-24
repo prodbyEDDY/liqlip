@@ -76,11 +76,15 @@ impl Frame {
         debug_assert!(x + w <= self.width && y + h <= self.height);
         let stride = self.width as usize * 4;
         let row = w as usize * 4;
-        let mut out = Vec::with_capacity(row * h as usize);
-        for r in 0..h as usize {
-            let start = HEADER + (y as usize + r) * stride + x as usize * 4;
-            for px in self.bmp[start..start + row].chunks_exact(4) {
-                out.extend_from_slice(&[px[2], px[1], px[0], 255]);
+        let mut out = vec![0u8; row * h as usize];
+        let x_off = x as usize * 4;
+        for (r, dst_row) in out.chunks_exact_mut(row).enumerate() {
+            let start = HEADER + (y as usize + r) * stride + x_off;
+            for (d, px) in dst_row.chunks_exact_mut(4).zip(self.bmp[start..start + row].chunks_exact(4)) {
+                d[0] = px[2];
+                d[1] = px[1];
+                d[2] = px[0];
+                d[3] = 255;
             }
         }
         out

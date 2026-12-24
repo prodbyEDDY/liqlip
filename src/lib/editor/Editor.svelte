@@ -456,13 +456,15 @@
     return r.w > 1 && r.h > 1 ? r : c;
   }
 
+  let sampleCtx: OffscreenCanvasRenderingContext2D | null = null;
+
   function sample(p: Pt): string | null {
     const x = Math.floor(p[0]),
       y = Math.floor(p[1]);
     if (x < 0 || y < 0 || x >= base.width || y >= base.height) return null;
-    const c = new OffscreenCanvas(1, 1).getContext("2d", { willReadFrequently: true })!;
-    c.drawImage(base, -x, -y);
-    const d = c.getImageData(0, 0, 1, 1).data;
+    sampleCtx ??= new OffscreenCanvas(1, 1).getContext("2d", { willReadFrequently: true })!;
+    sampleCtx.drawImage(base, -x, -y);
+    const d = sampleCtx.getImageData(0, 0, 1, 1).data;
     return `#${[d[0], d[1], d[2]].map((v) => v.toString(16).padStart(2, "0")).join("")}`;
   }
 

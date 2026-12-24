@@ -26,16 +26,31 @@ const FAR: Duration = Duration::from_millis(40);
 /// "Close to the window", physical px: further than a hand moves the cursor in [`FAR`].
 const NEAR_PX: i32 = 400;
 
-/// Watch window `h` until `zones` answers `None` (it is hidden or gone). `zones` gets the window's
-/// rectangle and answers the parts that take the mouse; all in physical screen px. Never blocks.
-pub(crate) fn watch(app: &AppHandle, h: isize, zones: impl Fn(PxRect) -> Option<Vec<PxRect>> + Send + 'static) {
+/// Outcome of a single hit test for a click-through watcher.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Hit {
+    /// The window is hidden or closed: stop watching.
+    Gone,
+    /// Cursor is over a transparent margin / gap (or outside the window): click-through ON.
+    Pass,
+    /// Cursor is over a drawn part of the window: click-through OFF.
+    Take,
+}
+
+/// Watch window `h` until `hit` answers [`Hit::Gone`] (hidden or closed). `hit` receives the
+/// window's physical rectangle and the current cursor position (if inside `rect`: callers can
+/// short-circuit outside `rect` without allocating or querying DPI). Never blocks.
+pub(crate) fn watch(app: &AppHandle, h: isize, mut hit: impl FnMut(PxRect, Option<(i32, i32)>) -> Hit + Send + 'static) {
     let app = app.clone();
     let spawned = std::thread::Builder::new().name("liqlip-clickthrough".into()).spawn(move || {
         let mut through: Option<bool> = None;
         while let Some(rect) = imp::window_rect(h) {
-            let Some(parts) = zones(rect) else { break };
             let cursor = w::cursor_pos();
-            let want = cursor.is_some_and(|c| !takes_mouse(c, &parts));
+            let want = match hit(rect, cursor) {
+                Hit::Gone => break,
+                Hit::Pass => true,
+                Hit::Take => false,
+            };
             if through != Some(want) && !imp::button_down() {
                 through = Some(want);
                 // On the main thread: in order with the other style writes (`apply_toolwindow`).
@@ -49,6 +64,7 @@ pub(crate) fn watch(app: &AppHandle, h: isize, zones: impl Fn(PxRect) -> Option<
     }
 }
 
+#[cfg(test)]
 fn takes_mouse(cursor: (i32, i32), parts: &[PxRect]) -> bool {
     parts.iter().any(|r| r.contains(cursor))
 }

@@ -136,21 +136,34 @@ pub fn dropfiles(paths: &[String]) -> Vec<u8> {
 pub fn dib_from_rgba(width: u32, height: u32, rgba: &[u8]) -> Vec<u8> {
     let px = width as usize * height as usize;
     debug_assert_eq!(rgba.len(), px * 4);
-    let mut out = Vec::with_capacity(40 + px * 4);
-    out.extend_from_slice(&40u32.to_le_bytes()); // biSize
-    out.extend_from_slice(&(width as i32).to_le_bytes()); // biWidth
-    out.extend_from_slice(&(height as i32).to_le_bytes()); // biHeight (bottom-up)
-    out.extend_from_slice(&1u16.to_le_bytes()); // biPlanes
-    out.extend_from_slice(&32u16.to_le_bytes()); // biBitCount
-    out.extend_from_slice(&0u32.to_le_bytes()); // biCompression = BI_RGB
-    out.extend_from_slice(&((px * 4) as u32).to_le_bytes()); // biSizeImage
-    out.extend_from_slice(&[0u8; 16]); // biXPelsPerMeter, biYPelsPerMeter, biClrUsed, biClrImportant
+    let mut out = vec![0u8; 40 + px * 4];
+    out[0..4].copy_from_slice(&40u32.to_le_bytes()); // biSize
+    out[4..8].copy_from_slice(&(width as i32).to_le_bytes()); // biWidth
+    out[8..12].copy_from_slice(&(height as i32).to_le_bytes()); // biHeight (bottom-up)
+    out[12..14].copy_from_slice(&1u16.to_le_bytes()); // biPlanes
+    out[14..16].copy_from_slice(&32u16.to_le_bytes()); // biBitCount
+    // biCompression = BI_RGB (0) already zeroed
+    out[20..24].copy_from_slice(&((px * 4) as u32).to_le_bytes()); // biSizeImage
+    // biXPelsPerMeter, biYPelsPerMeter, biClrUsed, biClrImportant already zeroed
     let stride = width as usize * 4;
-    for row in (0..height as usize).rev() {
-        for p in rgba[row * stride..row * stride + stride].chunks_exact(4) {
-            let a = p[3] as u32;
-            let over_white = |c: u8| ((c as u32 * a + 255 * (255 - a)) / 255) as u8;
-            out.extend_from_slice(&[over_white(p[2]), over_white(p[1]), over_white(p[0]), 255]);
+    let dst_pixels = &mut out[40..];
+    for (dst_row, src_row) in dst_pixels.chunks_exact_mut(stride).zip(rgba.chunks_exact(stride).rev()) {
+        for (d, p) in dst_row.chunks_exact_mut(4).zip(src_row.chunks_exact(4)) {
+            let a = p[3];
+            if a == 255 {
+                // Fast path for opaque pixels (100% of screenshots): no integer divisions.
+                d[0] = p[2];
+                d[1] = p[1];
+                d[2] = p[0];
+                d[3] = 255;
+            } else {
+                let a = a as u32;
+                let bg = 255 * (255 - a);
+                d[0] = ((p[2] as u32 * a + bg) / 255) as u8;
+                d[1] = ((p[1] as u32 * a + bg) / 255) as u8;
+                d[2] = ((p[0] as u32 * a + bg) / 255) as u8;
+                d[3] = 255;
+            }
         }
     }
     out

@@ -6,7 +6,7 @@
 use crate::content::IMAGE_MAX_PIXELS;
 use image::codecs::bmp::BmpDecoder;
 use image::codecs::png::{PngDecoder, PngEncoder};
-use image::{DynamicImage, ExtendedColorType, ImageDecoder, ImageEncoder, RgbaImage};
+use image::{DynamicImage, ExtendedColorType, ImageBuffer, ImageDecoder, ImageEncoder, Rgba, RgbaImage};
 use std::io::Cursor;
 
 /// Long side of `media\thumbs\<id>.png` (ARCHITECTURE §4.1).
@@ -101,7 +101,7 @@ pub fn thumbnail_png(d: &Decoded) -> Result<Option<Vec<u8>>, String> {
     let scale = f64::from(THUMB_MAX) / f64::from(long);
     let tw = ((f64::from(d.width) * scale).round() as u32).clamp(1, THUMB_MAX);
     let th = ((f64::from(d.height) * scale).round() as u32).clamp(1, THUMB_MAX);
-    let src = RgbaImage::from_raw(d.width, d.height, d.rgba.clone())
+    let src: ImageBuffer<Rgba<u8>, &[u8]> = ImageBuffer::from_raw(d.width, d.height, d.rgba.as_slice())
         .ok_or_else(|| "rgba buffer/size mismatch".to_string())?;
     let small = image::imageops::thumbnail(&src, tw, th);
     encode_png(tw, th, small.as_raw()).map(Some)

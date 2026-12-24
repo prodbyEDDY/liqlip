@@ -167,12 +167,29 @@ fn after_first(n: usize) -> String {
 impl Store {
     pub(crate) fn push_undo(&self, op: UndoOp) -> String {
         let now = self.now();
-        let mut book = self.undo.lock();
-        book.expire(now);
-        book.seq += 1;
-        let token = format!("u{:x}.{:x}", book.seq, now);
-        book.entries.insert(token.clone(), UndoEntry { expires: now + UNDO_TTL_MS, op });
+        let token = {
+            let mut book = self.undo.lock();
+            book.expire(now);
+            book.seq += 1;
+            let token = format!("u{:x}.{:x}", book.seq, now);
+            book.entries.insert(token.clone(), UndoEntry { expires: now + UNDO_TTL_MS, op });
+            token
+        };
+        self.wake(Wake::Purge);
         token
+    }
+
+    /// True if any undo tokens remain in memory or any soft-deleted rows remain in SQLite
+    /// (indexed via `idx_clips_deleted`). Used by `maint.rs` to keep the 30 s purge timer
+    /// completely off during idle.
+    pub(crate) fn has_pending_purge(&self) -> bool {
+        if !self.undo.lock().entries.is_empty() {
+            return true;
+        }
+        let conn = self.lock();
+        conn.prepare_cached("SELECT EXISTS(SELECT 1 FROM clips WHERE deleted_at IS NOT NULL)")
+            .and_then(|mut st| st.query_row([], |r| r.get::<_, i64>(0)))
+            .map_or(true, |n| n != 0)
     }
 
     /// Drop expired undo tokens (background tick).

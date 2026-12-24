@@ -14,8 +14,7 @@
   import { LayerItem, LayerSurface } from "./kit";
   import { clipDetail, settingsOpen } from "$lib/ipc/commands";
   import { errorMessage } from "$lib/ipc/errors";
-  import { en } from "$lib/i18n/en";
-  import { getLocale, t, type TranslationKey } from "$lib/i18n/index.svelte";
+  import { getLocale, loadDictionary, loadedDictionary, t, type TranslationKey } from "$lib/i18n/index.svelte";
   import type { Clip, Format, MergeSeparator, Snippet } from "$lib/ipc/types";
   import { overlays, type LayerProps } from "../overlays.svelte";
   import { feed } from "../feed.svelte";
@@ -68,9 +67,16 @@
   function labelOf(n: MenuNode): string {
     return n.text ?? t(n.label, n.vars);
   }
+  // English dictionary for bilingual search inside the menu (already loaded in EN; loaded
+  // lazily on menu open in RU so `picker.html` does not pull `en.ts` at startup).
+  let enDict = $state.raw<Record<TranslationKey, string> | undefined>(loadedDictionary("en"));
+  $effect(() => {
+    if (!enDict) void loadDictionary("en").then((d) => (enDict = d));
+  });
+
   function englishOf(n: MenuNode): string {
     if (n.text) return n.text;
-    let s: string = en[n.label] ?? "";
+    let s: string = enDict?.[n.label] ?? "";
     for (const [k, v] of Object.entries(n.vars ?? {})) s = s.replaceAll(`{${k}}`, String(v));
     return s;
   }

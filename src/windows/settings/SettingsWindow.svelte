@@ -10,7 +10,7 @@
   import { refuseFileDrop } from "$lib/dropGuard";
   import Button from "$lib/components/Button.svelte";
   import EmptyState from "$lib/components/EmptyState.svelte";
-  import { tick } from "svelte";
+  import { tick, type Component } from "svelte";
   import { applyLanguage, t } from "$lib/i18n/index.svelte";
   import { onSettingsNavigate } from "$lib/ipc/events";
   import { applyThemePref } from "$lib/theme.svelte";
@@ -22,18 +22,42 @@
   import SidebarNav, { type NavItem } from "./ui/SidebarNav.svelte";
   import SkeletonRows from "./ui/SkeletonRows.svelte";
   import ToastHost from "./ui/ToastHost.svelte";
-  import Onboarding from "./onboarding/Onboarding.svelte";
-  import General from "./sections/General.svelte";
-  import PickerSection from "./sections/Picker.svelte";
-  import Hotkeys from "./sections/Hotkeys.svelte";
-  import Storage from "./sections/Storage.svelte";
-  import Privacy from "./sections/Privacy.svelte";
-  import Snippets from "./sections/Snippets.svelte";
-  import Screenshot from "./sections/Screenshot.svelte";
-  import Dictation from "./dictation/Dictation.svelte";
-  import Ocr from "./sections/Ocr.svelte";
-  import Import from "./sections/Import.svelte";
-  import About from "./sections/About.svelte";
+
+  // Lazy section loaders: only the active section (or onboarding) is parsed on open.
+  type AnyComponent = Component<Record<string, unknown>>;
+  const SECTION_LOADERS: Record<SectionKey, () => Promise<{ default: AnyComponent }>> = {
+    general: () => import("./sections/General.svelte") as Promise<{ default: AnyComponent }>,
+    picker: () => import("./sections/Picker.svelte") as Promise<{ default: AnyComponent }>,
+    hotkeys: () => import("./sections/Hotkeys.svelte") as Promise<{ default: AnyComponent }>,
+    storage: () => import("./sections/Storage.svelte") as Promise<{ default: AnyComponent }>,
+    privacy: () => import("./sections/Privacy.svelte") as Promise<{ default: AnyComponent }>,
+    snippets: () => import("./sections/Snippets.svelte") as Promise<{ default: AnyComponent }>,
+    screenshot: () => import("./sections/Screenshot.svelte") as Promise<{ default: AnyComponent }>,
+    dictation: () => import("./dictation/Dictation.svelte") as Promise<{ default: AnyComponent }>,
+    ocr: () => import("./sections/Ocr.svelte") as Promise<{ default: AnyComponent }>,
+    import: () => import("./sections/Import.svelte") as Promise<{ default: AnyComponent }>,
+    about: () => import("./sections/About.svelte") as Promise<{ default: AnyComponent }>,
+  };
+  const sectionCache = new Map<SectionKey, AnyComponent>();
+  let loadedSection = $state.raw<{ key: SectionKey; Comp: AnyComponent } | null>(null);
+  let OnboardingComp = $state.raw<AnyComponent | null>(null);
+
+  async function ensureSection(key: SectionKey): Promise<AnyComponent> {
+    const hit = sectionCache.get(key);
+    if (hit) {
+      if (loadedSection?.key !== key) loadedSection = { key, Comp: hit };
+      return hit;
+    }
+    const Comp = (await SECTION_LOADERS[key]()).default;
+    sectionCache.set(key, Comp);
+    if (section === key) loadedSection = { key, Comp };
+    return Comp;
+  }
+
+  async function ensureOnboarding(): Promise<void> {
+    if (OnboardingComp) return;
+    OnboardingComp = (await import("./onboarding/Onboarding.svelte")).default as AnyComponent;
+  }
 
   settings.start();
 
@@ -45,6 +69,12 @@
   const onboarding = $derived(
     settings.status === "ready" && !onboardingClosed && (forceOnboarding || settings.value?.general.onboardingDone === false),
   );
+
+  // Start loading the active chunk immediately (before settings_get even finishes when not onboarding).
+  $effect(() => {
+    if (onboarding) void ensureOnboarding();
+    else void ensureSection(section);
+  });
 
   const items = $derived<NavItem[]>(
     SECTIONS.map((s) => ({ key: s.key, icon: s.icon, label: t(sectionTitleKey(s.key)) })),
@@ -119,6 +149,7 @@
    *  recording it (`record`: "Assign another shortcut" of the Snipping Tool warning, W6-F). */
   async function goTo(next: SectionKey, hotkey?: string, record = false) {
     section = next;
+    await ensureSection(next);
     if (!hotkey) return;
     // After the new section mounted and the "scroll to top on section change" effect ran.
     await tick();
@@ -141,7 +172,9 @@
 <svelte:window onkeydown={onKeydown} ondragenter={refuseFileDrop} ondragover={refuseFileDrop} ondrop={refuseFileDrop} />
 
 {#if onboarding}
-  <Onboarding onFinish={finishOnboarding} />
+  {#if OnboardingComp}
+    <OnboardingComp onFinish={finishOnboarding} />
+  {/if}
 {:else}
   <div class="settings" class:settings--compact={compact}>
     <aside class="sidebar">
@@ -165,28 +198,15 @@
         {:else}
           {#key section}
             <div class="section">
-              {#if section === "general"}
-                <General />
-              {:else if section === "picker"}
-                <PickerSection />
-              {:else if section === "hotkeys"}
-                <Hotkeys />
-              {:else if section === "storage"}
-                <Storage />
-              {:else if section === "privacy"}
-                <Privacy />
-              {:else if section === "snippets"}
-                <Snippets />
-              {:else if section === "screenshot"}
-                <Screenshot {goTo} />
-              {:else if section === "dictation"}
-                <Dictation />
-              {:else if section === "ocr"}
-                <Ocr />
-              {:else if section === "import"}
-                <Import />
+              {#if loadedSection?.key === section}
+                {@const ActiveSection = loadedSection.Comp}
+                {#if section === "screenshot"}
+                  <ActiveSection {goTo} />
+                {:else}
+                  <ActiveSection />
+                {/if}
               {:else}
-                <About />
+                <SkeletonRows rows={3} />
               {/if}
             </div>
           {/key}

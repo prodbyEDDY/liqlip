@@ -36,6 +36,11 @@ export default defineConfig({
   // Env vars starting with these prefixes are exposed to the client via import.meta.env.
   envPrefix: ["VITE_", "TAURI_ENV_*"],
 
+  // Strip the in-memory browser mock from Tauri builds (still bundled for plain `pnpm build` / `pnpm preview`).
+  define: {
+    __TAURI_BUILD__: JSON.stringify(Boolean(process.env.TAURI_ENV_PLATFORM)),
+  },
+
   build: {
     // Windows uses WebView2 (Chromium).
     target: process.env.TAURI_ENV_PLATFORM === "windows" ? "chrome105" : "es2022",

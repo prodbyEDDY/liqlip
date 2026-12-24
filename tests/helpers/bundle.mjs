@@ -18,6 +18,7 @@ export async function importTs(...entries) {
     platform: "neutral",
     target: "es2022",
     alias: { $lib: "./src/lib" },
+    define: { __TAURI_BUILD__: "false" },
     logLevel: "silent",
   });
   const code = out.outputFiles[0].text;

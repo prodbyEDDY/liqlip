@@ -142,14 +142,15 @@ impl Store {
         let generation = self.generation(); // read under the lock: a swap can't interleave
         let mut best: Option<(i64, i64)> = None; // (copied_at, id)
         for kind in ["image", "screenshot"] {
-            let found: Option<(i64, i64)> = conn
-                .query_row(
+            let mut st = conn
+                .prepare_cached(
                     "SELECT copied_at, id FROM clips
                      WHERE kind = ?1 AND deleted_at IS NULL AND ocr_state = ?2
                      ORDER BY copied_at DESC, id DESC LIMIT 1",
-                    params![kind, STATE_PENDING],
-                    |r| Ok((r.get(0)?, r.get(1)?)),
                 )
+                .map_err(db_err)?;
+            let found: Option<(i64, i64)> = st
+                .query_row(params![kind, STATE_PENDING], |r| Ok((r.get(0)?, r.get(1)?)))
                 .optional()
                 .map_err(db_err)?;
             best = best.max(found);

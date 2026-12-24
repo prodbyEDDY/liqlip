@@ -462,6 +462,7 @@ fn overlay(
 ) -> Result<(), String> {
     let (frames, windows) = freeze(&monitors, current, cursor);
     let (monitors, frames, current) = usable(monitors, frames, current)?;
+    let multi_monitor = monitors.len() > 1;
     let place_on = monitors[current].clone();
     let mut trees = vec![None; monitors.len()];
     trees[current] = Some(windows);
@@ -483,8 +484,12 @@ fn overlay(
         return Err("failed: the capture window could not be shown".into());
     }
     confirm_focus(app);
-    let app2 = app.clone();
-    let _ = std::thread::Builder::new().name("liqlip-shot-follow".into()).spawn(move || follow(&app2, id));
+    // Single-monitor captures can never switch monitors and already have their window tree:
+    // avoid spawning the 60 Hz follow loop and tree-reader thread.
+    if multi_monitor {
+        let app2 = app.clone();
+        let _ = std::thread::Builder::new().name("liqlip-shot-follow".into()).spawn(move || follow(&app2, id));
+    }
     Ok(())
 }
 

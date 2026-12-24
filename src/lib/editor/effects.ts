@@ -94,25 +94,134 @@ export function pixelate(src: Pixels, r: Rect, cell: number): Uint8ClampedArray 
   return out;
 }
 
-/** One box-blur pass along a row/column with clamped edges (running sum, O(n)). */
-function boxPass(src: Float32Array, dst: Float32Array, W: number, H: number, rad: number, horizontal: boolean): void {
-  const len = horizontal ? W : H;
-  const lines = horizontal ? H : W;
-  const step = horizontal ? 4 : W * 4;
-  const win = rad * 2 + 1;
-  for (let line = 0; line < lines; line++) {
-    const base = horizontal ? line * W * 4 : line * 4;
-    for (let c = 0; c < 3; c++) {
-      let sum = 0;
-      for (let k = -rad; k <= rad; k++) sum += src[base + Math.min(len - 1, Math.max(0, k)) * step + c];
-      for (let i = 0; i < len; i++) {
-        dst[base + i * step + c] = sum / win;
-        const add = Math.min(len - 1, i + rad + 1),
-          rem = Math.max(0, i - rad);
-        sum += src[base + add * step + c] - src[base + rem * step + c];
+/** Horizontal box-blur pass (running sum, O(W·H)), packed RGB (3 floats/px). */
+function boxPassH(src: Float32Array, dst: Float32Array, W: number, H: number, rad: number): void {
+  const invWin = 1 / (rad * 2 + 1);
+  const last = W - 1;
+  const lastOff = last * 3;
+  const fastInterior = W > rad * 2 + 1;
+  const rowStride = W * 3;
+  const c0 = rad + 1;
+
+  for (let y = 0; y < H; y++) {
+    const base = y * rowStride;
+    let sr = src[base] * c0;
+    let sg = src[base + 1] * c0;
+    let sb = src[base + 2] * c0;
+    if (fastInterior) {
+      for (let k = 1, p = base + 3; k <= rad; k++, p += 3) {
+        sr += src[p];
+        sg += src[p + 1];
+        sb += src[p + 2];
+      }
+      const p0 = base;
+      const pLast = base + lastOff;
+      let dstIdx = base;
+      let addIdx = base + (rad + 1) * 3;
+      for (let x = 0; x < rad; x++, dstIdx += 3, addIdx += 3) {
+        dst[dstIdx] = sr * invWin;
+        dst[dstIdx + 1] = sg * invWin;
+        dst[dstIdx + 2] = sb * invWin;
+        sr += src[addIdx] - src[p0];
+        sg += src[addIdx + 1] - src[p0 + 1];
+        sb += src[addIdx + 2] - src[p0 + 2];
+      }
+      let remIdx = base;
+      const midEnd = last - rad;
+      for (let x = rad; x < midEnd; x++, dstIdx += 3, addIdx += 3, remIdx += 3) {
+        dst[dstIdx] = sr * invWin;
+        dst[dstIdx + 1] = sg * invWin;
+        dst[dstIdx + 2] = sb * invWin;
+        sr += src[addIdx] - src[remIdx];
+        sg += src[addIdx + 1] - src[remIdx + 1];
+        sb += src[addIdx + 2] - src[remIdx + 2];
+      }
+      for (let x = midEnd; x < W; x++, dstIdx += 3, remIdx += 3) {
+        dst[dstIdx] = sr * invWin;
+        dst[dstIdx + 1] = sg * invWin;
+        dst[dstIdx + 2] = sb * invWin;
+        sr += src[pLast] - src[remIdx];
+        sg += src[pLast + 1] - src[remIdx + 1];
+        sb += src[pLast + 2] - src[remIdx + 2];
+      }
+    } else {
+      for (let k = 1; k <= rad; k++) {
+        const p = base + (k < last ? k : last) * 3;
+        sr += src[p];
+        sg += src[p + 1];
+        sb += src[p + 2];
+      }
+      for (let x = 0, dstIdx = base; x < W; x++, dstIdx += 3) {
+        dst[dstIdx] = sr * invWin;
+        dst[dstIdx + 1] = sg * invWin;
+        dst[dstIdx + 2] = sb * invWin;
+        const ax = x + rad + 1;
+        const rx = x - rad;
+        const addIdx = base + (ax < last ? ax : last) * 3;
+        const remIdx = base + (rx > 0 ? rx : 0) * 3;
+        sr += src[addIdx] - src[remIdx];
+        sg += src[addIdx + 1] - src[remIdx + 1];
+        sb += src[addIdx + 2] - src[remIdx + 2];
       }
     }
   }
+}
+
+/** Vertical box-blur pass swept ROW-MAJOR across a reusable `W * 3` running-sum buffer so every
+ *  source read and destination write is strictly sequential (eliminates L1/L2 cache thrashing on 4K). */
+function boxPassV(src: Float32Array, dst: Float32Array, sums: Float32Array, W: number, H: number, rad: number): void {
+  const invWin = 1 / (rad * 2 + 1);
+  const rowLen = W * 3;
+  const last = H - 1;
+  const c0 = rad + 1;
+
+  // Seed running sums for row 0: (rad + 1) copies of row 0 + rows 1..=rad (clamped).
+  for (let i = 0; i < rowLen; i++) sums[i] = src[i] * c0;
+  for (let k = 1; k <= rad; k++) {
+    const rOff = (k < last ? k : last) * rowLen;
+    for (let i = 0; i < rowLen; i++) sums[i] += src[rOff + i];
+  }
+
+  for (let y = 0; y < H; y++) {
+    const dstOff = y * rowLen;
+    const ay = y + rad + 1;
+    const ry = y - rad;
+    const addOff = (ay < last ? ay : last) * rowLen;
+    const remOff = (ry > 0 ? ry : 0) * rowLen;
+    for (let i = 0; i < rowLen; i++) {
+      const s = sums[i];
+      dst[dstOff + i] = s * invWin;
+      sums[i] = s + src[addOff + i] - src[remOff + i];
+    }
+  }
+}
+
+/** Run 3× H+V box passes over packed-RGB buffer `a` (mutated) and cut out `r` as opaque RGBA. */
+function blurRgbBuffer(a: Float32Array, W: number, H: number, r: Rect, radius: number): Uint8ClampedArray {
+  let b: Float32Array = new Float32Array(a.length);
+  const sums = new Float32Array(W * 3);
+  const rad = Math.max(1, Math.round(radius / 2));
+  for (let pass = 0; pass < 3; pass++) {
+    boxPassH(a, b, W, H, rad);
+    [a, b] = [b, a];
+    boxPassV(a, b, sums, W, H, rad);
+    [a, b] = [b, a];
+  }
+  const out = new Uint8ClampedArray(r.w * r.h * 4);
+  for (let y = 0; y < r.h; y++) {
+    const sy = Math.min(H - 1, Math.max(0, r.y + y));
+    const rowBase = sy * W;
+    let o = y * r.w * 4;
+    for (let x = 0; x < r.w; x++, o += 4) {
+      const sx = Math.min(W - 1, Math.max(0, r.x + x));
+      const i = (rowBase + sx) * 3;
+      out[o] = a[i];
+      out[o + 1] = a[i + 1];
+      out[o + 2] = a[i + 2];
+      out[o + 3] = 255;
+    }
+  }
+  return out;
 }
 
 /**
@@ -121,28 +230,53 @@ function boxPass(src: Float32Array, dst: Float32Array, W: number, H: number, rad
  */
 export function blur(src: Pixels, r: Rect, radius: number): Uint8ClampedArray {
   const W = src.width,
-    H = src.height;
-  let a = new Float32Array(W * H * 4);
-  for (let i = 0; i < a.length; i++) a[i] = src.data[i];
-  let b = new Float32Array(a.length);
-  const rad = Math.max(1, Math.round(radius / 2));
-  for (let pass = 0; pass < 3; pass++) {
-    boxPass(a, b, W, H, rad, true);
-    [a, b] = [b, a];
-    boxPass(a, b, W, H, rad, false);
-    [a, b] = [b, a];
+    H = src.height,
+    d = src.data;
+  const n = W * H;
+  const a = new Float32Array(n * 3);
+  for (let i = 0, j = 0; i < n * 4; i += 4, j += 3) {
+    a[j] = d[i];
+    a[j + 1] = d[i + 1];
+    a[j + 2] = d[i + 2];
   }
-  const out = new Uint8ClampedArray(r.w * r.h * 4);
-  for (let y = 0; y < r.h; y++) {
-    const sy = Math.min(H - 1, Math.max(0, r.y + y));
-    for (let x = 0; x < r.w; x++) {
-      const sx = Math.min(W - 1, Math.max(0, r.x + x));
-      const i = (sy * W + sx) * 4,
-        o = (y * r.w + x) * 4;
-      out[o] = a[i];
-      out[o + 1] = a[i + 1];
-      out[o + 2] = a[i + 2];
-      out[o + 3] = 255;
+  return blurRgbBuffer(a, W, H, r, radius);
+}
+
+/** Average `src` into coarse `cell × cell` blocks directly into a packed-RGB Float32Array
+ *  (skips allocating a temporary RGBA `Uint8ClampedArray` before `blur`). */
+function pixelateToRgbFloat(src: Pixels, cell: number): Float32Array {
+  const W = src.width,
+    H = src.height,
+    d = src.data;
+  const out = new Float32Array(W * H * 3);
+  for (let cy = 0; cy < H; cy += cell) {
+    const ey = cy + cell < H ? cy + cell : H;
+    for (let cx = 0; cx < W; cx += cell) {
+      const ex = cx + cell < W ? cx + cell : W;
+      let R = 0,
+        G = 0,
+        B = 0;
+      const n = (ey - cy) * (ex - cx) || 1;
+      for (let y = cy; y < ey; y++) {
+        let i = (y * W + cx) * 4;
+        for (let x = cx; x < ex; x++, i += 4) {
+          R += d[i];
+          G += d[i + 1];
+          B += d[i + 2];
+        }
+      }
+      const inv = 1 / n;
+      const rr = Math.round(R * inv),
+        gg = Math.round(G * inv),
+        bb = Math.round(B * inv);
+      for (let y = cy; y < ey; y++) {
+        let o = (y * W + cx) * 3;
+        for (let x = cx; x < ex; x++, o += 3) {
+          out[o] = rr;
+          out[o + 1] = gg;
+          out[o + 2] = bb;
+        }
+      }
     }
   }
   return out;
@@ -153,8 +287,8 @@ export function blur(src: Pixels, r: Rect, radius: number): Uint8ClampedArray {
 export function applyEffect(mode: EffectMode, src: Pixels, r: Rect, size: Size, unit: number): Uint8ClampedArray {
   if (mode === "blur") {
     const radius = blurRadius(size, unit);
-    const coarse = pixelate(src, { x: 0, y: 0, w: src.width, h: src.height }, blurCell(radius));
-    return blur({ width: src.width, height: src.height, data: coarse }, r, radius);
+    const coarse = pixelateToRgbFloat(src, blurCell(radius));
+    return blurRgbBuffer(coarse, src.width, src.height, r, radius);
   }
   return pixelate(src, r, pixelCell(size, unit));
 }

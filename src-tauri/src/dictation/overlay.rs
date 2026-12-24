@@ -13,6 +13,7 @@ use crate::model::{DictationOverlayPosition, DictationPhase, DictationState};
 use crate::screenshot::windows as w;
 use crate::{events, logx, settings};
 use parking_lot::{Condvar, Mutex};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Listener, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent};
 use w::PxRect;
@@ -74,14 +75,84 @@ impl Life {
 
 static LIFE: Mutex<Option<Life>> = Mutex::new(None);
 static CHANGED: Condvar = Condvar::new();
+static LISTENING: AtomicBool = AtomicBool::new(false);
+static BUILDING: AtomicBool = AtomicBool::new(false);
 
 fn with_life<R>(f: impl FnOnce(&mut Life, Instant) -> R) -> R {
     let now = Instant::now();
     f(LIFE.lock().get_or_insert_with(|| Life::new(now)), now)
 }
 
-/// Called once from `lib.rs::build_windows`.
+/// `dictation::init`: subscribe to session state and lazily build the overlay window once
+/// dictation + overlay are enabled (when disabled at startup, no WebView2 renderer is created).
+pub fn init(app: &AppHandle) {
+    if !LISTENING.swap(true, Ordering::SeqCst) {
+        // The session's own events tell whether a dictation is running (and whether there is
+        // something left to read) — the guard does not depend on `hide` being called.
+        app.listen_any(events::DICTATION_STATE, |e| {
+            if let Ok(s) = serde_json::from_str::<DictationState>(e.payload()) {
+                with_life(|l, now| {
+                    (l.phase, l.phase_at, l.notice, l.done) = (s.phase, now, s.notice.is_some(), s.done);
+                });
+                CHANGED.notify_all();
+            }
+        });
+    }
+    settings::subscribe(app, {
+        let app = app.clone();
+        move |old, new| {
+            let want = new.dictation.enabled && new.dictation.overlay != DictationOverlayPosition::Hidden;
+            let was = old.dictation.enabled && old.dictation.overlay != DictationOverlayPosition::Hidden;
+            if want && !was {
+                ensure_built(&app);
+            }
+        }
+    });
+}
+
+/// Build the overlay window on a worker thread if it does not exist yet (safe after `setup()`).
+fn ensure_built(app: &AppHandle) {
+    if app.get_webview_window(events::DICTATION).is_some() {
+        return;
+    }
+    if BUILDING.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    let app2 = app.clone();
+    let spawned = std::thread::Builder::new().name("liqlip-dictation-window".into()).spawn(move || {
+        let res = build(&app2);
+        BUILDING.store(false, Ordering::SeqCst);
+        match res {
+            Ok(()) => {
+                // If `show()` was called while building, reveal and start the supervisor now.
+                let (shown, need_supervise) = with_life(|l, _| {
+                    if !l.shown {
+                        return (false, false);
+                    }
+                    (true, !std::mem::replace(&mut l.supervised, true))
+                });
+                if shown {
+                    reconcile(&app2);
+                    if need_supervise {
+                        start_supervisor(&app2);
+                    }
+                }
+            }
+            Err(e) => logx::warn("dictation", &format!("overlay window: {e}")),
+        }
+    });
+    if let Err(e) = spawned {
+        BUILDING.store(false, Ordering::SeqCst);
+        logx::warn("dictation", &format!("overlay window thread: {e}"));
+    }
+}
+
+/// Build the `dictation` overlay window (called from `lib.rs::build_windows` when dictation
+/// is enabled at startup, or from a worker thread in [`ensure_built`] once enabled).
 pub fn build(app: &AppHandle) -> tauri::Result<()> {
+    if app.get_webview_window(events::DICTATION).is_some() {
+        return Ok(());
+    }
     let win = WebviewWindowBuilder::new(app, events::DICTATION, WebviewUrl::App("dictation.html".into()))
         .title("Liqlip Dictation")
         .transparent(true)
@@ -93,6 +164,7 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
         .focusable(false)
         .visible(false)
         .inner_size(SIZE.0, SIZE.1)
+        .theme(w::native_theme(app))
         .additional_browser_args(w::BROWSER_ARGS)
         .on_navigation(w::navigation_guard(app))
         .disable_drag_drop_handler()
@@ -114,16 +186,6 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
             }
         }
     });
-    // The session's own events tell whether a dictation is running (and whether there is
-    // something left to read) — the guard does not depend on `hide` being called.
-    app.listen_any(events::DICTATION_STATE, |e| {
-        if let Ok(s) = serde_json::from_str::<DictationState>(e.payload()) {
-            with_life(|l, now| {
-                (l.phase, l.phase_at, l.notice, l.done) = (s.phase, now, s.notice.is_some(), s.done);
-            });
-            CHANGED.notify_all();
-        }
-    });
     Ok(())
 }
 
@@ -133,25 +195,38 @@ pub fn show(app: &AppHandle) {
         return;
     }
     let monitor = native::active_monitor();
+    let ready = app.get_webview_window(events::DICTATION).is_some();
     let supervise = with_life(|l, now| {
         // A new dictation, even while the last one is still leaving.
         if !l.shown || l.hide_asked.is_some() {
             (l.shown_at, l.monitor) = (now, monitor);
         }
         (l.shown, l.hide_asked) = (true, None);
-        !std::mem::replace(&mut l.supervised, true)
+        if ready {
+            !std::mem::replace(&mut l.supervised, true)
+        } else {
+            false
+        }
     });
     CHANGED.notify_all();
+    if !ready {
+        ensure_built(app);
+        return;
+    }
     reconcile(app);
     if supervise {
-        let app2 = app.clone();
-        let spawned = std::thread::Builder::new().name("liqlip-dictation-overlay".into()).spawn(move || supervisor(&app2));
-        if let Err(e) = spawned {
-            // Without its guard the window must not be on screen.
-            logx::warn("dictation", &format!("overlay guard: {e}"));
-            with_life(|l, _| (l.shown, l.supervised) = (false, false));
-            reconcile(app);
-        }
+        start_supervisor(app);
+    }
+}
+
+fn start_supervisor(app: &AppHandle) {
+    let app2 = app.clone();
+    let spawned = std::thread::Builder::new().name("liqlip-dictation-overlay".into()).spawn(move || supervisor(&app2));
+    if let Err(e) = spawned {
+        // Without its guard the window must not be on screen.
+        logx::warn("dictation", &format!("overlay guard: {e}"));
+        with_life(|l, _| (l.shown, l.supervised) = (false, false));
+        reconcile(app);
     }
 }
 
@@ -222,14 +297,18 @@ fn reconcile(app: &AppHandle) {
             }
             return;
         }
+        let was_visible = native::is_visible(h);
         let top = settings::get(&app2).dictation.overlay == DictationOverlayPosition::Top;
         dock(&win, h, monitor, top);
         native::enforce_styles(h);
         // Also puts it back above a window that became topmost after it.
         w::show_no_activate(h);
-        // A DPI change of a hidden window is delivered when it is shown and may resize it.
-        dock(&win, h, monitor, top);
-        native::enforce_styles(h);
+        // A DPI change of a hidden window is delivered when it is shown and may resize it;
+        // once already visible, a second dock + child enumeration every 500 ms is redundant.
+        if !was_visible {
+            dock(&win, h, monitor, top);
+            native::enforce_styles(h);
+        }
     });
     if let Err(e) = posted {
         logx::warn("dictation", &format!("overlay: {e}"));
@@ -387,8 +466,33 @@ mod native {
             }
             let _ = GetDpiForMonitor(m, MDT_EFFECTIVE_DPI, &mut dpi, &mut dpi_y);
         }
-        let bar = |edge| auto_hide_bar(info.rcMonitor, edge);
-        Some(Screen { work: to_px(info.rcWork), full: to_px(info.rcMonitor), bars: (bar(ABE_TOP), bar(ABE_BOTTOM)), dpi })
+        let work = to_px(info.rcWork);
+        let full = to_px(info.rcMonitor);
+        let bars = cached_auto_hide_bars(monitor, full, work, info.rcMonitor);
+        Some(Screen { work, full, bars, dpi })
+    }
+
+    /// Cache `SHAppBarMessage(ABM_GETAUTOHIDEBAREX)` results per `(monitor, full, work)` for 5 s:
+    /// `SHAppBarMessage` is a synchronous cross-process RPC to Explorer and `reconcile` runs on
+    /// the main UI thread every 500 ms while the dictation overlay is visible.
+    fn cached_auto_hide_bars(monitor: isize, full: PxRect, work: PxRect, rc_monitor: RECT) -> (i32, i32) {
+        use std::sync::Mutex;
+        use std::time::{Duration, Instant};
+        type Entry = (isize, PxRect, PxRect, (i32, i32), Instant);
+        static CACHE: Mutex<Option<Entry>> = Mutex::new(None);
+        const TTL: Duration = Duration::from_secs(5);
+        if let Ok(guard) = CACHE.lock() {
+            if let Some((m, f, w, bars, at)) = *guard {
+                if m == monitor && f == full && w == work && at.elapsed() < TTL {
+                    return bars;
+                }
+            }
+        }
+        let bars = (auto_hide_bar(rc_monitor, ABE_TOP), auto_hide_bar(rc_monitor, ABE_BOTTOM));
+        if let Ok(mut guard) = CACHE.lock() {
+            *guard = Some((monitor, full, work, bars, Instant::now()));
+        }
+        bars
     }
 
     /// Thickness of the auto-hidden bar at an edge of a monitor, 0 without one ("You must specify

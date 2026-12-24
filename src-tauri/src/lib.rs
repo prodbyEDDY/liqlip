@@ -346,23 +346,10 @@ fn build_windows(app: &AppHandle, current: &model::Settings) -> tauri::Result<()
         .build()?;
     hud.set_ignore_cursor_events(true)?;
 
-    // Settings: an ordinary Windows window with the system title bar.
-    let lang = i18n_native::resolve(current.general.language);
-    let settings_win =
-        WebviewWindowBuilder::new(app, events::SETTINGS, WebviewUrl::App("settings.html".into()))
-            .title(i18n_native::tr(lang, i18n_native::Key::SettingsWindowTitle))
-            .decorations(true)
-            .resizable(true)
-            .min_inner_size(720.0, 520.0)
-            .inner_size(960.0, 680.0)
-            .additional_browser_args(screenshot::windows::BROWSER_ARGS)
-            .on_navigation(screenshot::windows::navigation_guard(app))
-            .center()
-            .visible(false)
-            .disable_drag_drop_handler()
-            .build()?;
-    if let Some(b) = current.window.settings_bounds {
-        restore_settings_bounds(&settings_win, b);
+    // Settings: built eagerly only for first-run onboarding; otherwise created on demand
+    // when opened (ARCHITECTURE §2 — saves a WebView2 renderer at startup/idle).
+    if !current.general.onboarding_done {
+        build_settings_window(app, Some("onboarding"))?;
     }
 
     // Capture overlay (W5, ARCHITECTURE §18.2): pre-created so a hotkey only has to place and
@@ -411,28 +398,21 @@ fn build_windows(app: &AppHandle, current: &model::Settings) -> tauri::Result<()
         Err(e) => logx::warn("screenshot", &format!("capture window: {e}")),
     }
 
-    // Dictation overlay (v1.2): a failure costs the overlay, never the clipboard manager.
-    if let Err(e) = dictation::overlay::build(app) {
-        logx::warn("dictation", &format!("overlay window: {e}"));
+    // Dictation overlay (v1.2): pre-created only when dictation and its overlay are enabled;
+    // otherwise built lazily on a worker thread when enabled (`dictation::overlay::init`).
+    if current.dictation.enabled && current.dictation.overlay != model::DictationOverlayPosition::Hidden {
+        if let Err(e) = dictation::overlay::build(app) {
+            logx::warn("dictation", &format!("overlay window: {e}"));
+        }
     }
 
     // Alt+F4 / the close button never destroys a pre-created window (a Liquid Tools bug
-    // on its shelf): hide instead. Settings also remembers its geometry.
+    // on its shelf): hide instead. Settings attaches its own listener when built.
     for win in [&picker, &hud] {
         let w = win.clone();
         win.on_window_event(move |event| {
             if let WindowEvent::CloseRequested { api, .. } = event {
                 api.prevent_close();
-                let _ = w.hide();
-            }
-        });
-    }
-    {
-        let w = settings_win.clone();
-        settings_win.on_window_event(move |event| {
-            if let WindowEvent::CloseRequested { api, .. } = event {
-                api.prevent_close();
-                save_settings_bounds(&w, None);
                 let _ = w.hide();
             }
         });
@@ -454,17 +434,62 @@ fn build_windows(app: &AppHandle, current: &model::Settings) -> tauri::Result<()
             _ => {}
         });
     }
-    // The settings title follows the language.
+    // The settings title follows the language (no-op until the settings window exists).
     settings::subscribe(app, {
-        let w = settings_win.clone();
+        let app = app.clone();
         move |old, new| {
             if old.general.language != new.general.language {
-                let lang = i18n_native::resolve(new.general.language);
-                let _ = w.set_title(i18n_native::tr(lang, i18n_native::Key::SettingsWindowTitle));
+                if let Some(w) = app.get_webview_window(events::SETTINGS) {
+                    let lang = i18n_native::resolve(new.general.language);
+                    let _ = w.set_title(i18n_native::tr(lang, i18n_native::Key::SettingsWindowTitle));
+                }
             }
         }
     });
     Ok(())
+}
+
+/// Build the settings window (in `setup()` for first-run onboarding, or on a worker thread on
+/// first open via `picker::show_settings`). Never call on the main thread after `setup()`.
+pub(crate) fn build_settings_window(app: &AppHandle, initial_section: Option<&str>) -> tauri::Result<WebviewWindow> {
+    if let Some(win) = app.get_webview_window(events::SETTINGS) {
+        return Ok(win);
+    }
+    let current = settings::get(app);
+    let lang = i18n_native::resolve(current.general.language);
+    let url = match initial_section {
+        Some(s) => format!("settings.html?section={s}"),
+        None => "settings.html".into(),
+    };
+    let settings_win =
+        WebviewWindowBuilder::new(app, events::SETTINGS, WebviewUrl::App(url.into()))
+            .title(i18n_native::tr(lang, i18n_native::Key::SettingsWindowTitle))
+            .decorations(true)
+            .resizable(true)
+            .min_inner_size(720.0, 520.0)
+            .inner_size(960.0, 680.0)
+            .theme(screenshot::windows::native_theme(app))
+            .additional_browser_args(screenshot::windows::BROWSER_ARGS)
+            .on_navigation(screenshot::windows::navigation_guard(app))
+            .center()
+            .visible(false)
+            .disable_drag_drop_handler()
+            .build()?;
+    if let Some(b) = current.window.settings_bounds {
+        restore_settings_bounds(&settings_win, b);
+    }
+    if let Ok(h) = settings_win.hwnd() {
+        picker::register_settings_hwnd(h.0 as isize);
+    }
+    let w = settings_win.clone();
+    settings_win.on_window_event(move |event| {
+        if let WindowEvent::CloseRequested { api, .. } = event {
+            api.prevent_close();
+            save_settings_bounds(&w, None);
+            let _ = w.hide();
+        }
+    });
+    Ok(settings_win)
 }
 
 /// Persist the settings window's outer position + inner size (physical px). Skipped while

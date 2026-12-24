@@ -69,7 +69,7 @@ export type CommandArgs = Record<string, unknown> | Uint8Array;
 /** Invoke a command in Tauri, or the mock in a browser. Command names are kept in sync
  *  with `src-tauri/src/lib.rs` and the mock router by `tests/contract.test.mjs`. */
 export async function call<T>(cmd: string, args: CommandArgs = {}): Promise<T> {
-  if (isTauri()) return invoke<T>(cmd, args);
+  if (__TAURI_BUILD__ || isTauri()) return invoke<T>(cmd, args);
   const { mockInvoke } = await import("./mock");
   return mockInvoke<T>(cmd, args);
 }
