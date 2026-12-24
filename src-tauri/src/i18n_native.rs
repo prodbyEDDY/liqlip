@@ -48,6 +48,7 @@ pub enum Key {
     /// Tooltip part while "skip the next copy" is armed (FIX-05)
     TrayTooltipSkipNext,
     TrayOpen,
+    TrayClipboard,
     TrayPause,
     TrayPause5m,
     TrayPause30m,
@@ -94,6 +95,7 @@ pub enum Key {
     /// Tray, dictation (v1.2): start / stop
     TrayDictationStart,
     TrayDictationStop,
+    TrayDictationLast,
     /// "Save as…" dialog of a screenshot (W6-A, §18.4)
     ShotSaveAsTitle,
     ShotFilterPng,
@@ -118,6 +120,8 @@ pub fn tr(lang: Lang, key: Key) -> &'static str {
         (Lang::Ru, TrayTooltipSkipNext) => "Следующее копирование не сохранится",
         (Lang::En, TrayOpen) => "Open Liqlip",
         (Lang::Ru, TrayOpen) => "Открыть Liqlip",
+        (Lang::En, TrayClipboard) => "Clipboard history",
+        (Lang::Ru, TrayClipboard) => "История буфера обмена",
         (Lang::En, TrayPause) => "Pause recording",
         (Lang::Ru, TrayPause) => "Пауза записи",
         (Lang::En, TrayPause5m) => "For 5 minutes",
@@ -206,6 +210,8 @@ pub fn tr(lang: Lang, key: Key) -> &'static str {
         (Lang::Ru, TrayDictationStart) => "Начать диктовку",
         (Lang::En, TrayDictationStop) => "Stop dictation",
         (Lang::Ru, TrayDictationStop) => "Остановить диктовку",
+        (Lang::En, TrayDictationLast) => "Insert the last dictation",
+        (Lang::Ru, TrayDictationLast) => "Вставить последнюю диктовку",
         (Lang::En, ShotSaveAsTitle) => "Save screenshot as",
         (Lang::Ru, ShotSaveAsTitle) => "Сохранить снимок как",
         (Lang::En, ShotFilterPng) => "PNG image",
@@ -230,14 +236,14 @@ mod tests {
         // `tr` is an exhaustive match, so this mainly guards against empty strings.
         use Key::*;
         let keys = [
-            TrayTooltip, TrayTooltipPaused, TrayTooltipPausedUntil, TrayTooltipSkipNext, TrayOpen, TrayPause, TrayPause5m, TrayPause30m,
+            TrayTooltip, TrayTooltipPaused, TrayTooltipPausedUntil, TrayTooltipSkipNext, TrayOpen, TrayClipboard, TrayPause, TrayPause5m, TrayPause30m,
             TrayPause1h, TrayPauseUntilResume, TrayResume, TrayIgnoreNext, TrayDeleteRecent,
             TrayDelete5m, TrayDelete15m, TrayDelete30m, TrayDelete1h, TrayDelete24h, TrayStack,
             TraySettings, TrayQuit, SettingsWindowTitle, ConfirmDeleteRecentTitle,
             ConfirmDeleteRecentBody, ConfirmDelete, Cancel, PickExeTitle, PickExeFilter, SaveTextTitle, SaveTextFilter, PickMediaTitle, PickMediaFilter, PickAnyFilter,
             BackupExportTitle, BackupRestoreTitle, BackupFilter, TrayShotRegion, TrayShotScreen,
             TrayShotWindow, TrayShotRepeat, TrayShotDelay, TrayShotDelay3s, TrayShotDelay5s,
-            TrayShotDelay10s, TrayShotText, TrayDictationStart, TrayDictationStop, ShotSaveAsTitle, ShotFilterPng, ShotFilterJpg,
+            TrayShotDelay10s, TrayShotText, TrayDictationStart, TrayDictationStop, TrayDictationLast, ShotSaveAsTitle, ShotFilterPng, ShotFilterJpg,
             EditorUntitledShot, EditorUntitledImage, PickFolderTitle,
         ];
         for k in keys {

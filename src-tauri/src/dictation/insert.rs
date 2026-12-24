@@ -3,7 +3,7 @@
 
 use super::session::{error_text, lock, InsertEnd};
 use crate::logx;
-use crate::model::{DictationErrorCode, DictationInsert, TargetInfo};
+use crate::model::{DictationErrorCode, DictationInsert, HudKind, TargetInfo};
 use crate::paste::dictation::{self as target, Outcome, Request};
 use crate::store::SourceApp;
 use parking_lot::Mutex;
@@ -17,16 +17,21 @@ pub struct Text<'a> {
     pub method: DictationInsert,
     pub restore_clipboard: bool,
     pub started_in: isize,
+    /// "Press enter" was said at the end.
+    pub submit: bool,
 }
 
 pub fn remember(text: &str) {
+    if text.trim().is_empty() {
+        return;
+    }
     *LAST.lock() = Some(text.to_string());
 }
 
 /// Blocking.
 pub fn insert(app: &AppHandle, t: &Text<'_>, cancelled: &dyn Fn() -> bool) -> InsertEnd {
     use DictationErrorCode::{Elevated, InsertFailed};
-    if t.text.trim().is_empty() {
+    if t.text.trim().is_empty() && !t.submit {
         // Only the space after pieces typed live: not worth an error or the clipboard.
         insert_live(app, t, cancelled);
         return InsertEnd::Done;
@@ -58,6 +63,7 @@ fn request<'a>(t: &'a Text<'a>, live: bool, cancelled: &'a dyn Fn() -> bool) -> 
         restore_clipboard: t.restore_clipboard,
         started_in: t.started_in,
         live,
+        submit: t.submit && !live,
         cancelled,
     }
 }
@@ -82,10 +88,15 @@ pub fn repeat(app: &AppHandle) -> Result<(), String> {
     }
     let text = LAST.lock().clone().ok_or("not_found: nothing was dictated yet")?;
     let text = with_trailing_space(text, s.trailing_space);
-    let t = Text { text: &text, method: s.insert, restore_clipboard: s.restore_clipboard, started_in: 0 };
+    let t = Text { text: &text, method: s.insert, restore_clipboard: s.restore_clipboard, started_in: 0, submit: false };
     match insert(app, &t, &|| false) {
         InsertEnd::Done => Ok(()),
-        InsertEnd::Copied(code) | InsertEnd::Failed(code) => Err(error_text(code)),
+        InsertEnd::Copied(code) => {
+            let kind = if code == DictationErrorCode::Elevated { HudKind::Elevated } else { HudKind::Copied };
+            crate::picker::hud::show(app, kind, None);
+            Err(error_text(code))
+        }
+        InsertEnd::Failed(code) => Err(error_text(code)),
     }
 }
 

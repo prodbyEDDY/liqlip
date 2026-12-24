@@ -75,7 +75,9 @@
     background: var(--color-raised);
     box-shadow: var(--shadow-over);
     color: var(--color-ink);
-    transition: opacity var(--dur-press) ease;
+    transition:
+      opacity var(--dur-press) ease,
+      transform var(--dur-pop) var(--ease-out);
   }
   .panel--ghost {
     opacity: 0.25;
@@ -87,7 +89,10 @@
   .panel--busy :global(button) {
     cursor: wait;
   }
+  /* not placed yet; from here it settles in at the frame */
   .panel--measuring {
-    visibility: hidden;
+    opacity: 0;
+    transform: translateY(8px) scale(0.985);
+    pointer-events: none;
   }
 </style>

@@ -1,24 +1,33 @@
-// Text transforms of the actions menu (SPEC §3.7 "Transform ▸"): case, lines, JSON, URL,
-// Base64, HTML → plain text, slug. Pure functions — node-tested (tests/pickerTransforms).
+// Text transforms of the actions menu (SPEC §3.7 "Transform ▸"): case, keyboard layout,
+// transliteration, spaces, lines and lists, JSON, links, Base64, HTML → plain text, slug. Pure functions — node-tested (tests/pickerTransforms).
 // Every transform takes the record's full text and returns either the new text or a typed
 // error the UI localizes (invalid JSON / Base64 / percent-encoding never yields "nothing").
 //
 // Line-based transforms keep the text's own line break (CRLF stays CRLF) and a trailing
 // line break where it makes sense. JSON is re-printed token by token (no JSON.parse round
 // trip): big numbers, duplicate keys and escapes survive exactly as written.
+import { cleanLinks } from "./extract";
+import { swapLayout } from "./layoutSwap";
 
 export type TransformId =
   | "upper"
   | "lower"
   | "title"
   | "sentence"
+  | "fixLayout"
+  | "translit"
   | "trim"
+  | "squeeze"
   | "joinLines"
   | "dropEmpty"
   | "sortLines"
   | "dedupeLines"
+  | "numberLines"
+  | "bulletLines"
+  | "quoteList"
   | "jsonFormat"
   | "jsonMinify"
+  | "cleanLinks"
   | "urlEncode"
   | "urlDecode"
   | "base64Encode"
@@ -29,9 +38,11 @@ export type TransformId =
 /** Menu order, in groups (a gap between groups). */
 export const TRANSFORM_GROUPS: readonly (readonly TransformId[])[] = [
   ["upper", "lower", "title", "sentence"],
-  ["trim", "joinLines", "dropEmpty", "sortLines", "dedupeLines"],
+  ["fixLayout", "translit"],
+  ["trim", "squeeze", "joinLines", "dropEmpty", "sortLines", "dedupeLines"],
+  ["numberLines", "bulletLines", "quoteList"],
   ["jsonFormat", "jsonMinify"],
-  ["urlEncode", "urlDecode"],
+  ["cleanLinks", "urlEncode", "urlDecode"],
   ["base64Encode", "base64Decode"],
   ["htmlToText", "slug"],
 ];
@@ -48,6 +59,8 @@ export type TransformError =
   | { code: "base64Binary" }
   /** Broken percent-encoding (decode) or a lone surrogate (encode). */
   | { code: "url" }
+  /** No letters, or letters of both alphabets: there is no "other layout" to read it in. */
+  | { code: "layout" }
   /** No HTML parser in this environment. */
   | { code: "html" };
 
@@ -83,8 +96,17 @@ export function applyTransform(id: TransformId, input: string, opts: TransformOp
       return ok(titleCase(input, locale));
     case "sentence":
       return ok(sentenceCase(input, locale));
+    case "fixLayout": {
+      if (!input) return ok("");
+      const other = swapLayout(input);
+      return other === null ? err({ code: "layout" }) : ok(other);
+    }
+    case "translit":
+      return ok(transliterate(input));
     case "trim":
       return ok(trimLines(input));
+    case "squeeze":
+      return ok(squeezeSpaces(input));
     case "joinLines":
       return ok(joinLines(input));
     case "dropEmpty":
@@ -93,10 +115,18 @@ export function applyTransform(id: TransformId, input: string, opts: TransformOp
       return ok(sortLines(input));
     case "dedupeLines":
       return ok(dedupeLines(input));
+    case "numberLines":
+      return ok(markLines(input, (n) => `${n}. `));
+    case "bulletLines":
+      return ok(markLines(input, () => "• "));
+    case "quoteList":
+      return ok(quoteList(input));
     case "jsonFormat":
       return formatJson(input, 2);
     case "jsonMinify":
       return formatJson(input, 0);
+    case "cleanLinks":
+      return ok(cleanLinks(input));
     case "urlEncode":
       try {
         return ok(encodeURIComponent(input));
@@ -180,6 +210,38 @@ function dedupeLines(s: string): string {
   const seen = new Set<string>();
   const out = lines.filter((l) => (seen.has(l) ? false : (seen.add(l), true)));
   return out.join(eol) + (trailing ? eol : "");
+}
+
+/** Text out of a PDF, a web page or a messenger: no-break and other odd spaces become ordinary
+ *  ones, invisible characters go, runs of spaces and of blank lines shrink to one. The joiner
+ *  inside emoji (U+200D) stays. */
+function squeezeSpaces(s: string): string {
+  const lines = splitLines(s.replace(/[\u00ad\u200b\u2060\ufeff]/g, "")).map((l) => l.replace(/[\p{Zs}\t]+/gu, " ").trim());
+  return trimLines(lines.filter((l, i) => l !== "" || lines[i - 1] !== "").join(eolOf(s)));
+}
+
+/** A list mark already in front of a line ("- ", "• ", "3. ", "3) "). */
+const LIST_MARK = /^(?:[-*•–—]|\d{1,3}[.)])\s+/;
+
+/** Every non-blank line as a list item; an old mark is replaced, the indent stays. */
+function markLines(s: string, mark: (n: number) => string): string {
+  let n = 0;
+  return splitLines(s)
+    .map((l) => {
+      const text = l.trimStart();
+      if (!text) return l;
+      return l.slice(0, l.length - text.length) + mark(++n) + text.replace(LIST_MARK, "");
+    })
+    .join(eolOf(s));
+}
+
+/** Lines → 'a', 'b', 'c' for an SQL IN (…) or an array (a quote inside is doubled). */
+function quoteList(s: string): string {
+  return splitLines(s)
+    .map((l) => l.trim())
+    .filter((l) => l !== "")
+    .map((l) => `'${l.replaceAll("'", "''")}'`)
+    .join(", ");
 }
 
 // ── case ─────────────────────────────────────────────────────────────────────
@@ -506,7 +568,7 @@ export function htmlToText(html: string, parse: ((html: string) => HtmlNode | nu
 
 // ── slug ─────────────────────────────────────────────────────────────────────
 
-/** Cyrillic → Latin for slugs (BGN-style, readable: щ → shch, х → kh, ю → yu). */
+/** Cyrillic → Latin (transliteration and slugs; BGN-style, readable: щ → shch, х → kh, ю → yu). */
 const TRANSLIT: Record<string, string> = {
   а: "a",
   б: "b",
@@ -548,6 +610,19 @@ const TRANSLIT: Record<string, string> = {
   ґ: "g",
   ў: "u",
 };
+
+/** "Щука и ЩИ" → "Shchuka i SHCHI": the case follows the word, everything else stays. */
+function transliterate(s: string): string {
+  return s.replace(/[а-яёіїєґў]/giu, (ch, at: number) => {
+    const lower = ch.toLowerCase();
+    const latin = TRANSLIT[lower] ?? ch;
+    if (ch === lower || !latin) return latin;
+    const upper = (c: string | undefined) => !!c && c !== c.toLowerCase();
+    const next = s[at + 1];
+    const caps = upper(next) || (!/\p{L}/u.test(next ?? "") && upper(s[at - 1]));
+    return caps ? latin.toUpperCase() : latin[0].toUpperCase() + latin.slice(1);
+  });
+}
 
 /** "Привет, Мир! Café 2024" → "privet-mir-cafe-2024": lower-case, Cyrillic transliterated,
  *  accents dropped, every other run of characters becomes one "-". */

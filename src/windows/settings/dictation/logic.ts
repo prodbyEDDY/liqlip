@@ -1,7 +1,7 @@
 // Pure logic of Settings → Dictation (no Svelte, no IPC) — covered by
 // tests/dictationSettings.test.mjs. Components turn the returned i18n keys into text.
 import type { TranslationKey } from "$lib/i18n/en";
-import type { DictationErrorCode, DictationTrigger, HotkeySettings, Replacement, SttModel, SttModelState } from "$lib/ipc/types";
+import type { DictationErrorCode, DictationTrigger, HotkeySettings, PolishPreset, Replacement, SttModel, SttModelState } from "$lib/ipc/types";
 import { ALL_HOTKEY_ACTIONS, type HotkeyAction } from "../logic";
 
 // ── errors ───────────────────────────────────────────────────────────────────
@@ -232,6 +232,9 @@ export function triggerIssue(input: string, current: readonly DictationTrigger[]
   if (!strong && !STANDALONE.test(key) && !(MODIFIER.test(key) && key !== "Super")) return { kind: "typing" };
   return null;
 }
+
+/** Styles of the Claude step, in the order they are offered. */
+export const PRESETS: readonly PolishPreset[] = ["code", "clean", "message", "formal", "notes", "translate", "custom"];
 
 // ── replacements and vocabulary (limits mirror settings.rs::validate_dictation) ──
 

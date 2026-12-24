@@ -22,6 +22,7 @@ import type {
   PasteOutcome,
   PasteRequest,
   Snippet,
+  SnippetExpandRequest,
   SnippetInput,
   Stack,
   StackItem,
@@ -556,7 +557,7 @@ function snippetsList({ text }: Args): Snippet[] {
   if (flags.error) throw fail("busy", "mock-error");
   const terms = searchTermsOf(String(text ?? ""));
   return db()
-    .snippets.filter((s) => terms.every((t) => foldYo(s.name).includes(foldYo(t)) || foldYo(s.body).includes(foldYo(t))))
+    .snippets.filter((s) => terms.every((t) => foldYo(s.name).includes(foldYo(t)) || foldYo(s.body).includes(foldYo(t)) || foldYo(s.keyword ?? "").includes(foldYo(t))))
     .sort((a, b) => a.position - b.position)
     .map(snippetOut);
 }
@@ -719,6 +720,13 @@ function textPaste({ req }: Args): PasteOutcome {
   return outcome();
 }
 
+/** `snippet_expand`: the browser has no other window to type into, so it only reports the call. */
+function snippetExpand({ req }: Args): PasteOutcome {
+  const r = req as SnippetExpandRequest;
+  console.info("[mock] snippet_expand", { token: r.token, chars: r.text.length, caretBack: r.caretBack ?? 0 });
+  return { result: "pasted" };
+}
+
 function openLike(kinds: Kind[]) {
   return ({ id }: Args): void => {
     const c = find(id as number);
@@ -860,6 +868,7 @@ export const clipsHandlers: Record<string, (args: Args) => unknown> = {
     snippetById(id).useCount++;
   },
   snippet_move: snippetMove,
+  snippet_expand: snippetExpand,
   apps_list: appsList,
   storage_stats: storageStats,
 

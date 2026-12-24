@@ -73,7 +73,7 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
         .icon(state.icon())
         .tooltip(state.tooltip())
         .menu(&build_menu(app, &state)?)
-        // Left click opens the shelf; the menu stays on right click.
+        // Left click opens the app window; the shelf is in the menu (right click) and on its hotkey.
         .show_menu_on_left_click(false)
         .on_tray_icon_event(|tray, event| {
             if let TrayIconEvent::Click {
@@ -82,7 +82,7 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
                 ..
             } = event
             {
-                picker::summon(tray.app_handle());
+                picker::show_settings(tray.app_handle(), None);
             }
         })
         .on_menu_event(on_menu_event)
@@ -149,6 +149,7 @@ fn rebuild(app: &AppHandle) {
 struct TrayState {
     lang: Lang,
     summon: String,
+    dictation_last: String,
     /// `hotkeys.shot*` in `SHOTS` order (the right-aligned chord hints).
     shot_keys: [String; 5],
     paused: bool,
@@ -171,6 +172,7 @@ impl TrayState {
             lang: i18n_native::resolve(s.general.language),
             shot_keys,
             summon: s.hotkeys.summon,
+            dictation_last: s.hotkeys.dictation_last,
             paused: status.paused_until.is_some(),
             paused_until: status.paused_until,
             skip_next: status.ignore_next,
@@ -249,7 +251,8 @@ fn with_chord(label: &str, chord: &str) -> String {
 }
 
 fn build_menu(app: &AppHandle, st: &TrayState) -> tauri::Result<Menu<tauri::Wry>> {
-    let open = MenuItem::with_id(app, "open", with_chord(st.t(Key::TrayOpen), &st.summon), true, None::<&str>)?;
+    let open = MenuItem::with_id(app, "open", st.t(Key::TrayOpen), true, None::<&str>)?;
+    let clipboard = MenuItem::with_id(app, "clipboard", with_chord(st.t(Key::TrayClipboard), &st.summon), true, None::<&str>)?;
 
     // Screenshots (SPEC §9.8): region, screen, window, previous region, delay ▸, text.
     let shot_items = SHOTS
@@ -299,22 +302,26 @@ fn build_menu(app: &AppHandle, st: &TrayState) -> tauri::Result<Menu<tauri::Wry>
     let dictation = match st.dictation {
         Some(recording) => {
             let key = if recording { Key::TrayDictationStop } else { Key::TrayDictationStart };
-            Some((MenuItem::with_id(app, "dictation", st.t(key), true, None::<&str>)?, PredefinedMenuItem::separator(app)?))
+            let last = with_chord(st.t(Key::TrayDictationLast), &st.dictation_last);
+            Some((
+                MenuItem::with_id(app, "dictation", st.t(key), true, None::<&str>)?,
+                MenuItem::with_id(app, "dictation_last", last, true, None::<&str>)?,
+                PredefinedMenuItem::separator(app)?,
+            ))
         }
         None => None,
     };
     let sep1 = PredefinedMenuItem::separator(app)?;
     let sep2 = PredefinedMenuItem::separator(app)?;
 
-    let mut items: Vec<&dyn IsMenuItem<tauri::Wry>> = vec![&open, &sep_shots];
+    let mut items: Vec<&dyn IsMenuItem<tauri::Wry>> = vec![&open, &clipboard, &sep_shots];
     // Region, screen, window, previous region, then the delay submenu, then text.
     for item in &shot_items[..4] {
         items.push(item);
     }
     items.extend([&delay as &dyn IsMenuItem<tauri::Wry>, &shot_items[4]]);
-    if let Some((item, sep)) = &dictation {
-        items.push(sep);
-        items.push(item);
+    if let Some((item, last, sep)) = &dictation {
+        items.extend([sep as &dyn IsMenuItem<tauri::Wry>, item, last]);
     }
     items.extend([&sep1 as &dyn IsMenuItem<tauri::Wry>, pause_or_resume.as_ref(), &ignore, &delete]);
     if st.stack > 0 {
@@ -327,7 +334,7 @@ fn build_menu(app: &AppHandle, st: &TrayState) -> tauri::Result<Menu<tauri::Wry>
 fn on_menu_event(app: &AppHandle, event: MenuEvent) {
     let id = event.id.as_ref();
     let result = match id {
-        "open" | "stack" => {
+        "clipboard" | "stack" => {
             picker::summon(app);
             Ok(())
         }
@@ -339,7 +346,16 @@ fn on_menu_event(app: &AppHandle, event: MenuEvent) {
             dictation::session::toggle(app);
             Ok(())
         }
-        "settings" => {
+        "dictation_last" => {
+            // The insertion waits for the window in front and for the model: not here.
+            let app = app.clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(MENU_SETTLE);
+                dictation::session::repeat_last(&app);
+            });
+            Ok(())
+        }
+        "open" | "settings" => {
             picker::show_settings(app, None);
             Ok(())
         }

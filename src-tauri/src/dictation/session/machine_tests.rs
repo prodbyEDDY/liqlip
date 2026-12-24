@@ -449,6 +449,7 @@ fn random_storms_keep_the_invariants() {
                     | Effect::CloseMic { id }
                     | Effect::Recognize { id }
                     | Effect::Polish { id }
+                    | Effect::Restore { id }
                     | Effect::Insert { id } => id,
                 };
                 assert!(!gone.contains(&id), "{fx:?} after the end of its session");
@@ -499,4 +500,31 @@ fn done_means_inserted_and_nothing_else() {
     r.at(30, Event::Inserted { id: 1, end: InsertEnd::Failed(Code::InsertFailed) });
     r.at(10_000, Event::Tick);
     assert_eq!((r.phase(), r.m.view().done), (Phase::Idle, false), "an error was shown instead");
+}
+
+#[test]
+fn a_kept_recording_goes_through_the_same_steps() {
+    let mut r = Rig::latched(1);
+    assert_eq!(r.at(2_000, Event::Cancel), [Effect::Forget { id: 1 }]);
+    let redo = Event::Redo { cfg: CFG, ms: 2_000 };
+    assert_eq!(r.at(500, redo), [Effect::Restore { id: 2 }, Effect::Recognize { id: 2 }]);
+    assert_eq!(r.phase(), Phase::Transcribing);
+    let text = Event::Recognized { id: 2, result: Ok(Recognized::Text { cloud: false }) };
+    assert_eq!(r.at(100, text), [Effect::Insert { id: 2 }]);
+    r.at(50, Event::Inserted { id: 2, end: InsertEnd::Done });
+    assert!(r.m.view().done);
+}
+
+#[test]
+fn a_kept_recording_waits_for_its_turn_and_never_for_a_new_one() {
+    let redo = Event::Redo { cfg: CFG, ms: 2_000 };
+    let mut r = Rig::latched(1);
+    assert!(r.at(500, redo).is_empty(), "the microphone is on: the press is ignored");
+    r.at(500, press(Auto));
+    r.at(100, recorded(1));
+    assert_eq!(r.at(10, redo), [Effect::Restore { id: 2 }], "the first text is still being recognised");
+    assert_eq!(r.at(10, TEXT), [Effect::Insert { id: 1 }]);
+    assert_eq!(r.at(10, Event::Inserted { id: 1, end: InsertEnd::Done }), [Effect::Done { id: 1 }, Effect::Recognize { id: 2 }]);
+    let off = Event::Redo { cfg: Cfg { enabled: false, ..CFG }, ms: 2_000 };
+    assert!(Rig::new().at(0, off).is_empty());
 }

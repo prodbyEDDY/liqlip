@@ -41,7 +41,8 @@
     const g = canvas.getContext("2d");
     if (!g) return;
     const px = Math.round(span * density);
-    if (canvas.width !== px) {
+    // both sides: a new canvas is 300 × 150, and 300 is the lens on a 200 % monitor
+    if (canvas.width !== px || canvas.height !== px) {
       canvas.width = px;
       canvas.height = px;
     }

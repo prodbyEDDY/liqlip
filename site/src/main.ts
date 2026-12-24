@@ -1,0 +1,196 @@
+// The site's only script: the wallpaper that moves, the dictation in the hero, the live windows of the
+// app and the direct download. Every page reads and works without it. The capsule is the app's own
+// overlay code (`src/lib/overlay/stage.ts`), so the site always shows the animation the app has.
+import type { DictationPhase, DictationState } from "$lib/ipc/types";
+import { Stage, type Parts } from "$lib/overlay/stage";
+import { painter, SCENES } from "./folds";
+
+const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const pause = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+/** Calls back when `el` comes into view and leaves it. */
+const watch = (el: Element, seen: (yes: boolean) => void, rootMargin = "0px") => new IntersectionObserver(([e]) => seen(e.isIntersecting), { rootMargin }).observe(el);
+
+// ── Wallpaper ───────────────────────────────────────────────────────────────
+// The still picture is in the CSS; the canvas over it continues from the same frame.
+
+/** How far the folds have come by themselves, per second. */
+const DRIFT = 0.035;
+/** The voice of the dictation, 0…1: the folds in the hero lean with it. */
+let voice = 0;
+
+for (const canvas of still ? [] : document.querySelectorAll<HTMLCanvasElement>("[data-folds]")) {
+  const scene = SCENES[canvas.dataset.folds as "hero" | "end"];
+  const paint = painter(canvas, scene);
+  if (!paint) continue;
+  let [frame, last, shape, lean] = [0, 0, scene.shape, 0];
+  const draw = (now: number) => {
+    const dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    shape += DRIFT * dt;
+    lean += (voice - lean) * (1 - Math.exp(-dt * 2.2));
+    // The picture is soft: more pixels than this are not seen.
+    const scale = Math.min(devicePixelRatio, 1.5);
+    const [w, h] = [Math.round(canvas.clientWidth * scale), Math.round(canvas.clientHeight * scale)];
+    if (canvas.width !== w || canvas.height !== h) [canvas.width, canvas.height] = [w, h];
+    paint(shape, canvas.dataset.folds === "hero" ? lean * 0.22 : 0);
+    frame = requestAnimationFrame(draw);
+  };
+  watch(canvas, (seen) => {
+    cancelAnimationFrame(frame);
+    if (!seen) return;
+    last = performance.now();
+    frame = requestAnimationFrame(draw);
+  });
+}
+
+// ── Keys in the texts ───────────────────────────────────────────────────────
+
+const press = (demo: string, down: boolean) => document.querySelector(`[data-keys="${demo}"]`)?.classList.toggle("pressed", down);
+
+// ── Dictation ───────────────────────────────────────────────────────────────
+
+const chat = document.querySelector<HTMLElement>("[data-chat]");
+if (chat && !still) {
+  const parts = Object.fromEntries([...document.querySelectorAll<HTMLElement>("[data-part]")].map((el) => [el.dataset.part, el])) as unknown as Parts;
+  const stage = new Stage(parts, false);
+  const lines = chat.querySelector<HTMLElement>(".lines")!;
+  const typed = chat.querySelector<HTMLElement>("[data-typed]")!;
+  const script = [...lines.children] as HTMLElement[];
+  let session = 0;
+  let seen = true;
+  let resume: (() => void) | undefined;
+  watch(chat, (yes) => {
+    seen = yes;
+    if (yes) resume?.();
+  });
+  /** Nothing goes on while the chat is out of sight. */
+  const wait = async (ms: number) => {
+    await pause(ms);
+    if (!seen) await new Promise<void>((r) => (resume = r));
+  };
+
+  const send = (phase: DictationPhase, done = false) =>
+    stage.setState({ phase, session, error: null, target: null, triggerMode: "auto", startedAt: null, notice: null, done } satisfies DictationState, () => 0);
+
+  /** One phrase, from the press of the key to the text at the cursor. */
+  const dictate = async (phrase: string) => {
+    session += 1;
+    press("dictation", true);
+    send("starting");
+    await wait(120);
+    send("listening");
+    const from = performance.now();
+    // The loudness of someone talking.
+    const talk = setInterval(() => {
+      const s = (performance.now() - from) / 1000;
+      voice = s < 0.4 ? 0 : Math.abs(Math.sin(s * 9.3)) * (0.55 + 0.45 * Math.sin(s * 2.7));
+      stage.setLevel(session, 0.004 + 0.16 * voice);
+    }, 33);
+    await wait(750);
+    const words = phrase.match(/\S+\s*/g) ?? [];
+    for (let i = 1; i <= words.length; i++) {
+      stage.setText(session, words.slice(0, i).join("").trimEnd());
+      await wait(190 + words[i - 1].length * 14);
+    }
+    await wait(350);
+    clearInterval(talk);
+    voice = 0;
+    press("dictation", false);
+    send("transcribing");
+    await wait(420);
+    send("inserting");
+    await wait(120);
+    typed.textContent = phrase;
+    send("idle", true);
+  };
+
+  const say = (line: HTMLElement) => {
+    line.classList.add("new");
+    lines.append(line);
+  };
+
+  void (async () => {
+    await document.fonts.ready;
+    send("idle");
+    for (;;) {
+      lines.replaceChildren();
+      await wait(500);
+      for (const line of script) {
+        if (line.classList.contains("me")) {
+          await dictate(line.textContent!);
+          await wait(1100);
+          typed.textContent = "";
+        }
+        say(line);
+        await wait(900);
+      }
+      await wait(3200);
+    }
+  })();
+}
+
+// ── The app's windows ───────────────────────────────────────────────────────
+// Frames with the real clipboard shelf and the real screenshot overlay (demo/), at their own size and
+// scaled to the picture they replace. They load when they are near and stand still out of sight.
+
+const lang = document.documentElement.lang;
+const site = new URL(".", import.meta.url);
+for (const stage of still ? [] : document.querySelectorAll<HTMLElement>("[data-demo]")) {
+  const name = stage.dataset.demo!;
+  const frame = document.createElement("iframe");
+  frame.tabIndex = -1;
+  frame.setAttribute("aria-hidden", "true");
+  let size = "";
+  const fit = () => {
+    const small = matchMedia("(max-width: 760px)").matches;
+    const [w, h] = small ? (name === "picker" ? [500, 720] : [700, 1008]) : [1280, 800];
+    frame.style.width = `${w}px`;
+    frame.style.height = `${h}px`;
+    frame.style.transform = `scale(${stage.clientWidth / w})`;
+    // The windows lay themselves out once: another size is another start.
+    if (size && size !== `${w}`) frame.contentWindow?.location.reload();
+    size = `${w}`;
+  };
+  addEventListener("message", (e) => {
+    if (e.origin !== location.origin || e.source !== frame.contentWindow) return;
+    if (e.data.demo === "ready") frame.classList.add("on");
+    else press(name, e.data.demo === "down");
+  });
+  const near = new IntersectionObserver(
+    ([e]) => {
+      if (!e.isIntersecting) return;
+      near.disconnect();
+      fit();
+      const position = size === "500" ? "right" : "center";
+      frame.src = new URL(`demo/${name}.html?lang=${lang}&mock-live=0&mock-position=${position}`, site).href;
+      stage.append(frame);
+      new ResizeObserver(fit).observe(stage);
+    },
+    { rootMargin: "600px" },
+  );
+  near.observe(stage);
+}
+
+// ── Download ────────────────────────────────────────────────────────────────
+// The link leads to the latest release. A click asks GitHub for the installer's own address, so the
+// file starts at once; no answer in time, and the release page opens as usual. Other systems than
+// Windows get the page, where they can see what there is.
+
+if (/Windows/.test(navigator.userAgent)) {
+  for (const a of document.querySelectorAll<HTMLAnchorElement>("a[data-download]")) {
+    a.addEventListener("click", async (e) => {
+      if (e.ctrlKey || e.metaKey || e.shiftKey) return;
+      e.preventDefault();
+      let to = a.href;
+      try {
+        const r = await fetch("https://api.github.com/repos/prodbyEDDY/liqlip/releases/latest", { signal: AbortSignal.timeout(1500) });
+        const release: { assets: { name: string; browser_download_url: string }[] } = await r.json();
+        to = release.assets.find((f) => f.name.endsWith("-setup.exe"))?.browser_download_url ?? to;
+      } catch {
+        // The release page it is.
+      }
+      location.href = to;
+    });
+  }
+}

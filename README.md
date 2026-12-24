@@ -4,9 +4,9 @@
 
 # Liqlip
 
-**Clipboard history, screenshots and local dictation for Windows, keyboard first.**<br>
-Everything you copy is one `Alt + V` away, every screenshot one `PrtSc` away, and holding the
-right `Alt` types what you say. All of it stays on your PC.
+**Free, open source voice dictation, clipboard history and screenshots for Windows.**<br>
+Hold the right `Alt` and talk: a 40 MB speech model types it into any app, offline. Everything you
+copy is one `Alt + V` away, every screenshot one `PrtSc` away. All of it stays on your PC.
 
 [![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-171717?style=flat-square)](LICENSE)
 [![Windows 10 / 11](https://img.shields.io/badge/Windows-10%20%7C%2011-171717?style=flat-square)](#install)
@@ -16,6 +16,7 @@ right `Alt` types what you say. All of it stays on your PC.
 
 [Download](https://github.com/prodbyEDDY/liqlip/releases/latest) ·
 [Features](#features) ·
+[Compared to paid apps](#a-free-alternative-to-wispr-flow-spokenly-and-superwhisper) ·
 [Screenshots](#screenshots) ·
 [Shortcuts](#keyboard-shortcuts) ·
 [Privacy](#privacy) ·
@@ -32,6 +33,11 @@ right `Alt` types what you say. All of it stays on your PC.
 
 ## About
 
+Hold the right `Alt` and talk, and the text appears at the caret in any app. Speech is recognized on
+your PC, not in a cloud. The model Liqlip offers first, TinyASR, is a 39 MB download, uses about
+90 MB of memory while you dictate and shows the words as you speak. There are more than eighty others,
+up to Whisper Large v3.
+
 Liqlip keeps your clipboard history: text, links, code, colors, contacts, images and files. Press
 `Alt + V` in any app and a monochrome shelf of cards opens over it. Start typing to search, or
 use the arrow keys and press `Enter`. The item is pasted back into the window you were working
@@ -40,9 +46,6 @@ in, at the caret.
 Press `PrtSc` and it takes a screenshot. Click a window or drag an area, draw arrows, boxes and
 text right on the frozen screen, and press `Enter`. The shot is on the clipboard at once, saved
 as a file, and kept in the same history, with annotations you can still move later.
-
-Hold the right `Alt` and talk, and the text appears at the caret in any app. Speech is recognized
-on your PC by a model you pick from a list of more than eighty.
 
 It is free, open source, and works offline: your clipboard, screenshots and voice never leave the PC.
 Copies from password managers are never recorded.
@@ -256,6 +259,50 @@ you use for dictation.
 </table>
 
 <sub>The screen content in these pictures is made up.</sub>
+
+## A free alternative to Wispr Flow, Spokenly and superwhisper
+
+If you are looking for a free dictation app for Windows that works without a subscription, an
+account or the internet, this is how Liqlip compares.
+
+| | Liqlip | Wispr Flow | Spokenly | superwhisper |
+|---|---|---|---|---|
+| Price | Free | $15 a month, $12 paid yearly | Free with local models, Pro $12 a month paid yearly | Free with local Whisper, Pro $8.49 a month or $249.99 once |
+| Limit of the free plan | None | 2,000 words a week, blocked at 5,000 | None on local models | No live text, no Parakeet |
+| Speech is recognized | On your PC | In the cloud | On your PC or in the cloud | On your PC or in the cloud |
+| Open source | GPL-3.0 | No | Not stated | Not stated |
+| Clipboard history and screenshots | Built in | No | No | No |
+
+<sub>From the makers' pages on 24 December 2026: [Wispr Flow](https://wisprflow.ai/pricing) and its
+[limits](https://docs.wisprflow.ai/articles/4760791189), [Spokenly](https://spokenly.app/pricing),
+[superwhisper](https://superwhisper.com/docs/billing/plans.md). They also do things Liqlip doesn't: phones,
+meetings, files. Names belong to their owners.</sub>
+
+**How good is a 40 MB model?** The same 30 FLEURS recordings on a Core i7-14700KF, 4 threads:
+
+| | TinyASR (Russian, English, Ukrainian) | Parakeet Ultra int8 |
+|---|---|---|
+| Download | 39 MB | 668 MB |
+| Memory | about 90 MB | about 1 GB |
+| Wrong words, Russian | 6.4 % | 6.4 % |
+| Wrong words, English | 6.4 % | 4.9 % |
+| Processor during live dictation | 0.6 of a core | 5.5 cores |
+
+A small sample, so read it as a comparison. If English accuracy matters most, download Parakeet Ultra
+in the app. Details are in [docs/dictation.md](docs/dictation.md) (in Russian).
+
+## Questions
+
+**Is Liqlip really free?** Yes. There is no paid plan, no trial and no account. Clean-up with Claude is
+optional and uses your own Anthropic key.
+
+**Does dictation work offline?** Yes, once a model is downloaded.
+
+**Do I need a graphics card?** No. Small models run on the processor; Parakeet and GigaAM can use any
+DirectX 12 card.
+
+**Which languages can I dictate in?** Russian, English and Ukrainian with the first model, most
+European and many Asian languages with other TinyASR models, 99 languages with Whisper.
 
 ## Keyboard shortcuts
 
@@ -472,6 +519,7 @@ src/
   windows/pin/        pictures pinned to the screen
   lib/editor/         the annotation editor shared by the overlay and the editor window
   lib/                IPC contract and mock, i18n (EN + RU), components, snippet engine
+site/                 the website: texts in Markdown, a small static build
 docs/                 spec, architecture, design system (in Russian)
 ```
 

@@ -27,7 +27,8 @@ export const PLACES: readonly Place[] = [
   ]),
   ...inSection("hotkeys", [
     { label: "settings.section.hotkeys", words: "горячие сочетания хоткеи shortcuts hotkeys" },
-    { label: "settings.hotkeys.summon", words: "горячая клавиша сочетание хоткей alt v shortcut hotkey" },
+    { label: "settings.hotkeys.summon", words: "liqlip горячая клавиша сочетание хоткей alt v shortcut hotkey" },
+    { label: "settings.hotkeys.pastePlain", words: "хоткей сочетание вставка чистый текст стиль hotkey shortcut plain clean" },
     { label: "settings.hotkeys.stackNext", words: "очередь стек stack queue" },
     { label: "settings.hotkeys.pauseToggle", words: "хоткей сочетание приватность hotkey shortcut" },
     { label: "settings.hotkeys.ignoreNext", words: "хоткей сочетание приватность hotkey shortcut" },
@@ -37,6 +38,7 @@ export const PLACES: readonly Place[] = [
     { label: "settings.shot.hotkey.shotRepeat", words: "скрин снова again" },
     { label: "settings.shot.hotkey.shotText", words: "ocr распознать скан recognize" },
     { label: "settings.dict.trigger.record", near: "settings.section.dictation", group: "settings.section.dictation", words: "горячая клавиша хоткей мышь правый alt ctrl hotkey mouse диктовка запуск кнопка мыши mouse button dictation" },
+    { label: "settings.hotkeys.dictationLast", words: "повторить вернуть отмена esc последняя диктовка repeat undo restore dictation" },
     { label: "settings.hotkeys.sheets", words: "шпаргалка справка cheat sheet help горячие клавиши список" },
   ]),
   ...inSection("window", [
@@ -127,7 +129,7 @@ export const PLACES: readonly Place[] = [
     { label: "settings.dict.punctuation", words: "запятые точки commas" },
     { label: "settings.dict.capitalization", words: "большие буквы регистр case" },
     { label: "settings.dict.removeFillers", words: "слова паразиты ээ мм um uh" },
-    { label: "settings.dict.voiceCommands", words: "новая строка абзац new line paragraph" },
+    { label: "settings.dict.voiceCommands", words: "новая строка абзац энтер отправить new line paragraph enter send" },
     { label: "settings.dict.replacements", words: "заменить слово replace word автозамена словарь импорт файл образец autocorrect import file sample" },
     { label: "settings.dict.vocabulary", words: "словарь фамилии импорт файл образец dictionary import file sample" },
   ]),
@@ -136,6 +138,7 @@ export const PLACES: readonly Place[] = [
     { label: "settings.dict.claude.key", words: "api ключ anthropic ии нейросеть ai" },
     { label: "settings.dict.claude.enabled", words: "anthropic ии нейросеть улучшить ai polish" },
     { label: "settings.dict.claude.preset", near: "settings.dict.claude.key", words: "стиль перевод письмо style translate" },
+    { label: "settings.dict.claude.apps", near: "settings.dict.claude.key", words: "приложение программа telegram slack vs code outlook program per app" },
   ]),
   ...inSection("transcribe", [
     { label: "settings.section.transcribe", words: "транскрибация транскрипция расшифровать аудио видео файл запись звук субтитры srt голосовое подкаст лекция mp3 mp4 речь в текст transcription audio video subtitles voice message speech to text" },

@@ -449,17 +449,17 @@ export function seed(opts: { size: number; empty: boolean }): MockDb {
   const snippets: MockSnippet[] = opts.empty
     ? []
     : [
-        ["Signature", "Best regards,\nAlex"],
-        ["Подпись", "С уважением,\nАлексей"],
+        ["Signature", "Best regards,\nAlex", "!sig"],
+        ["Подпись", "С уважением,\nАлексей", "!подпись"],
         ["Meeting notes", "Meeting {date format=\"yyyy-MM-dd\"} — {time}\n\nAttendees:\nAgenda:\n{cursor}"],
         ["SQL: recent", "SELECT * FROM clips WHERE copied_at > {date offset=\"-7d\"} ORDER BY copied_at DESC;"],
         ["Ответ клиенту", "Здравствуйте!\nСпасибо за обращение. {cursor}\n\nС уважением, команда поддержки"],
         ["New UUID", "{uuid}"],
-      ].map(([name, body], i) => ({
+      ].map(([name, body, keyword], i) => ({
         id: i + 1,
         name,
         body,
-        keyword: null,
+        keyword: keyword ?? null,
         position: i + 1,
         createdAt: t0 - (20 - i) * DAY,
         updatedAt: t0 - (10 - i) * DAY,

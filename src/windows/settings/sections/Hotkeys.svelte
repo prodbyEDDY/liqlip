@@ -43,6 +43,7 @@
 
 <Group title={t("settings.section.dictation")} desc={t(s.dictation.enabled ? "settings.dict.triggers.desc" : "settings.hotkeys.dictation.off")}>
   <Triggers />
+  <HotkeyRow action="dictationLast" />
 </Group>
 
 <KeySheetDialog bind:open={sheets} />

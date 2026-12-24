@@ -38,7 +38,7 @@ test("single text record: every SPEC §3.7 group, in order, gaps between groups"
     ["copy", "preview", "transform", "favorite", "stack", "moreFromApp", "delete"],
   );
   assert.equal(find(menu, "moreFromApp").vars.app, "Chrome");
-  assert.equal(find(menu, "transform").children.length, 17);
+  assert.equal(find(menu, "transform").children.length, 24);
   assert.deepEqual(ids(find(menu, "transform").children[0].children), ["t.upper.paste", "t.upper.copy", "t.upper.save"]);
   assert.deepEqual(ids(find(menu, "deleteRecent").children), ["recent.5", "recent.15", "recent.30", "recent.60", "recent.1440"]);
 });
@@ -229,4 +229,24 @@ test("snippet menu: Delete asks first — its chord is Delete, like a snippet ca
   const del = { code: "Delete", key: "Delete", ctrlKey: false, shiftKey: false, altKey: false, metaKey: false };
   assert.equal(chordNode(menu, del)?.id, "snippetDelete");
   assert.equal(find(menu, "snippetDelete").keys, "Del");
+});
+
+test("take from the text: only when something is found; several of a kind can go together", () => {
+  const parts = [
+    { kind: "link", text: "https://a.dev/1" },
+    { kind: "link", text: "https://b.dev/2" },
+    { kind: "code", text: "482913" },
+  ];
+  assert.ok(!ids(buildMenu({ ...base, clips: [clip()] })).includes("parts"));
+  assert.ok(!ids(buildMenu({ ...base, parts: [], clips: [clip()] })).includes("parts"));
+  const node = find(buildMenu({ ...base, parts, clips: [clip()] }), "parts");
+  assert.deepEqual(ids(node.children), ["part.link.0", "part.link.1", "part.link.all", "part.code.0"]);
+  assert.equal(node.children[2].arg, "https://a.dev/1\r\nhttps://b.dev/2");
+  assert.equal(node.children[3].gapBefore, true);
+  assert.ok(ids(buildMenu({ ...base, parts, clips: [clip({ kind: "screenshot", formats: ["png"], ocr: "done" })] })).includes("parts"));
+});
+
+test("a link with a tracking tail can go in without it", () => {
+  assert.ok(ids(buildMenu({ ...base, trackedLink: true, clips: [clip({ kind: "link" })] })).includes("pasteCleanLink"));
+  assert.ok(!ids(buildMenu({ ...base, clips: [clip({ kind: "link" })] })).includes("pasteCleanLink"));
 });

@@ -169,11 +169,11 @@ export function exeStem(exe: string): string {
 
 export type HotkeyAction = keyof HotkeySettings;
 /** The clipboard group of the Keys section. */
-export const HOTKEY_ACTIONS: readonly HotkeyAction[] = ["summon", "stackNext", "pauseToggle", "ignoreNext"];
+export const HOTKEY_ACTIONS: readonly HotkeyAction[] = ["summon", "pastePlain", "stackNext", "pauseToggle", "ignoreNext"];
 /** The "Screenshots" group (SPEC §9.1, ARCHITECTURE §18.11 slot order). */
 export const SHOT_HOTKEY_ACTIONS: readonly HotkeyAction[] = ["shotRegion", "shotScreen", "shotWindow", "shotRepeat", "shotText"];
 /** Every slot the engine registers — a chord may be used by one of them only. */
-export const ALL_HOTKEY_ACTIONS: readonly HotkeyAction[] = [...HOTKEY_ACTIONS, ...SHOT_HOTKEY_ACTIONS];
+export const ALL_HOTKEY_ACTIONS: readonly HotkeyAction[] = [...HOTKEY_ACTIONS, ...SHOT_HOTKEY_ACTIONS, "dictationLast"];
 
 const isShotAction = (a: HotkeyAction) => (SHOT_HOTKEY_ACTIONS as readonly string[]).includes(a);
 
@@ -184,7 +184,7 @@ export function hotkeyLabelKey(action: HotkeyAction): TranslationKey {
 }
 
 /** Actions whose name alone does not tell what happens. */
-const EXPLAINED: readonly HotkeyAction[] = ["stackNext", "pauseToggle", "shotRegion", "shotScreen", "shotText"];
+const EXPLAINED: readonly HotkeyAction[] = ["pastePlain", "stackNext", "pauseToggle", "shotRegion", "shotScreen", "shotText", "dictationLast"];
 
 /** i18n key of an action's one-line explanation, where it needs one. */
 export function hotkeyDescKey(action: HotkeyAction): TranslationKey | null {
@@ -204,6 +204,8 @@ export const HOTKEY_DEFAULTS: Readonly<HotkeySettings> = {
   shotWindow: "",
   shotRepeat: "",
   shotText: "",
+  dictationLast: "Alt + Shift + Z",
+  pastePlain: "",
 };
 
 const MODIFIERS = new Set(["Ctrl", "Alt", "Shift", "Super"]);
@@ -260,6 +262,8 @@ const HOTKEY_SUGGESTIONS: Readonly<Record<HotkeyAction, readonly string[]>> = {
   shotWindow: [],
   shotRepeat: [],
   shotText: [],
+  dictationLast: ["Ctrl + Alt + Shift + Z", "Alt + Shift + X", "Ctrl + Alt + D"],
+  pastePlain: [],
 };
 
 export function hotkeySuggestions(action: HotkeyAction, current: HotkeySettings, rejected: readonly string[] = [], max = 2): string[] {

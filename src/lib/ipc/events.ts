@@ -20,6 +20,7 @@ import type {
   ShotEditorPayload,
   ShotEnd,
   ShotSession,
+  SnippetExpand,
   Stack,
   DictationLevel,
   DictationPartial,
@@ -41,6 +42,7 @@ export const EVENTS = {
   pickerLayout: "picker:layout",
   captureStatus: "capture:status",
   stackChanged: "stack:changed",
+  snippetExpand: "snippet:expand",
   settingsChanged: "settings:changed",
   settingsNavigate: "settings:navigate",
   hotkeysCaptured: "hotkeys:captured",
@@ -82,6 +84,8 @@ export const onPickerLayout = (cb: (p: PickerLayout) => void) => on(EVENTS.picke
 export const onCaptureStatus = (cb: (p: CaptureStatus) => void) => on(EVENTS.captureStatus, cb);
 /** paste → picker */
 export const onStackChanged = (cb: (p: Stack) => void) => on(EVENTS.stackChanged, cb);
+/** expand → picker */
+export const onSnippetExpand = (cb: (p: SnippetExpand) => void) => on(EVENTS.snippetExpand, cb);
 /** settings → all windows */
 export const onSettingsChanged = (cb: (p: Settings) => void) => on(EVENTS.settingsChanged, cb);
 /** picker (`settings_open`) → settings */

@@ -56,7 +56,7 @@ impl Config {
 pub enum Event {
     /// After the windows exist (`picker::init`).
     Init,
-    /// Hotkey / tray / second instance. `visible` = the native window is actually shown
+    /// Hotkey / tray menu. `visible` = the native window is actually shown
     /// (a window hidden behind our back — Alt+F4 — must not turn a summon into a close).
     Summon { visible: bool },
     HoverTrigger,
@@ -201,8 +201,8 @@ impl Machine {
             (Open { mode: PickerMode::Summon, interactive: true }, Event::Summon { visible: true }) => {
                 self.close(CloseReason::Repeat, true)
             }
-            // A passive summoned shelf (Windows refused the activation — a second instance
-            // started from a shortcut holds the foreground right — or focus left during a
+            // A passive summoned shelf (Windows refused the activation,
+            // or focus left during a
             // hand-off) + the hotkey / tray again: after WM_HOTKEY or the tray click the process
             // may take the foreground, so activate it instead of closing — the user wants the
             // keyboard (W4, FIX-10). Refused again → the repeat closes it, as on an active shelf.

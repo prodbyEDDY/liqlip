@@ -35,6 +35,30 @@ pub fn local(text: &str, settings: &DictationSettings) -> String {
     rules::finish(&rules::prepare(text, settings), settings, true)
 }
 
+/// "Press enter" at the end of a dictation: the text without it, and whether to press the key.
+pub fn split_submit<'a>(text: &'a str, settings: &DictationSettings) -> (&'a str, bool) {
+    if settings.voice_commands {
+        rules::split_submit(text)
+    } else {
+        (text, false)
+    }
+}
+
+/// The settings for a text that goes into `exe`: the app may have a preset of its own, or do
+/// without Claude.
+pub fn for_app(settings: &DictationSettings, exe: &str) -> DictationSettings {
+    let name = |e: &str| e.rsplit(['\\', '/']).next().unwrap_or(e).trim().to_lowercase();
+    let mut s = settings.clone();
+    let exe = name(exe);
+    if let Some(app) = settings.polish.apps.iter().find(|a| !exe.is_empty() && name(&a.exe) == exe) {
+        match app.preset {
+            Some(preset) => s.polish.preset = preset,
+            None => s.polish.enabled = false,
+        }
+    }
+    s
+}
+
 /// Will [`run`] call the cloud for this text? (drives the `polishing` phase)
 pub fn uses_cloud(app: &AppHandle, text: &str, settings: &DictationSettings) -> bool {
     settings.polish.enabled
@@ -349,6 +373,23 @@ mod tests {
         let before = server.requests.lock().len();
         go(&server, &text, &notes);
         assert_eq!(server.requests.lock().len(), before + 1);
+    }
+
+    #[test]
+    fn an_app_has_a_preset_of_its_own_or_none() {
+        let mut s = settings();
+        s.polish.apps = vec![
+            AppPreset { exe: "Telegram.exe".into(), preset: Some(PolishPreset::Message) },
+            AppPreset { exe: "putty.exe".into(), preset: None },
+        ];
+        let of = |exe: &str| {
+            let p = for_app(&s, exe).polish;
+            (p.enabled, p.preset)
+        };
+        assert_eq!(of("C:\\Users\\x\\Telegram\\telegram.exe"), (true, PolishPreset::Message));
+        assert_eq!(of("PUTTY.EXE"), (false, PolishPreset::Code));
+        assert_eq!(of("code.exe"), (true, PolishPreset::Code));
+        assert_eq!(of(""), (true, PolishPreset::Code));
     }
 
     #[test]
