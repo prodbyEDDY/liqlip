@@ -1534,7 +1534,6 @@ export const ru: Record<TranslationKey, string> = {
   "capture.v12.done.copy": "Скопировать в буфер",
   "capture.v12.done.save": "Сохранить в папку",
   "capture.v12.done.plain": "Закончить снимок",
-  "capture.v12.settings.where.desc": "Что делают Enter и «Готово». Кнопки «Копировать» и «Сохранить» делают только своё.",
   "capture.v12.settings.selecting": "Во время выделения",
   "capture.v12.keys.take": "Взять то, что подсвечено",
   "capture.v12.keys.instant": "Держать при клике или выделении — снять сразу",

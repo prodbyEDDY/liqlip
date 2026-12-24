@@ -1535,7 +1535,6 @@ export const en = {
   "capture.v12.done.copy": "Copy to the clipboard",
   "capture.v12.done.save": "Save to the folder",
   "capture.v12.done.plain": "Finish the shot",
-  "capture.v12.settings.where.desc": "What Enter and “Done” do. The Copy and Save buttons do only that one thing.",
   "capture.v12.settings.selecting": "While selecting",
   "capture.v12.keys.take": "Take what is highlighted",
   "capture.v12.keys.instant": "Hold while clicking or dragging — shoot at once",
