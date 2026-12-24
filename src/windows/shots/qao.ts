@@ -129,6 +129,9 @@ export function createQao(state: QaoState, api: QaoApi) {
   /** Grow at once (the stack is anchored at the bottom, the window grows upward); shrink after
    *  the leaving card's animation so nothing is cut by the window's top edge. */
   function relayout(grow: boolean): void {
+    // an element removed from under the pointer never gets `pointerleave`: the hover left on an
+    // empty stack would keep the next card forever
+    if (!state.items.length) state.hovered = false;
     cancelShrink?.();
     cancelShrink = null;
     const h = stackHeight(state.items.length);

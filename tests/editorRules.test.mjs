@@ -78,7 +78,9 @@ test("rule 2: three arrows in a row without touching a key", () => {
   // the text tool too: committing a text keeps Text (LT switched to Select, П-5)
   let t = run(fresh("text"), [down(10, 10), up(10, 10), { type: "text", value: "one" }, down(200, 200), up(200, 200)]);
   assert.equal(t.tool, "text");
-  assert.ok(t.text, "the second click started a second text");
+  assert.equal(t.text, null, "the click outside only finishes the text (v1.2): the keys work again");
+  t = run(t, [down(200, 200), up(200, 200)]);
+  assert.ok(t.text, "the next click starts a second text");
   t = run(t, [{ type: "text", value: "two" }, { type: "escape" }]);
   assert.deepEqual(
     t.doc.objects.map((o) => o.text),
@@ -168,7 +170,7 @@ test("rule 5: with the pen and Ctrl held a drag on a stroke MOVES it; Ctrl relea
 
 test("rule 5: cursor — crosshair for a tool; move / outline over an object with Ctrl or Select", () => {
   let s = run(fresh("rect"), drag(100, 100, 300, 300));
-  s = run(s, [move(100, 200)]);
+  s = run(s, [move(100, 160)]);
   assert.equal(I.cursorFor(s), "crosshair", "a drawing tool over an object: still crosshair");
   assert.equal(s.hover, null, "no hover outline while drawing");
   s = run(s, [{ type: "mods", mods: { ...NO, ctrl: true } }]);
@@ -433,18 +435,18 @@ test("Esc ladder: gesture → text → selection → Select tool → nothing lef
   let s = run(fresh("rect"), [drag(0, 0, 50, 50), { type: "tool", tool: "select" }, down(0, 25), up(0, 25), { type: "tool", tool: "rect" }]);
   s = run(s, [{ type: "tool", tool: "select" }, down(0, 25), up(0, 25), { type: "tool", tool: "rect" }]);
   s = run(s, [down(100, 100), move(150, 150)]);
-  let r = I.escapeStep(s);
+  let r = I.escapeStep(s, env());
   assert.ok(r.handled && !r.state.gesture && r.state.doc.objects.length === 1, "1: gesture cancelled");
   s = run(r.state, [{ type: "tool", tool: "text" }, down(300, 300), up(300, 300), { type: "text", value: "x" }]);
-  r = I.escapeStep(s);
+  r = I.escapeStep(s, env());
   assert.ok(r.handled && !r.state.text && r.state.doc.objects.length === 2, "2: text committed");
   s = run(r.state, [{ type: "tool", tool: "select" }, down(0, 25), up(0, 25), { type: "tool", tool: "rect" }]);
   s = { ...s, sel: [s.doc.objects[0].id] };
-  r = I.escapeStep(s);
+  r = I.escapeStep(s, env());
   assert.ok(r.handled && r.state.sel.length === 0 && r.state.tool === "rect", "3: selection cleared");
-  r = I.escapeStep(r.state);
+  r = I.escapeStep(r.state, env());
   assert.ok(r.handled && r.state.tool === "select", "4: Select tool");
-  r = I.escapeStep(r.state);
+  r = I.escapeStep(r.state, env());
   assert.equal(r.handled, false, "5: nothing to unwind — the host decides");
 });
 
@@ -552,7 +554,8 @@ test("the properties bar: what applies to the current tool / selection", () => {
   assert.deepEqual(I.propsFor(fresh("rect")), ["color", "size", "fill", "round"]);
   assert.deepEqual(I.propsFor(fresh("arrow")), ["color", "size", "arrowStyle"]);
   assert.deepEqual(I.propsFor(fresh("text")), ["color", "size", "textStyle"]);
-  assert.deepEqual(I.propsFor(fresh("redact")), ["color", "size", "redactMode"]);
+  assert.deepEqual(I.propsFor(fresh("redact")), ["color", "redactMode"], "a solid bar has no strength");
+  assert.deepEqual(I.propsFor(run(fresh("redact"), [key("KeyB", { shift: true })])), ["size", "redactMode"], "pixels have no colour");
   assert.deepEqual(I.propsFor(fresh("spotlight")), ["spotShape"]);
   assert.deepEqual(I.propsFor(fresh("select")), []);
   assert.equal(I.propTarget(fresh("select")), null);

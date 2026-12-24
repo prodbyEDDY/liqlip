@@ -900,7 +900,6 @@ export const ru: Record<TranslationKey, string> = {
   "editor.target.last": "Меняет последний объект",
   "editor.target.selection": "Выделено: {n}",
   "editor.target.none": "Выберите инструмент или выделите объект",
-  "editor.crop.hint": "Enter — применить · Esc — отменить · C — вся картинка",
   "editor.color.presets": "Готовые цвета",
   "editor.color.red": "Красный",
   "editor.color.orange": "Оранжевый",
@@ -946,7 +945,6 @@ export const ru: Record<TranslationKey, string> = {
   "editor.keys.copy": "Скопировать картинку",
   "editor.keys.saveAs": "Сохранить как…",
   "editor.keys.pin": "Закрепить на экране",
-  "editor.keys.paste": "Вставить картинку",
   "editor.keys.esc": "Шаг назад: жест, текст, выделение, инструмент",
   "editor.keys.help": "Этот список",
   "editor.action.copy": "Копировать",
@@ -1639,5 +1637,16 @@ export const ru: Record<TranslationKey, string> = {
   // <<< screenshot capture round v1.2
 
   // >>> screenshot editor round v1.2: editor.v12.*
+  "editor.v12.crop.apply": "Обрезать",
+  "editor.v12.crop.full": "Вся картинка",
+  "editor.v12.moreColors": "Другие цвета",
+  "editor.v12.last.move": "поправить",
+  "editor.v12.last.remove": "убрать",
+  "editor.v12.keys.hold": "Пока рисуете: сдвинуть объект",
+  "editor.v12.keys.paste": "Вставить картинку или скопированные объекты",
+  "editor.v12.toast.restored": "Несохранённая правка восстановлена",
+  "editor.v12.toast.pasteBig": "Картинка слишком большая для вставки",
+  "editor.v12.toast.pasteBad": "Не удалось вставить картинку",
+  "editor.v12.qao.hint": "Тяните в чат · клик — править",
   // <<< screenshot editor round v1.2
 };

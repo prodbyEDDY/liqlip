@@ -56,6 +56,25 @@
   let back = 1;
   let opacity = $state(1);
 
+  /** The tooltip with the gestures teaches once: whoever has zoomed a pin gets no bubble over the
+   *  picture every time the mouse rests on it. */
+  const LEARNED = "liqlip.pin.learned";
+  let learned = $state(false);
+  try {
+    learned = localStorage.getItem(LEARNED) === "1";
+  } catch {
+    /* blocked storage: the hint stays */
+  }
+  function learn(): void {
+    if (learned) return;
+    learned = true;
+    try {
+      localStorage.setItem(LEARNED, "1");
+    } catch {
+      /* as above */
+    }
+  }
+
   /** The picture box, logical px: the window minus the bleed (Tauri), or the scaled picture
    *  inside the page (browser preview). */
   const box = $derived.by(() => {
@@ -175,7 +194,7 @@
   // ── actions ───────────────────────────────────────────────────────────────
   type Cmd = "copy" | "edit" | "saveAs" | "close";
   const ITEMS: { cmd: Cmd; label: TranslationKey; icon: IconName; keys?: string }[] = [
-    { cmd: "copy", label: "pin.copy", icon: "copy" },
+    { cmd: "copy", label: "pin.copy", icon: "copy", keys: "Ctrl+C" },
     { cmd: "edit", label: "pin.edit", icon: "edit" },
     { cmd: "saveAs", label: "pin.saveAs", icon: "download" },
     { cmd: "close", label: "pin.close", icon: "x", keys: "Esc" },
@@ -249,6 +268,7 @@
     if (status !== "ready" || menu) return;
     const px = wheelPixels(e.deltaY, e.deltaMode);
     if (px === 0) return;
+    learn();
     if (e.ctrlKey) {
       opacity = fadeBy(opacity, px);
       flash(t("pin.opacity", { value: Math.round(opacity * 100) }));
@@ -297,6 +317,9 @@
     if (e.code === "Escape") {
       e.preventDefault();
       void close();
+    } else if (e.code === "KeyC" && (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey) {
+      e.preventDefault();
+      void run("copy");
     }
   }
 </script>
@@ -315,7 +338,7 @@
   <main
     class="stage"
     style:--bleed="{PIN_BLEED}px"
-    title={status === "ready" && !menu ? t("pin.hint") : undefined}
+    title={status === "ready" && !menu && !learned ? t("pin.hint") : undefined}
     aria-label={t("pin.label")}
     onmousedown={onMouseDown}
     onwheel={onWheel}

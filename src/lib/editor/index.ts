@@ -39,8 +39,10 @@
 // EditorApi (bind:this):
 //   handleKey(e: KeyboardEvent): boolean · escape(): boolean · hasObjects(): boolean ·
 //   dirty(): boolean · doc(): AnnotDoc · exportRGBA(rect: Rect): Promise<{width, height, data}> ·
-//   setTool(t: ToolId): void · tool(): ToolId · markSaved(): void (additive: dirty → false)
-// Props: base, doc, mode, clip?, onchange?, onintent?, state? (additive: the shared store).
+//   setTool(t: ToolId): void · tool(): ToolId · markSaved(saved?: AnnotDoc): void (additive: dirty → false)
+//   settle(): void (additive: finish typed text and a drawn crop before reading doc()/dirty())
+//   restore(d: AnnotDoc): void (additive: unsaved work back as one undoable step)
+// Props: base, doc, mode, clip?, onchange?, onintent?, onpastefail?, state? (additive: the shared store).
 // Store (`createEditorState()`): tool, busy, typing, canUndo/canRedo, dirty, zoom, cheatsheet,
 //   setTool(), setProp(), undo(), redo(), viewAction('fit'|'actual'|'in'|'out') (window mode).
 export { default as Editor } from "./Editor.svelte";

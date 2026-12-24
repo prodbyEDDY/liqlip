@@ -1,5 +1,6 @@
 // Zoom and pan of the editor window (SPEC §9.3 "Масштаб и панорама"): screen = source × z + t
-// (CSS px of the canvas box). Fit by default; Ctrl+wheel / Ctrl+= / Ctrl+- step through fixed
+// (CSS px of the canvas box). 100 % = one picture px on one DEVICE px, so a screenshot is as sharp
+// and as big as it was on the screen: at a monitor scale `dpr` that is z = 1 / dpr. Fit by default; Ctrl+wheel / Ctrl+= / Ctrl+- step through fixed
 // zoom levels around the pointer; Ctrl+0 fits, Ctrl+1 is 100 %. Pure, node-tested
 // (tests/editorView.test.mjs). The overlay host has no zoom: z = canvas width / frame width.
 import type { Pt, Rect } from "./doc";
@@ -17,10 +18,10 @@ export const ZOOM_MAX = ZOOM_STEPS[ZOOM_STEPS.length - 1];
 export const FIT_MARGIN = 24;
 
 /** Fit `content` into a `cw × ch` box, centred; never above 100 % (no blurry upscaling). */
-export function fitView(content: Rect, cw: number, ch: number, margin = FIT_MARGIN): View {
+export function fitView(content: Rect, cw: number, ch: number, margin = FIT_MARGIN, dpr = 1): View {
   const aw = Math.max(1, cw - margin * 2),
     ah = Math.max(1, ch - margin * 2);
-  const z = Math.max(ZOOM_MIN, Math.min(1, aw / Math.max(1, content.w), ah / Math.max(1, content.h)));
+  const z = Math.max(ZOOM_MIN / dpr, Math.min(1 / dpr, aw / Math.max(1, content.w), ah / Math.max(1, content.h)));
   return centered(content, z, cw, ch);
 }
 
@@ -38,10 +39,15 @@ export function toScreen(v: View, p: Pt): Pt {
 }
 
 /** Zoom to `z` keeping the screen point `(sx, sy)` over the same source point. */
-export function zoomAt(v: View, z: number, sx: number, sy: number): View {
-  const nz = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, z));
+export function zoomAt(v: View, z: number, sx: number, sy: number, dpr = 1): View {
+  const nz = Math.max(ZOOM_MIN / dpr, Math.min(ZOOM_MAX / dpr, z));
   const [px, py] = toSource(v, sx, sy);
   return { z: nz, tx: sx - px * nz, ty: sy - py * nz };
+}
+
+/** The picture's corner on a whole device pixel: at 100 % every picture px is one screen px. */
+export function snapView(v: View, dpr: number): View {
+  return { z: v.z, tx: Math.round(v.tx * dpr) / dpr, ty: Math.round(v.ty * dpr) / dpr };
 }
 
 /** The next fixed zoom level up (`dir > 0`) or down. */

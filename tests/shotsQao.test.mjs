@@ -380,3 +380,20 @@ test("errorCode reads the machine code of a rejection", () => {
   assert.equal(errorCode("weird"), "unknown");
   assert.equal(errorCode(undefined), "unknown");
 });
+
+test("closing the last card under the pointer forgets the hover: the next card expires (v1.2)", () => {
+  const h = harness({}, { timeout: 1 });
+  h.qao.add(added(1));
+  h.qao.enter();
+  h.qao.act("clip:1", "close"); // the × is under the pointer; its card leaves without `pointerleave`
+  h.qao.add(added(2)); // taken without a session (a full screen shot): nothing else resets the hover
+  h.advance(1200);
+  assert.equal(h.state.items.length, 0);
+  // with cards left the pointer is still over the stack: they keep waiting
+  h.qao.add(added(3));
+  h.qao.add(added(4));
+  h.qao.enter();
+  h.qao.act("clip:4", "close");
+  h.advance(3000);
+  assert.deepEqual(h.keys(), ["clip:3"]);
+});

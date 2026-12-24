@@ -134,7 +134,7 @@ function blurPreview(ctx: Ctx, o: Extract<EdObject, { kind: "redact" }>, doc: Ed
   t.filter = `blur(${sigma}px)`;
   t.drawImage(base, gx, gy, gw, gh, 0, 0, gw, gh);
   ctx.beginPath();
-  ctx.rect(o.r.x, o.r.y, o.r.w, o.r.h);
+  ctx.rect(pr.x, pr.y, pr.w, pr.h);
   ctx.clip();
   ctx.drawImage(tile, gx, gy);
 }
@@ -188,15 +188,14 @@ function drawObject(ctx: Ctx, o: EdObject, doc: EdDoc, env: RenderEnv, numbers: 
     case "redact": {
       if (o.mode === "solid") {
         ctx.fillStyle = o.color;
-        ctx.fillRect(o.r.x, o.r.y, o.r.w, o.r.h);
+        // whole pixels: a fractional edge would let a fringe of what is hidden through
+        const r = pixelRect(o.r);
+        ctx.fillRect(r.x, r.y, r.w, r.h);
       } else if (o.mode === "blur" && env.live?.has(o.id)) {
         blurPreview(ctx, o, doc, env.base);
       } else {
         const fx = env.effects.get(env.base, o.r, o.mode, o.size, unit, doc.w, doc.h);
         if (fx) {
-          ctx.beginPath();
-          ctx.rect(o.r.x, o.r.y, o.r.w, o.r.h);
-          ctx.clip();
           ctx.imageSmoothingEnabled = o.mode !== "pixelate";
           ctx.drawImage(fx.tile, fx.at.x, fx.at.y);
         }
@@ -275,11 +274,10 @@ function drawObject(ctx: Ctx, o: EdObject, doc: EdDoc, env: RenderEnv, numbers: 
       ctx.fillStyle = contrastInk(o.color);
       ctx.font = `700 ${r * (n.length > 2 ? 0.8 : n.length > 1 ? 0.95 : 1.1)}px ${TEXT_FONT}`;
       ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
+      ctx.textBaseline = "alphabetic";
       const m = ctx.measureText(n);
       // optical centre: the ink box of the digits, not the em box
       const dy = (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2;
-      ctx.textBaseline = "alphabetic";
       ctx.fillText(n, o.at[0], o.at[1] + dy);
       break;
     }
@@ -294,21 +292,34 @@ function drawObject(ctx: Ctx, o: EdObject, doc: EdDoc, env: RenderEnv, numbers: 
   ctx.restore();
 }
 
-/** Paint every object of `doc` (source px under the current transform). */
-export function drawDoc(ctx: Ctx, doc: EdDoc, env: RenderEnv): void {
+/** Index where the spotlights' common dimming is painted: the first object above the "hide" layer. */
+const dimAt = (objects: readonly EdObject[]): number => objects.findIndex((o) => o.kind !== "redact");
+
+/** Paint the objects `from…to` of `doc` (all by default; source px under the current transform). */
+export function drawDoc(ctx: Ctx, doc: EdDoc, env: RenderEnv, from = 0, to = doc.objects.length): void {
   const numbers = counterNumbers(doc.objects);
-  let spotsDone = false;
-  for (const o of doc.objects) {
-    if (!spotsDone && o.kind !== "redact") {
+  const dim = dimAt(doc.objects);
+  for (let i = from; i < to; i++) {
+    if (i === dim) {
       drawSpotlights(
         ctx,
         doc.objects.filter((x): x is Extract<EdObject, { kind: "spotlight" }> => x.kind === "spotlight"),
         env.area,
       );
-      spotsDone = true;
     }
-    drawObject(ctx, o, doc, env, numbers);
+    drawObject(ctx, doc.objects[i], doc, env, numbers);
   }
+}
+
+/**
+ * How many objects at the bottom of the stack a live gesture can't change — they (and the
+ * picture under them) are painted once and reused while the gesture runs. A live spotlight
+ * changes the common dimming, which lies under everything but the "hide" plates.
+ */
+export function stillCount(objects: readonly EdObject[], live: ReadonlySet<string>): number {
+  const i = objects.findIndex((o) => live.has(o.id));
+  if (i < 0) return objects.length;
+  return objects.some((o) => o.kind === "spotlight" && live.has(o.id)) ? Math.min(i, dimAt(objects)) : i;
 }
 
 // ── chrome (separate canvas) ─────────────────────────────────────────────────
