@@ -17,6 +17,7 @@ use tauri::AppHandle;
 
 /// `setup()`, after the windows exist.
 pub fn init(app: &AppHandle) {
+    overlay::init(app);
     engine::init(app);
     session::init(app);
     triggers::init(app);

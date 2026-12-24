@@ -26,7 +26,7 @@ use geometry::{Dock, Mon, Rect};
 use machine::{Config, Effect, Event, Machine, Phase};
 use parking_lot::{Condvar, Mutex};
 use std::collections::VecDeque;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicIsize, AtomicU64, Ordering};
 use std::sync::{mpsc, OnceLock};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Manager, PhysicalPosition, PhysicalSize, WebviewWindow, WindowEvent};
@@ -58,7 +58,6 @@ static PICKER: OnceLock<Picker> = OnceLock::new();
 pub(crate) struct Hwnds {
     pub picker: Hwnd,
     pub hud: Hwnd,
-    pub settings: Hwnd,
     /// The capture overlay (W5/W6-A, §18.2; 0 if it failed to build). A trigger hides the shelf
     /// before the overlay shows; should the shelf be summoned over an open overlay, a click on
     /// the overlay is a click outside (not an own dialog) and the overlay is never the window
@@ -66,13 +65,32 @@ pub(crate) struct Hwnds {
     pub capture: Hwnd,
 }
 
+/// Settings window HWND (0 until built on demand; registered by `lib.rs::build_settings_window`).
+static SETTINGS_HWND: AtomicIsize = AtomicIsize::new(0);
+
+pub(crate) fn register_settings_hwnd(h: Hwnd) {
+    SETTINGS_HWND.store(h, Ordering::Relaxed);
+}
+
 impl Hwnds {
     pub fn is_ours(&self, h: Hwnd) -> bool {
-        h == self.picker || h == self.hud || h == self.settings || (h != 0 && h == self.capture)
+        let settings = SETTINGS_HWND.load(Ordering::Relaxed);
+        h == self.picker
+            || h == self.hud
+            || (settings != 0 && h == settings)
+            || (h != 0 && h == self.capture)
     }
 }
 
 static HWNDS: OnceLock<Hwnds> = OnceLock::new();
+
+#[derive(Default)]
+struct SettingsBuild {
+    building: bool,
+    pending_section: Option<String>,
+}
+
+static SETTINGS_BUILD: Mutex<SettingsBuild> = Mutex::new(SettingsBuild { building: false, pending_section: None });
 
 fn hwnd_of(app: &AppHandle, label: &str) -> Hwnd {
     app.get_webview_window(label)
@@ -100,9 +118,12 @@ pub fn init(app: &AppHandle) {
     let _ = HWNDS.set(Hwnds {
         picker: hwnd_of(app, events::PICKER),
         hud: hwnd_of(app, events::HUD),
-        settings: hwnd_of(app, events::SETTINGS),
         capture: hwnd_of(app, events::CAPTURE),
     });
+    let sh = hwnd_of(app, events::SETTINGS);
+    if sh != 0 {
+        register_settings_hwnd(sh);
+    }
     let cfg = config_of(&settings::get(app));
     let _ = PICKER.set(Picker {
         state: Mutex::new(Shared { m: Machine::new(cfg), dock: None, target: None, restore_to: None, disarm_seq: 0 }),
@@ -161,10 +182,54 @@ pub fn close(app: &AppHandle, restore_focus: bool) {
 }
 
 /// Show + activate the settings window, optionally on a section (`settings:navigate`).
-/// Closes an open shelf first (always-on-top, it would cover settings). Used by
+/// Closes an open shelf first (always-on-top, it would cover settings). Builds the window
+/// on demand on a worker thread if it was not pre-created (onboarding already done). Used by
 /// `settings_open`, the tray and the first-run onboarding (`setup()` step 10).
 pub fn show_settings(app: &AppHandle, section: Option<&str>) {
     let section = section.map(str::to_string);
+    if app.get_webview_window(events::SETTINGS).is_some() {
+        present_settings(app, section, true);
+        return;
+    }
+    let spawn = {
+        let mut st = SETTINGS_BUILD.lock();
+        st.pending_section = section.clone();
+        if st.building {
+            false
+        } else {
+            st.building = true;
+            true
+        }
+    };
+    if !spawn {
+        return;
+    }
+    let app2 = app.clone();
+    let initial = section;
+    let r = std::thread::Builder::new().name("liqlip-settings-window".into()).spawn(move || {
+        let built = crate::build_settings_window(&app2, initial.as_deref());
+        let latest = {
+            let mut st = SETTINGS_BUILD.lock();
+            st.building = false;
+            st.pending_section.take()
+        };
+        match built {
+            Ok(_) => {
+                // Initial URL already opens `initial`; only emit `settings:navigate` if a
+                // second request asked for a different section while building.
+                let emit = latest.as_ref().is_some() && latest != initial;
+                present_settings(&app2, latest, emit);
+            }
+            Err(e) => logx::warn("picker", &format!("settings build: {e}")),
+        }
+    });
+    if let Err(e) = r {
+        SETTINGS_BUILD.lock().building = false;
+        logx::warn("picker", &format!("settings build thread: {e}"));
+    }
+}
+
+fn present_settings(app: &AppHandle, section: Option<String>, emit_navigate: bool) {
     let app2 = app.clone();
     let r = app.run_on_main_thread(move || {
         run_event(&app2, Event::ShowSettings);
@@ -182,8 +247,10 @@ pub fn show_settings(app: &AppHandle, section: Option<&str>) {
         if h != 0 && !win::set_foreground(h) {
             logx::warn("picker", "settings: foreground refused (taskbar button flashes)");
         }
-        if let Some(s) = section {
-            events::settings_navigate(&app2, &s);
+        if emit_navigate {
+            if let Some(s) = section {
+                events::settings_navigate(&app2, &s);
+            }
         }
     });
     if let Err(e) = r {

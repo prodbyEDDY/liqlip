@@ -45,18 +45,26 @@ static SESSION: AtomicBool = AtomicBool::new(false);
 static STOPPED: AtomicBool = AtomicBool::new(false);
 static WANT: Mutex<Want> = Mutex::new(Want { triggers: Vec::new(), recording: None });
 static SYNC: Mutex<()> = Mutex::new(());
+static START: Mutex<()> = Mutex::new(());
+static APP: OnceLock<AppHandle> = OnceLock::new();
 static JOBS: OnceLock<mpsc::Sender<Job>> = OnceLock::new();
 static CANCELS: AtomicU64 = AtomicU64::new(0);
 static RECORDINGS: AtomicU64 = AtomicU64::new(0);
 static HELD_MS: AtomicU64 = AtomicU64::new(0);
 
-/// Install what `settings.dictation.triggers` needs and follow settings changes.
-pub fn init(app: &AppHandle) {
+/// Spawn the trigger job + session worker threads on first real use (dictation enabled,
+/// session active, or trigger recorder started), so disabled dictation costs zero threads.
+fn ensure_started() -> Option<&'static mpsc::Sender<Job>> {
+    if let Some(tx) = JOBS.get() {
+        return Some(tx);
+    }
+    let _guard = START.lock();
+    if let Some(tx) = JOBS.get() {
+        return Some(tx);
+    }
+    let app = APP.get()?;
     let (jobs_tx, jobs) = mpsc::channel::<Job>();
     let (calls_tx, calls) = mpsc::channel::<Call>();
-    if JOBS.set(jobs_tx).is_err() {
-        return;
-    }
     let (a, b) = (app.clone(), app.clone());
     let spawned = std::thread::Builder::new()
         .name("liqlip-dictation-jobs".into())
@@ -64,9 +72,21 @@ pub fn init(app: &AppHandle) {
         .and_then(|_| std::thread::Builder::new().name("liqlip-dictation-trigger".into()).spawn(move || run_calls(&b, calls)));
     if let Err(e) = spawned {
         logx::warn("dictation", &format!("trigger threads: {e}"));
+        return None;
+    }
+    let _ = JOBS.set(jobs_tx);
+    JOBS.get()
+}
+
+/// Install what `settings.dictation.triggers` needs and follow settings changes.
+pub fn init(app: &AppHandle) {
+    if APP.set(app.clone()).is_err() {
         return;
     }
-    follow(&settings::get(app).dictation);
+    let current = settings::get(app).dictation;
+    if current.enabled {
+        follow(&current);
+    }
     settings::subscribe(app, |old, new| {
         if old.dictation.enabled != new.dictation.enabled || old.dictation.triggers != new.dictation.triggers {
             follow(&new.dictation);
@@ -77,6 +97,9 @@ pub fn init(app: &AppHandle) {
 /// While a session is active Escape is swallowed and cancels it.
 pub fn set_session_active(active: bool) {
     if SESSION.swap(active, Ordering::SeqCst) != active {
+        if active {
+            let _ = ensure_started();
+        }
         schedule(Job::Sync); // Escape needs the keyboard hook even if no trigger does
     }
 }
@@ -102,11 +125,16 @@ fn schedule(job: Job) {
 }
 
 fn follow(d: &DictationSettings) {
-    WANT.lock().triggers = if d.enabled {
+    let triggers: Vec<_> = if d.enabled {
         d.triggers.iter().filter_map(|t| Some((Trigger::parse(&t.input)?, t.mode))).collect()
     } else {
         Vec::new()
     };
+    let need = !triggers.is_empty();
+    WANT.lock().triggers = triggers;
+    if need {
+        let _ = ensure_started();
+    }
     schedule(Job::Sync);
 }
 
@@ -226,11 +254,14 @@ pub fn check_settings(prev: &Settings, next: &mut Settings, errors: &mut Vec<Set
 /// Record a key, chord or mouse button → `dictation:trigger_captured`.
 #[tauri::command]
 pub async fn dictation_trigger_record(app: AppHandle, on: bool) -> Result<(), String> {
-    let _ = app;
+    let _ = APP.set(app);
     tauri::async_runtime::spawn_blocking(move || {
         if !on {
             end_recording();
             return Ok(());
+        }
+        if ensure_started().is_none() {
+            return Err("failed: trigger threads".into());
         }
         hotkeys::mute(true);
         WANT.lock().recording = Some(RECORDINGS.fetch_add(1, Ordering::SeqCst) + 1);
