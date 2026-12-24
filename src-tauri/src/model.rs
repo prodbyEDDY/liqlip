@@ -345,6 +345,25 @@ pub struct SnippetInput {
     pub keyword: Option<String>,
 }
 
+/// `snippet:expand`: the keyword of `snippet` was typed; the shelf's webview fills in the
+/// placeholders and answers with `snippet_expand` and the same `token`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SnippetExpand {
+    pub token: u64,
+    pub snippet: Snippet,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SnippetExpandRequest {
+    pub token: u64,
+    pub text: String,
+    /// ← presses after the insertion (`{cursor}`)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub caret_back: Option<u32>,
+}
+
 // ── §9.3 Feed queries ───────────────────────────────────────────────────────
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
@@ -548,6 +567,9 @@ pub struct HotkeySettings {
     /// bound only while dictation is on
     #[serde(default = "crate::settings::default_dictation_last")]
     pub dictation_last: String,
+    /// paste the clipboard without formatting, in any window — `""`
+    #[serde(default)]
+    pub paste_plain: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

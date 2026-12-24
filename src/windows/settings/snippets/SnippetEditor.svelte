@@ -10,6 +10,8 @@
   import type { Snippet } from "$lib/ipc/types";
   import { getLocale, t, type TranslationKey } from "$lib/i18n/index.svelte";
   import { expandSnippet, parseSnippet } from "$lib/snippets/expand";
+  import KeywordField from "$lib/snippets/KeywordField.svelte";
+  import type { KeywordIssue } from "$lib/snippets/keyword";
   import { scrollFade } from "$lib/scrollFade";
   import { formatCount, SNIPPET_NAME_MAX, snippetSaveName, validateSnippetBody, validateSnippetName } from "../logic";
   import BodyEditor from "./BodyEditor.svelte";
@@ -29,6 +31,9 @@
   let name = $state(snippet.name);
   // svelte-ignore state_referenced_locally
   let body = $state(snippet.body);
+  // svelte-ignore state_referenced_locally
+  let keyword = $state(snippet.keyword ?? "");
+  let keywordIssue = $state<KeywordIssue | null>(null);
   let saveState = $state<"idle" | "saving" | "saved" | "error">("idle");
   let saveError = $state<string | null>(null);
   let dirty = false;
@@ -69,6 +74,8 @@
   let savedName = snippet.name;
   // svelte-ignore state_referenced_locally
   let savedBody = snippet.body;
+  // svelte-ignore state_referenced_locally
+  let savedKeyword = snippet.keyword;
   /** One save at a time: an edit made while a save is in flight is saved right after it
    *  (two parallel `snippet_save` calls could land out of order). */
   let inflight: Promise<void> | null = null;
@@ -82,8 +89,10 @@
     if (!dirty || bodyIssue) return;
     dirty = false;
     const saveName = snippetSaveName(name, savedName);
-    // Only the name changed and it is not valid: nothing to save (the field shows why).
-    if (saveName === savedName && body === savedBody) {
+    // The same for a keyword that can't be one: the last good one stays.
+    const saveKeyword = keywordIssue ? savedKeyword : keyword.trim() || null;
+    // Only an invalid field changed: nothing to save (the field shows why).
+    if (saveName === savedName && body === savedBody && saveKeyword === savedKeyword) {
       saveState = "idle";
       return;
     }
@@ -91,9 +100,10 @@
     const run = (async () => {
       const sentBody = body;
       try {
-        const saved = await snippetSave({ id: snippet.id, name: saveName, body: sentBody, keyword: snippet.keyword });
+        const saved = await snippetSave({ id: snippet.id, name: saveName, body: sentBody, keyword: saveKeyword });
         savedName = saved.name;
         savedBody = sentBody;
+        savedKeyword = saved.keyword;
         onSaved(saved);
         saveState = dirty ? "idle" : "saved";
         saveError = null;
@@ -151,6 +161,8 @@
     />
     {#if nameError}<p class="msg" id="{ids}-ne" role="alert"><Ico name="warning" size={14} />{nameError}</p>{/if}
   </div>
+
+  <KeywordField bind:value={keyword} bind:issue={keywordIssue} snippetId={snippet.id} size="lg" oninput={schedule} onblur={() => void save()} />
 
   <div class="field">
     <label class="field__label" for="{ids}-body">{t("settings.snippets.body")}</label>

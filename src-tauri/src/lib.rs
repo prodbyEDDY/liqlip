@@ -8,6 +8,7 @@ mod capture;
 mod content;
 mod dictation;
 mod events;
+mod expand;
 mod fsx;
 mod hotkeys;
 mod i18n_native;
@@ -141,6 +142,9 @@ pub fn run() {
             // 7a. Dictation (v1.2): after the windows (its overlay) and the store exist.
             dictation::init(&handle);
 
+            // 7b. Snippets by keyword: after the store and the shelf (it fills in placeholders).
+            expand::init(&handle);
+
             // 8. Tray.
             tray::build(&handle)?;
 
@@ -196,6 +200,7 @@ pub fn run() {
             store::commands::snippet_delete,
             store::commands::snippet_mark_used,
             store::commands::snippet_move,
+            expand::snippet_expand,
             store::commands::apps_list,
             store::commands::storage_stats,
             // paste (W1-C)
@@ -301,6 +306,7 @@ pub fn run() {
             // W1-B: RemoveClipboardFormatListener + stop the capture threads.
             capture::stop();
             dictation::stop(app);
+            expand::stop();
             if let Some(win) = app.get_webview_window(events::SETTINGS) {
                 // The process ends after this callback: give the write a moment, never hang.
                 save_settings_bounds(&win, Some(EXIT_SAVE_WAIT));

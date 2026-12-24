@@ -102,7 +102,7 @@ pub(crate) fn insert(app: &AppHandle, r: &Request<'_>) -> Outcome {
     Outcome::NotInserted { copied: missed(true) }
 }
 
-enum Delivery {
+pub(super) enum Delivery {
     Ok,
     Cancelled,
     Missed(Miss),
@@ -138,7 +138,7 @@ fn destination(app: &AppHandle, started_in: isize) -> Option<Target> {
 }
 
 /// `None` = could not even start this way (the clipboard is busy, or would be lost): type.
-fn paste(app: &AppHandle, target: &Target, r: &Request<'_>, careful: bool) -> Option<Delivery> {
+pub(super) fn paste(app: &AppHandle, target: &Target, r: &Request<'_>, careful: bool) -> Option<Delivery> {
     let kept = if r.restore_clipboard {
         match keep::take_previous() {
             Ok(k) => Some(k),
@@ -179,7 +179,7 @@ fn paste(app: &AppHandle, target: &Target, r: &Request<'_>, careful: bool) -> Op
     })
 }
 
-fn type_text(target: &Target, r: &Request<'_>, typed_some: &mut bool) -> Delivery {
+pub(super) fn type_text(target: &Target, r: &Request<'_>, typed_some: &mut bool) -> Delivery {
     #[cfg(windows)]
     {
         let layout = input::foreground_layout(target.hwnd);

@@ -283,6 +283,9 @@
   }
   .meta__fact {
     flex: 0 0 auto;
+    max-width: 60%;
+    overflow: hidden;
+    text-overflow: ellipsis;
     font-size: var(--text-meta);
     font-variant-numeric: tabular-nums;
     white-space: nowrap;

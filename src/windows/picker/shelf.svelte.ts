@@ -21,6 +21,7 @@ import {
   pickerMakeInteractive,
   pickerTarget,
   settingsGet,
+  snippetExpand,
   snippetsList,
   stackGet,
 } from "$lib/ipc/commands";
@@ -31,6 +32,7 @@ import {
   onPickerLayout,
   onPickerOpen,
   onSettingsChanged,
+  onSnippetExpand,
   onStackChanged,
 } from "$lib/ipc/events";
 import { errorCode, errorMessage } from "$lib/ipc/errors";
@@ -46,6 +48,7 @@ import type {
   PickerLayout,
   PickerOpen,
   Settings,
+  SnippetExpand,
   Stack,
   TargetInfo,
 } from "$lib/ipc/types";
@@ -58,6 +61,7 @@ import { view } from "./view.svelte";
 import { buildPills, cyclePill, folderIdOf, folderPillId, orderOf, pillFilter, type Pill, type PillId } from "./pills";
 import { extractChips, filterForWord, mergeFilters, parseQuery, type ParsedQuery, type SuggestContext, type Suggestion } from "./query";
 import { setInput } from "$lib/motion/input";
+import { expandNow } from "./overlays/snippetText";
 import { searchTerms } from "./highlight";
 import { swapLayout } from "./layoutSwap";
 import { indexAfterRemoval, navGrid, navigate, rangeBetween, type NavDir } from "./gridNav";
@@ -225,6 +229,7 @@ class Shelf {
         this.#stackSynced = true;
       }),
       onSettingsChanged((s) => this.#onSettings(s)),
+      onSnippetExpand((p) => void this.#expandSnippet(p)),
     ]);
     // A cursor of another order (e.g. favoritesFirst flipped between pages) is rejected by
     // the store with `invalid: cursor`: start the feed again from the first page.
@@ -275,6 +280,18 @@ class Shelf {
       clearTimeout(this.#searchTimer);
       clearTimeout(this.#changedTimer);
     };
+  }
+
+  /** A snippet's keyword was typed in some window: fill in the placeholders and hand the text back
+   *  (ARCHITECTURE §6.10). The person is typing elsewhere — a failure stays quiet, the keyword
+   *  just remains as typed. */
+  async #expandSnippet({ token, snippet }: SnippetExpand): Promise<void> {
+    try {
+      const { text, caretBack } = await expandNow(snippet.body);
+      await snippetExpand({ token, text, caretBack: caretBack || undefined });
+    } catch {
+      /* late or refused: nothing was erased */
+    }
   }
 
   #onSettings(s: Settings): void {
