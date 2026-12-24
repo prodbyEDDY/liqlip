@@ -40,6 +40,8 @@ pub enum HotkeyAction {
     ShotWindow,
     ShotRepeat,
     ShotText,
+    /// `paste::direct::paste_plain`
+    PastePlain,
 }
 
 /// Slot order = `combo::FIELDS` order.
@@ -53,6 +55,7 @@ pub(crate) const ACTIONS: [HotkeyAction; SLOTS] = [
     HotkeyAction::ShotWindow,
     HotkeyAction::ShotRepeat,
     HotkeyAction::ShotText,
+    HotkeyAction::PastePlain,
 ];
 
 /// The capture mode of a screenshot action.
@@ -164,6 +167,11 @@ fn run_action(app: &AppHandle, action: HotkeyAction) {
             Ok(_) => {}
             Err(e) => logx::warn("hotkeys", &format!("ignore next: {e}")),
         },
+        HotkeyAction::PastePlain => {
+            if let Err(e) = paste::direct::paste_plain(app) {
+                logx::warn("hotkeys", &format!("paste plain: {e}"));
+            }
+        }
         // The screenshot module's command entry (it returns at once: the capture runs on its
         // own thread). This is the action's own thread, not an async-runtime worker, so
         // `block_on` is allowed here.
@@ -401,7 +409,8 @@ mod tests {
         // W6-A: each screenshot slot fires its own capture mode.
         let modes: Vec<Option<ShotMode>> = ACTIONS.iter().map(|a| shot_mode(*a)).collect();
         assert_eq!(&modes[..4], [None; 4]);
-        assert_eq!(&modes[4..], [Some(ShotMode::Region), Some(ShotMode::Screen), Some(ShotMode::Window), Some(ShotMode::Repeat), Some(ShotMode::Text)]);
+        assert_eq!(&modes[4..9], [Some(ShotMode::Region), Some(ShotMode::Screen), Some(ShotMode::Window), Some(ShotMode::Repeat), Some(ShotMode::Text)]);
         assert_eq!(combo::FIELDS[4], "hotkeys.shotRegion");
+        assert_eq!((ACTIONS[9], combo::FIELDS[9]), (HotkeyAction::PastePlain, "hotkeys.pastePlain"));
     }
 }

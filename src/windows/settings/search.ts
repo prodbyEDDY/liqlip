@@ -120,6 +120,7 @@ export const PLACES: readonly Place[] = [
     { label: "settings.dict.claude.preset", tab: "claude", near: "settings.dict.claude.key", words: "стиль перевод письмо style translate" },
   ]),
   ...inSection("hotkeys", [
+    { label: "settings.hotkeys.pastePlain", words: "хоткей сочетание вставка чистый текст стиль hotkey shortcut plain clean" },
     { label: "settings.hotkeys.pauseToggle", words: "хоткей сочетание приватность hotkey shortcut" },
     { label: "settings.hotkeys.ignoreNext", words: "хоткей сочетание приватность hotkey shortcut" },
     { label: "settings.hotkeys.sheets", words: "шпаргалка справка cheat sheet help" },

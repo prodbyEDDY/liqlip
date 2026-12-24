@@ -62,6 +62,7 @@ impl Default for Settings {
                 shot_window: String::new(),
                 shot_repeat: String::new(),
                 shot_text: String::new(),
+                paste_plain: String::new(),
             },
             storage: StorageSettings {
                 retention: Retention::Month1,
@@ -518,6 +519,7 @@ pub(crate) fn validate(prev: &Settings, mut next: Settings) -> (Settings, Vec<Se
         ("hotkeys.shotWindow", &mut next.hotkeys.shot_window, &prev.hotkeys.shot_window),
         ("hotkeys.shotRepeat", &mut next.hotkeys.shot_repeat, &prev.hotkeys.shot_repeat),
         ("hotkeys.shotText", &mut next.hotkeys.shot_text, &prev.hotkeys.shot_text),
+        ("hotkeys.pastePlain", &mut next.hotkeys.paste_plain, &prev.hotkeys.paste_plain),
     ] {
         *value = value.trim().to_string();
         // "" = not set. Parsing the chord itself is the hotkey engine's job (W1-D).
@@ -679,6 +681,7 @@ pub(crate) fn revert_hotkey(next: &mut HotkeySettings, prev: &HotkeySettings, fi
         "hotkeys.shotWindow" => next.shot_window = prev.shot_window.clone(),
         "hotkeys.shotRepeat" => next.shot_repeat = prev.shot_repeat.clone(),
         "hotkeys.shotText" => next.shot_text = prev.shot_text.clone(),
+        "hotkeys.pastePlain" => next.paste_plain = prev.paste_plain.clone(),
         _ => {}
     }
 }

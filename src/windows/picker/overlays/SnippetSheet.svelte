@@ -15,6 +15,8 @@
   import { t, type TranslationKey } from "$lib/i18n/index.svelte";
   import type { Snippet } from "$lib/ipc/types";
   import { parseSnippet, type PlaceholderToken } from "$lib/snippets/expand";
+  import KeywordField from "$lib/snippets/KeywordField.svelte";
+  import type { KeywordIssue } from "$lib/snippets/keyword";
   import BodyEditor from "../../settings/snippets/BodyEditor.svelte";
   import { SNIPPET_NAME_MAX, validateSnippetBody, validateSnippetName } from "../../settings/logic";
   import type { LayerProps } from "../overlays.svelte";
@@ -34,6 +36,8 @@
 
   let name = $state(editing?.name ?? "");
   let body = $state(editing?.body ?? "");
+  let keyword = $state(editing?.keyword ?? "");
+  let keywordIssue = $state<KeywordIssue | null>(null);
   let initial = { name: editing?.name ?? "", body: editing?.body ?? "" };
   let loading = $state(mode === "fromClip");
   let loadError = $state<string | null>(null);
@@ -107,7 +111,7 @@
     nameIssue === null ? null : nameIssue === "tooLong" ? t("settings.name.tooLong", { max: SNIPPET_NAME_MAX }) : t(`settings.name.${nameIssue}` as TranslationKey),
   );
   const bodyError = $derived(body.length === 0 ? t("picker.snippet.bodyEmpty") : validateSnippetBody(body) ? t("settings.snippets.body.tooLong") : null);
-  const dirty = $derived(name !== initial.name || body !== initial.body);
+  const dirty = $derived(name !== initial.name || body !== initial.body || keyword.trim() !== (editing?.keyword ?? ""));
 
   const PLACEHOLDERS: [string, TranslationKey][] = [
     ["{clipboard}", "settings.snippets.ph.clipboard"],
@@ -130,14 +134,14 @@
 
   async function save() {
     tried = true;
-    if (saving || loading || nameError || bodyError) {
+    if (saving || loading || nameError || bodyError || keywordIssue) {
       if (nameError) nameEl?.focus();
       return;
     }
     saving = true;
     saveError = null;
     try {
-      await snippetSave({ id: editing?.id, name: name.trim(), body, keyword: editing?.keyword ?? null });
+      await snippetSave({ id: editing?.id, name: name.trim(), body, keyword: keyword.trim() || null });
       close();
       const elsewhere = shelf.pill !== "snippets";
       toasts.show(t("picker.toast.snippetSaved"), {
@@ -199,6 +203,8 @@
           />
         </label>
         {#if tried && nameError}<p class="msg" id="{uid}-ne" role="alert"><Ico name="warning" size={14} />{nameError}</p>{/if}
+
+        <KeywordField bind:value={keyword} bind:issue={keywordIssue} snippetId={editing?.id ?? null} disabled={loading} />
 
         <div class="field field--grow">
           <span class="field__label" id="{uid}-bl">{t("picker.snippet.body")}</span>

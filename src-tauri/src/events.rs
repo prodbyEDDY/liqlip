@@ -13,7 +13,7 @@
 use crate::model::{
     CaptureStatus, ClipsChanged, DictationLevel, DictationPartial, DictationState, HotkeysCaptured, HudShow, ImportProgress, OcrProgress,
     PickerClose, PickerLayout, PickerOpen, ResolvedTheme, Settings, SettingsNavigate, ShotAdded,
-    ShotEditorPayload, ShotEnd, ShotSession, Stack,
+    ShotEditorPayload, ShotEnd, ShotSession, SnippetExpand, Stack,
     SttEngineStatus, SttModelProgress, TriggerCaptured, UpdateProgress,
 };
 use serde::Serialize;
@@ -40,6 +40,7 @@ pub const PICKER_CLOSE: &str = "picker:close";
 pub const PICKER_LAYOUT: &str = "picker:layout";
 pub const CAPTURE_STATUS: &str = "capture:status";
 pub const STACK_CHANGED: &str = "stack:changed";
+pub const SNIPPET_EXPAND: &str = "snippet:expand";
 pub const SETTINGS_CHANGED: &str = "settings:changed";
 pub const SETTINGS_NAVIGATE: &str = "settings:navigate";
 pub const HOTKEYS_CAPTURED: &str = "hotkeys:captured";
@@ -130,6 +131,11 @@ pub fn capture_status(app: &AppHandle, payload: &CaptureStatus) {
 /// paste → picker
 pub fn stack_changed(app: &AppHandle, payload: &Stack) {
     to(app, PICKER, STACK_CHANGED, payload);
+}
+
+/// expand → picker
+pub fn snippet_expand(app: &AppHandle, payload: &SnippetExpand) {
+    to(app, PICKER, SNIPPET_EXPAND, payload);
 }
 
 /// settings → all ⚑

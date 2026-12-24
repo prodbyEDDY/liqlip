@@ -1,8 +1,8 @@
 // Text typed in the wrong keyboard layout: "ghbdtn" ↔ "привет" (the keys of the US and the
 // Russian layout, SPEC §3.4). The shelf offers the other reading when a search found nothing.
 // Pure — node-tested (tests/pickerLayoutSwap).
-const EN = "`qwertyuiop[]asdfghjkl;'zxcvbnm,.~QWERTYUIOP{}ASDFGHJKL:\"ZXCVBNM<>";
-const RU = "ёйцукенгшщзхъфывапролджэячсмитьбюЁЙЦУКЕНГШЩЗХЪФЫВАПРОЛДЖЭЯЧСМИТЬБЮ";
+const EN = "`qwertyuiop[]asdfghjkl;'zxcvbnm,.~QWERTYUIOP{}ASDFGHJKL:\"ZXCVBNM<>/?@#$^&|";
+const RU = "ёйцукенгшщзхъфывапролджэячсмитьбюЁЙЦУКЕНГШЩЗХЪФЫВАПРОЛДЖЭЯЧСМИТЬБЮ.,\"№;:?/";
 
 const map = (from: string, to: string) => new Map([...from].map((c, i) => [c, to[i]]));
 const EN_RU = map(EN, RU);

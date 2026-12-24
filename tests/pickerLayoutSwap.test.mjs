@@ -10,6 +10,8 @@ test("the same keys in the other layout, both ways", () => {
   assert.equal(swapLayout("Ghbdtn vbh"), "Привет мир");
   assert.equal(swapLayout("пшергиюсщь"), "github.com");
   assert.equal(swapLayout("j,]tv 15"), "объем 15");
+  assert.equal(swapLayout("Ghbdtn? rfr ltkf&"), "Привет, как дела?");
+  assert.equal(swapLayout("реезыЖ..пшергиюсщь.ф"), "https://github.com/a");
   assert.equal(swapLayout(swapLayout("ёЖик")), "ёЖик");
 });
 

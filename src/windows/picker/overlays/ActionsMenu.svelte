@@ -15,14 +15,15 @@
   import { clipDetail, settingsOpen } from "$lib/ipc/commands";
   import { errorMessage } from "$lib/ipc/errors";
   import { getLocale, loadDictionary, loadedDictionary, t, type TranslationKey } from "$lib/i18n/index.svelte";
-  import type { Clip, Format, MergeSeparator, Snippet } from "$lib/ipc/types";
+  import { isImageKind, type Clip, type Format, type MergeSeparator, type Snippet } from "$lib/ipc/types";
   import { overlays, type LayerProps } from "../overlays.svelte";
   import { feed } from "../feed.svelte";
   import { shelf } from "../shelf.svelte";
   import { toasts } from "../toasts.svelte";
   import { captureScreen, copySnippet, copyText, pasteSnippet, pasteText, runAction } from "../actions.svelte";
   import { applyTransform, MONO_TRANSFORMS, type TransformId, type TransformResult } from "../transforms";
-  import { buildMenu, chordNode, searchMenu, type MenuNode } from "./menuModel";
+  import { cleanLinks, extractParts } from "../extract";
+  import { buildMenu, chordNode, searchMenu, TEXT_KINDS, type MenuNode } from "./menuModel";
   import { SEPARATOR_TEXT, separatorPref } from "./separator.svelte";
   import { focusOnce } from "./focus";
   import { keyLabel } from "../keyNames";
@@ -52,6 +53,20 @@
   const opened = new Map(untrack(() => (layer.ctx.ids ?? []).flatMap((id) => (feed.clip(id) ? [[id, feed.clip(id)!] as const] : []))));
   const clips = $derived(ids.map((id) => feed.clip(id) ?? opened.get(id)).filter((c): c is Clip => c !== undefined));
   const single = $derived(clips.length === 1 ? clips[0] : null);
+
+  // ── the record's text ──
+  /** Full text of the record (the preview only has the start). */
+  let fullText = $state<string | null>(null);
+  let textState = $state<"idle" | "loading" | "error">("idle");
+  /** What was read off a picture. */
+  let pictureText = $state("");
+
+  const isText = $derived(!!single && TEXT_KINDS.includes(single.kind));
+  /** Enough to look for links and codes in: the preview at once, the rest when it is loaded. */
+  const lookText = $derived(isText ? (fullText ?? single!.preview) : pictureText);
+  const parts = $derived(extractParts(lookText));
+  const trackedLink = $derived(single?.kind === "link" && cleanLinks(lookText) !== lookText);
+
   const root = $derived(
     buildMenu({
       clips,
@@ -61,6 +76,8 @@
       ocrEnabled: shelf.settings?.ocr.enabled ?? true,
       separator: separatorPref.value,
       shotHotkey: shelf.settings?.hotkeys.shotRegion ?? "",
+      parts,
+      trackedLink,
     }),
   );
 
@@ -133,10 +150,6 @@
   });
 
   // ── transform preview ──
-  /** Full text of the record (the preview only has the start); loaded on first need. */
-  let fullText = $state<string | null>(null);
-  let textState = $state<"idle" | "loading" | "error">("idle");
-
   const previewId: TransformId | null = $derived.by(() => {
     if (parent?.cmd === "transform") return parent.arg as TransformId;
     const n = rows[active]?.node;
@@ -153,8 +166,10 @@
     textState = "loading";
     try {
       const d = await clipDetail(id);
-      fullText = d.text ?? d.preview;
-      textState = "idle";
+      keepActive(() => {
+        fullText = d.text ?? d.preview;
+        textState = "idle";
+      });
     } catch {
       textState = "error";
     }
@@ -199,6 +214,27 @@
       if (listEl) listEl.scrollTop = 0;
       void tick().then(reveal);
     });
+  });
+
+  /** A change that may add a row above ("Take from the text") leaves the highlight on its item. */
+  function keepActive(change: () => void) {
+    const key = rows[active]?.key;
+    change();
+    const at = rows.findIndex((r) => r.key === key);
+    if (at >= 0) active = at;
+  }
+
+  // Parts of a long text (the preview has only its start) and of a recognised picture.
+  onMount(() => {
+    if (!single) return;
+    if (isText) {
+      if (single.charCount !== null && single.charCount > single.preview.length) void loadText(single.id);
+    } else if (isImageKind(single.kind) && single.ocr === "done") {
+      // Without the text the menu simply has no such item.
+      clipDetail(single.id)
+        .then((d) => keepActive(() => (pictureText = d.ocrText ?? "")))
+        .catch(() => {});
+    }
   });
 
   function move(delta: number) {
@@ -264,8 +300,18 @@
         return;
       }
     }
+    const text = lookText;
     close();
     switch (n.cmd) {
+      case "pasteCleanLink":
+        await pasteText(cleanLinks(text));
+        return;
+      case "part":
+        await pasteText(String(n.arg));
+        return;
+      case "partCopy":
+        await copyText(String(n.arg));
+        return;
       case "paste":
         return s ? pasteSnippet(s, false) : runAction("paste", ids);
       case "pastePlain":
@@ -411,6 +457,10 @@
       const hit =
         (activeNode?.cmd === "transform" && activeNode.children ? chordNode(activeNode.children, e) : null) ??
         chordNode(query ? level.filter((n) => n.cmd !== "delete") : level, e);
+      if (activeNode?.cmd === "part" && e.key === "Enter" && e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey) {
+        void exec({ ...activeNode, cmd: "partCopy" });
+        return true;
+      }
       if (hit) {
         if (hit.cmd.startsWith("transform") && activeNode?.cmd === "transform") {
           // Ctrl+Enter / Ctrl+S on a transform in the list act on its result directly.
@@ -557,6 +607,7 @@
         {:else}
           <p class="note">{t("picker.menu.empty")}</p>
         {/each}
+        {#if parent?.id === "parts" && rows.length}<p class="note">{t("picker.menu.parts.hint")}</p>{/if}
       </div>
     {/if}
 

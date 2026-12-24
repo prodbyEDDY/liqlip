@@ -30,7 +30,8 @@
     "shotScreen": "Ctrl + PrtSc",
     "shotWindow": "",
     "shotRepeat": "",
-    "shotText": ""
+    "shotText": "",
+    "pastePlain": ""
   },
   "storage": {
     "retention": "1m",

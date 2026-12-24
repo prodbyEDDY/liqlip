@@ -240,6 +240,8 @@ export interface HotkeySettings {
   shotRepeat: string;
   /** copy text from the screen (OCR) — default "" */
   shotText: string;
+  /** paste the clipboard without formatting, in any window — default "" */
+  pastePlain: string;
 }
 
 export interface StorageSettings {
@@ -354,6 +356,20 @@ export interface TextPasteRequest {
   plain: boolean;
   caretBack?: number;
   keepOpen?: boolean;
+}
+
+/** `snippet:expand`: a snippet's keyword was typed in some window; answer with `snippet_expand`
+ *  and the same `token`. */
+export interface SnippetExpand {
+  token: number;
+  snippet: Snippet;
+}
+
+export interface SnippetExpandRequest {
+  token: number;
+  text: string;
+  /** ← presses after the insertion (`{cursor}`) */
+  caretBack?: number;
 }
 
 export type PasteResult = "pasted" | "copied" | "failed";
