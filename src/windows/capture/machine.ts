@@ -3,6 +3,7 @@
 //   idle ──shot:session──▶ select ──target──▶ frame ──Done/Copy/…──▶ committing ──ok──▶ idle
 //                            │  └─(text mode / quick)────────────────▶ committing
 //                            └──────────── Esc / shot:end ─────────────────────────────▶ idle
+//   frame ──Esc, nothing drawn──▶ select (pick again; v1.2)
 //   committing ──error──▶ back to the stage it came from (the work is never lost)
 //   committing ──no answer in 15 s──▶ the same (W8-A: Esc / Cancel work again)
 //
@@ -38,9 +39,11 @@ export type SessionChange = "new" | "update" | "ignore";
 /**
  * Another id — a new session (reset). The same id while selecting — the session followed the
  * cursor to another monitor or got its window tree: take the new data. The same id later
- * (frame, committing) — Rust doesn't move a session past stage 1: ignore.
+ * (frame, committing) — Rust doesn't move a session past stage 1: ignore. An id that has already
+ * ended (`ended` — the last one; ids only grow) is a late event of a closed session: ignore.
  */
-export function sessionChange(current: Pick<ShotSession, "id"> | null, stage: Stage, incoming: Pick<ShotSession, "id">): SessionChange {
+export function sessionChange(current: Pick<ShotSession, "id"> | null, stage: Stage, incoming: Pick<ShotSession, "id">, ended = 0): SessionChange {
+  if (incoming.id <= ended) return "ignore";
   if (!current || current.id !== incoming.id || stage === "idle") return "new";
   return stage === "select" ? "update" : "ignore";
 }
@@ -49,12 +52,19 @@ export function sessionChange(current: Pick<ShotSession, "id"> | null, stage: St
  * A target was chosen: a window, a dragged area, the whole screen, the last area (stage 1), or a
  * new area dragged outside the frame (stage 2). Text mode commits `text` right away; "quick"
  * commits `done` from stage 1; otherwise the frame stage starts (or keeps going with the new rect).
+ * `flip` (Ctrl held) — the other way round for this one shot: done at once, or, in a quick
+ * session, with the frame and the tools.
  */
-export function choose(st: HostState, rect: Rect): { state: HostState; commit: ShotAction | null } {
+export function choose(st: HostState, rect: Rect, flip = false): { state: HostState; commit: ShotAction | null } {
   if (st.stage !== "select" && st.stage !== "frame") return { state: st, commit: null };
   if (st.mode === "text") return { state: { ...st, frame: rect }, commit: "text" };
-  if (st.quick && st.stage === "select") return { state: { ...st, frame: rect }, commit: "done" };
+  if (st.stage === "select" && st.quick !== flip) return { state: { ...st, frame: rect }, commit: "done" };
   return { state: { ...st, stage: "frame", frame: rect }, commit: null };
+}
+
+/** Back from the frame to picking a target (nothing was drawn, so nothing is lost). */
+export function reselect(st: HostState): HostState {
+  return st.stage === "frame" ? { ...st, stage: "select", frame: null } : st;
 }
 
 /** Start a commit, or `null` when it can't start (nothing chosen, already committing, a text
@@ -117,17 +127,19 @@ export function commitHeader(sessionId: number, rect: Rect, action: ShotAction, 
 /** Second Esc within this window closes without saving (SPEC §9.2). */
 export const CONFIRM_MS = 3000;
 
-export type EscOutcome = "gesture" | "editor" | "arm" | "cancel";
+export type EscOutcome = "gesture" | "reselect" | "editor" | "arm" | "cancel";
 
 /**
  * One step of the Esc ladder. The host's own gesture (dragging an area, moving or resizing the
- * frame) goes first; then the editor's steps (`editor.escape()` — gesture, text, selection, the
+ * frame) goes first; a frame nobody has drawn in (`untouched`) goes back to picking the area — the
+ * likeliest reason for Esc there is a wrong area; then the editor's steps (`editor.escape()` — gesture, text, selection, the
  * Select tool); when nothing is left: no objects → cancel the session; objects → arm the
  * "Close without saving?" notice, and a second Esc while it is up cancels.
  * `editorEscaped` is evaluated by the caller only when needed (it has side effects).
  */
-export function escapeLadder(s: { hostGesture: boolean; editorEscaped: boolean; hasObjects: boolean; armedAt: number | null; now: number }): EscOutcome {
+export function escapeLadder(s: { hostGesture: boolean; untouched?: boolean; editorEscaped: boolean; hasObjects: boolean; armedAt: number | null; now: number }): EscOutcome {
   if (s.hostGesture) return "gesture";
+  if (s.untouched) return "reselect";
   if (s.editorEscaped) return "editor";
   if (!s.hasObjects) return "cancel";
   return confirmArmed(s.armedAt, s.now) ? "cancel" : "arm";

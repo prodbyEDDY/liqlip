@@ -1,19 +1,20 @@
 <script lang="ts" module>
   /** What the panel's own buttons ask the host to do. */
-  export type PanelAction = "text" | "pin" | "save_as" | "copy" | "cancel" | "done";
+  export type PanelAction = "text" | "pin" | "save_as" | "cancel" | "save" | "copy" | "done";
 </script>
 
 <script lang="ts">
   // The stage-2 panel (SPEC §9.2, ARCHITECTURE §18.7): the editor's Toolbar and PropsBar (the
   // host passes them as snippets — the overlay imports the editor in one place) plus the host's
-  // actions: Text · Pin · Save as… · Copy · Cancel · Done (primary). Docked by the host
+  // actions. The three that finish a shot are words with their keys — Save · Copy · Done (primary);
+  // the rest are icons — Text · Pin · Save as… · Cancel. Docked by the host
   // (`dockPanel`); while a gesture runs under it, it turns see-through and lets the pointer pass.
   // Buttons never keep the focus after a click (mousedown is prevented), so Enter/Space go to the
   // overlay's keys, not back to the last button (LT defect П-25); keyboard focus still works.
-  // Layout (INT-5, with the real editor bars): two rows like the editor window — tools · actions
-  // on top, the properties bar under them — so the panel keeps its size while the properties bar
-  // grows ("changes the last object") and never jumps to another dock; one column on a narrow
-  // monitor.
+  // Layout (INT-5, with the real editor bars): two rows — tools · Save / Copy / Done on
+  // top, the properties bar · the icons under them — so the panel keeps its size while the properties bar
+  // grows ("changes the last object") and never jumps to another dock; the actions on a third
+  // row on a narrow monitor.
   // Hints (W7-R4): the editor's own `Tip` (name + keycaps, opening away from the frame like the
   // tool tips), as in the editor window — not the browser's `title` bubble.
   import type { Snippet } from "svelte";
@@ -38,15 +39,17 @@
     busy: boolean;
     /** OCR can't run (no Windows language pack) */
     ocrOff: boolean;
+    /** what Done does with the current settings ("After the shot") */
+    doneHint: string;
     measuring: boolean;
     width?: number;
     height?: number;
     onaction: (a: PanelAction) => void;
   }
-  let { tools, props, x, y, tips, ghost, passthrough, busy, ocrOff, measuring, width = $bindable(0), height = $bindable(0), onaction }: Props = $props();
+  let { tools, props, x, y, tips, ghost, passthrough, busy, ocrOff, doneHint, measuring, width = $bindable(0), height = $bindable(0), onaction }: Props = $props();
 
   interface IconAction {
-    id: Exclude<PanelAction, "done">;
+    id: PanelAction;
     icon: IconName;
     label: string;
     keys?: string[];
@@ -56,10 +59,14 @@
     { id: "text", icon: "ocr", label: ocrOff ? t("capture.action.textOff") : t("capture.action.text"), disabled: ocrOff },
     { id: "pin", icon: "pin", label: t("capture.action.pin"), keys: ["Ctrl", "P"] },
     { id: "save_as", icon: "download", label: t("capture.action.saveAs"), keys: ["Ctrl", "Shift", "S"] },
-    { id: "copy", icon: "copy", label: t("common.copy"), keys: ["Ctrl", "C"] },
     { id: "cancel", icon: "x", label: t("common.cancel"), keys: ["Esc"] },
   ]);
-  const ariaKeys = (keys?: string[]) => (keys ? ` (${keys.join("+")})` : "");
+  const main = $derived([
+    { id: "save", label: t("common.save"), hint: t("capture.v12.saveHint"), keys: ["Ctrl", "S"], short: "Ctrl S" },
+    { id: "copy", label: t("common.copy"), hint: t("capture.v12.copyHint"), keys: ["Ctrl", "C"], short: "Ctrl C" },
+    { id: "done", label: t("common.done"), hint: doneHint, keys: ["Enter"], short: "↵" },
+  ] as const);
+  const ariaKeys = (keys?: readonly string[]) => (keys ? ` (${keys.join("+")})` : "");
 </script>
 
 <div
@@ -76,7 +83,25 @@
 >
   {#if tools}<div class="panel__group panel__tools">{@render tools()}</div>{/if}
   {#if props}<div class="panel__group panel__props">{@render props()}</div>{/if}
-  <div class="panel__group panel__actions">
+  <div class="panel__group panel__main">
+    {#each main as a (a.id)}
+      <span class="main">
+        <Button
+          variant={a.id === "done" ? "primary" : "secondary"}
+          size="sm"
+          loading={busy && a.id === "done"}
+          disabled={busy}
+          aria-label={a.label + ariaKeys(a.keys)}
+          onmousedown={(e: MouseEvent) => e.preventDefault()}
+          onclick={() => onaction(a.id)}
+        >
+          {a.label}<span class="main__key" class:main__key--always={a.id === "done"} aria-hidden="true">{a.short}</span>
+        </Button>
+        <Tip label={a.hint} keys={[...a.keys]} side={tips} />
+      </span>
+    {/each}
+  </div>
+  <div class="panel__group panel__more">
     {#each actions as a (a.id)}
       <button
         type="button"
@@ -91,12 +116,6 @@
         <Tip label={a.label} keys={a.keys} side={tips} />
       </button>
     {/each}
-    <span class="done">
-      <Button variant="primary" size="sm" icon="check" loading={busy} aria-label={t("common.done") + ariaKeys(["Enter"])} onmousedown={(e: MouseEvent) => e.preventDefault()} onclick={() => onaction("done")}>
-        {t("common.done")}
-      </Button>
-      <Tip label={t("common.done")} keys={["Enter"]} side={tips} />
-    </span>
   </div>
 </div>
 
@@ -108,8 +127,8 @@
     display: grid;
     grid-template-columns: auto auto;
     grid-template-areas:
-      "tools actions"
-      "props props";
+      "tools main"
+      "props more";
     align-items: center;
     justify-items: start;
     gap: 8px 12px;
@@ -147,21 +166,31 @@
   .panel__props {
     grid-area: props;
   }
-  .panel__actions {
-    grid-area: actions;
+  .panel__main {
+    grid-area: main;
+    justify-self: end;
+    gap: 4px;
+  }
+  .panel__more {
+    grid-area: more;
     justify-self: end;
   }
-  /* a monitor narrower than tools + actions: one column. The two-row panel is 797 px (EN) /
-     808 px (RU) wide with the widest properties bar (measured, W7-R4) + 2 × 8 px to the monitor
-     edges = 824; 832 keeps a little slack (it was 860, which sent 1280 × 720 at 150 % — an
-     853 px view — to the taller one-column panel for no reason). */
-  @media (max-width: 832px) {
+  /* No room for the keys on Save / Copy (the full panel is 920 px + 2 × 8): the hints keep them. */
+  @media (max-width: 936px) {
+    .main__key:not(.main__key--always) {
+      display: none;
+    }
+  }
+  /* a monitor narrower than tools + Save / Copy / Done: the actions get a row of their own */
+  @media (max-width: 848px) {
     .panel {
-      grid-template-columns: auto;
       grid-template-areas:
-        "tools"
-        "props"
-        "actions";
+        "tools tools"
+        "props props"
+        "more main";
+    }
+    .panel__more {
+      justify-self: start;
     }
   }
   .act {
@@ -194,9 +223,15 @@
   .act[aria-disabled="true"] {
     opacity: 0.45;
   }
-  .done {
-    position: relative; /* anchors the Tip of Done */
+  .main {
+    position: relative; /* anchors its Tip */
     display: inline-flex;
-    margin-left: 4px;
+  }
+  .main__key {
+    margin-left: 7px;
+    font-family: var(--font-mono);
+    font-size: var(--text-micro);
+    font-weight: 500;
+    opacity: 0.6;
   }
 </style>

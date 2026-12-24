@@ -10,8 +10,8 @@ export const VISIBLE_MS = 1400;
  *  the countdown's `text` is the seconds left, drawn as a large digit in place of the {keys}
  *  chip (W6-F, `countdownDigit`). `text_unavailable` — INT-5: "Copy text from screen" without
  *  an OCR language pack. `save_failed` — W8-A: "Save as…" from the shelf failed (the shelf is
- *  hidden by then). */
-export const HUD_KINDS: readonly HudKind[] = ["copied", "elevated", "stack_empty", "paused", "resumed", "skip_next", "countdown", "shot_failed", "text_copied", "text_empty", "text_unavailable", "save_failed"];
+ *  hidden by then). `copy_failed` — v1.2: the clipboard refused a shot (another app holds it). */
+export const HUD_KINDS: readonly HudKind[] = ["copied", "elevated", "stack_empty", "paused", "resumed", "skip_next", "countdown", "shot_failed", "text_copied", "text_empty", "text_unavailable", "save_failed", "copy_failed"];
 
 /** i18n key per kind (`hud.*`). */
 export const KIND_KEY = {
@@ -27,6 +27,7 @@ export const KIND_KEY = {
   text_empty: "hud.textEmpty",
   text_unavailable: "hud.textUnavailable",
   save_failed: "hud.saveFailed",
+  copy_failed: "capture.v12.copyFailed",
 } as const satisfies Record<HudKind, string>;
 
 /** Icon per kind (`src/lib/icons.ts`). */
@@ -43,6 +44,7 @@ export const KIND_ICON = {
   text_empty: "info",
   text_unavailable: "warning",
   save_failed: "warning",
+  copy_failed: "warning",
 } as const satisfies Record<HudKind, string>;
 
 export type Segment = { kind: "text"; text: string } | { kind: "keys" };

@@ -1551,7 +1551,7 @@ export interface ImportReport { imported: number; skipped: number; folders: numb
 | `settings:changed` ⚑ | `Settings` | settings → все |
 | `settings:navigate` | `{ section: string }` | picker (`settings_open`) → settings |
 | `hotkeys:captured` | `{ combo: string }` | hotkeys → settings |
-| `hud:show` | `{ kind: 'copied'\|'stack_empty'\|'paused'\|'elevated'\|'resumed'\|'skip_next'\|'countdown'\|'shot_failed'\|'text_copied'\|'text_empty'\|'text_unavailable'\|'save_failed'; text?: string }` (`resumed`/`skip_next` — W1-D, аддитивно; `text` — подпись чипа сочетания `{keys}`, напр. «Shift+Insert», W2-F; нет — «Ctrl+V»; W5: `countdown` — `text` = оставшиеся секунды в том же чипе, `shot_failed` / `text_copied` / `text_empty` — §18.3–18.4; INT-5: `text_unavailable` — «Текст с экрана» без языковых пакетов OCR; W8-A: `save_failed` — «Сохранить как…» из шелфа не записал файл, шелф к этому моменту спрятан) | picker/paste/hotkeys/screenshot → hud |
+| `hud:show` | `{ kind: 'copied'\|'stack_empty'\|'paused'\|'elevated'\|'resumed'\|'skip_next'\|'countdown'\|'shot_failed'\|'text_copied'\|'text_empty'\|'text_unavailable'\|'save_failed'\|'copy_failed'; text?: string }` (`resumed`/`skip_next` — W1-D, аддитивно; `text` — подпись чипа сочетания `{keys}`, напр. «Shift+Insert», W2-F; нет — «Ctrl+V»; W5: `countdown` — `text` = оставшиеся секунды в том же чипе, `shot_failed` / `text_copied` / `text_empty` — §18.3–18.4; INT-5: `text_unavailable` — «Текст с экрана» без языковых пакетов OCR; W8-A: `save_failed` — «Сохранить как…» из шелфа не записал файл, шелф к этому моменту спрятан; v1.2: `copy_failed` — буфер не принял снимок) | picker/paste/hotkeys/screenshot → hud |
 | `ocr:progress` | `{ done: number; total: number }` | ocr → settings |
 | `import:progress` | `{ phase: string; done: number; total: number }` | import → settings |
 | `theme://changed` ⚑ | `'light'\|'dark'` | theme → все |
@@ -2858,7 +2858,7 @@ synchronous command or event handlers»; у `build` своего раздела 
   исходник для редактора (PNG из `media/base/<id>.png`, если есть, иначе `media/<id>.png`). Оба —
   `Cache-Control: no-store`, ACAO `*` (canvas не должен быть tainted: `<img crossorigin="anonymous">`).
 - **Следование за курсором**: пока сессия в этапе 1 (оверлей сообщает `shot_stage(sessionId, 'select'|'frame')`),
-  поток сессии раз в 50 мс проверяет монитор курсора; сменился — окно переставляется на новый монитор
+  поток сессии раз в 16 мс (v1.2; было 50) проверяет монитор курсора; сменился — окно переставляется на новый монитор
   (позиция → размер → позиция), строится дерево окон, `emit_to("capture", "shot:session", …)`.
 - **Фокус**: в момент триггера — `paste::focus::capture_target()`; после закрытия оверлея (готово или
   отмена) — возврат фокуса этому окну (`bring_to_front`), чтобы `Ctrl+V` сразу вставлял. Захват без
@@ -2870,7 +2870,7 @@ synchronous command or event handlers»; у `build` своего раздела 
   памяти процесса); всё сразу в коммит.
 - **Задержка** (трей): поток спит по секунде, каждую секунду `hud:show {kind:'countdown', text:'3'}`,
   затем обычный триггер.
-- Повторный триггер при активной сессии — игнор (лог `debug`).
+- Повторный триггер при активной сессии — игнор (лог `debug`); при отсчёте — снимок сразу (v1.2).
 
 **Как сделано (W6-A, 2026-11-27).**
 
@@ -2946,6 +2946,35 @@ synchronous command or event handlers»; у `build` своего раздела 
 - **«Текст с экрана» без языков OCR** (INT-5): триггер `text` сначала спрашивает `ocr::has_languages()`
   (свежий список языков WinRT); нет ни одного — HUD `text_unavailable`, оверлей не открывается.
 
+**v1.2 — надёжность и скорость.**
+- **Закрытие прежней сессии и новый триггер.** `SessionState::take` ставит `closing`, `session::close`
+  снимает его последним шагом; поток триггера ждёт (`wait_closed`, ≤ 2,5 с). Раньше `PrtSc`, нажатый,
+  пока прежний оверлей ещё прячется и возвращает фокус (до 0,5 с), открывал новый оверлей, а старый
+  `hide()` прятал его или уводил у него фокус.
+- **Оконные вызовы проверяют сессию на главном потоке** (`is_open`): `on_main` ждёт ≤ 1,5 с, а сам
+  вызов может выполниться позже — поздний `show` больше не показывает оверлей без сессии (прозрачное окно
+  поверх всего, которое нечем закрыть), поздний `hide` не прячет следующую.
+- **QAO** возвращается только без новой сессии (`session::restore_qao`, проверка под замком сессии):
+  раньше медленный коммит (сетевая папка, диалог) показывал миниатюры поверх нового оверлея. По той же
+  причине окно редактора («После снимка: редактор») при начатом новом захвате заменяется карточкой.
+- **Отсчёт** (`SessionState::countdown`): `begin` забирает у него занятость, старый поток выходит молча.
+- **Заморозка** (`session::freeze`): мониторы и дерево окон — параллельно (`thread::scope`, у каждого
+  потока свои DC), оверлей ждёт самый медленный монитор, а не сумму. `usable`: не снявшийся монитор
+  выпадает из сессии (лог), монитор курсора обязателен. Замер (release, 2560×1440, один монитор):
+  24–30 мс, из них `BitBlt` 18–23, `GetDIBits` 5,3–5,6, альфа 1; дерево окон 0,6–1,6 мс (debug). Повторить:
+  `cargo test freeze_timing -- --ignored --nocapture` (пиксели остаются в памяти). На нескольких мониторах
+  не мерено.
+- **Деревья окон** — по монитору (`Active::trees`): остальные читает поток `liqlip-shot-trees` сразу
+  после показа, переход на монитор не ждёт обхода (до 120 мс). При переходе сначала `shot:session`, потом
+  перенос окна.
+- **`ShotSession.cursor`** (`ShotPoint | null`, px кадра; аддитивно): подсветка и лупа верны до первого
+  движения мыши и сразу после перехода на другой монитор.
+- **Фокус оверлея**: после показа — `bring_to_front` (≤ 300 мс, `confirm_focus`): без фокуса `Esc` и
+  `Enter` уходят в чужое окно. Отказ — лог; клик по оверлею фокус даёт.
+- **Проверить вживую**: два монитора с разным DPI и отрицательными координатами; вспышка прежнего
+  содержимого при показе; `Esc` сразу после `liqlip --capture` из скрипта; HDR и защищённые окна (GDI:
+  чёрные или с неверными цветами — ограничение прежнее).
+
 ### 18.4. Коммит (W6-A)
 
 `shot_commit` принимает **сырое тело** (Tauri raw request body, как `screenshot_commit_raw` LT) в
@@ -2968,7 +2997,7 @@ synchronous command or event handlers»; у `build` своего раздела 
   только буфер + история; `save` — папка + история; `save_as` — диалог (папка по умолчанию — настройка)
   + история; `pin` — история + закрепить; `text` — OCR кропа (`ocr::Engine::recognize_png`), текст в буфер
   (`paste::copy_text`), HUD `text_copied`/`text_empty`; запись не создаётся.
-- Порядок, оптимизированный под «Ctrl+V сразу»: (1) скрыть оверлей и вернуть фокус; (2) PNG/JPG
+- Порядок (уточнён в v1.2 — ниже), оптимизированный под «Ctrl+V сразу»: (1) скрыть оверлей и вернуть фокус; (2) PNG/JPG
   кодирование на воркере; (3) буфер **первым** (`paste::writer` — PNG + DIB одной транзакцией,
   подавление собственной записи; нужен `pub(crate)`-хелпер `paste::copy_png(&[u8])`); (4) запись в
   стор (`store::shots::insert_screenshot`, тип `screenshot`, источник — приложение с фокусом в момент
@@ -3046,6 +3075,17 @@ synchronous command or event handlers»; у `build` своего раздела 
   JPEG (`files::is_picture_file`, W7-R1, тест): `saved_path` — данные (восстановленный `.liqlip`,
   правленая база), а `format_of` считает любое неизвестное расширение PNG — документ по этому пути
   картинкой не затирается (`Ok(None)` + лог без пути).
+
+**v1.2.**
+- **Закрытие и буфер — параллельно**: `commit` в `thread::scope` запускает `session::close` на потоке
+  `liqlip-shot-close`, а сам режет, кодирует PNG и пишет буфер (`develop`). Раньше буфер ждал возврата фокуса
+  (до 0,5 с). Замер PNG (release, `Fast` + `Adaptive`): 1080p 7,5 мс, 4K 27 мс — менять кодировщик незачем.
+- **Память**: кадры всех мониторов освобождаются, как только картинка вырезана, — не на время записи
+  или открытого диалога.
+- **Снимок не теряется молча**: буфер отказал → HUD `copy_failed` + карточка QAO; снимок нигде не остался
+  (`kept`: нет ни записи, ни файла, ни буфера) → карточка; ошибка после закрытия оверлея → HUD
+  `shot_failed` (страница её уже не покажет). Решение — `after_step(план, есть запись, сбой, где-то хранится)`.
+- **Куда делся снимок**: `copy` → HUD `copied`; `save` → карточка QAO, если `afterCapture = overlay`.
 
 ### 18.5. Хранение (W6-A)
 
@@ -3540,6 +3580,36 @@ null` (Rust режет кадр сам) → `shotCommit(header, rgba)` → `idle
   Тесты: `captureMachine` (документ без объектов в заголовке, `text` — без; таймаут → этап и рамка целы, повтор
   возможен, чужой/поздний таймер ничего не меняет).
 
+**v1.2 — ежедневная работа.** Отменяет описанное выше там, где расходится (поведение — SPEC §9.2).
+- **`Esc`**: `escapeLadder` получил шаг `reselect` — рамка, в которой ничего не нарисовано и не открыто
+  (шпаргалка, палитра, ввод, жест), возвращается на этап 1 (`machine.ts::reselect`); `shot_stage` снова
+  `select`, и оверлей опять следует за курсором — так же область переносят на другой монитор.
+- **Автоповтор** (`oncePerPress`): `Esc`, `Enter`, `Ctrl+C/S/P` и буквы этапа 1 действуют один раз на
+  нажатие. Раньше удержанный `Esc` проходил плашку «Закрыть без сохранения?» и терял рисунок, удержанный
+  `Enter` — от окна до «Готово».
+- **Жест хоста на этапе 2** забирает все клавиши раньше редактора: `Esc` отменяет его, `Space` двигает новую
+  область (раньше `Space` там не работал, а `Esc` мог уйти редактору).
+- **`Ctrl`** — `choose(…, flip)`: обратное `session.quick` на один снимок. `Ctrl+C` / `Ctrl+S` на этапе 1 — `take`.
+- **Правый клик** на этапе 1 закрывает на **отпускании** — иначе `mouseup` попал бы в приложение под
+  оверлеем и открыл его меню.
+- **Новая область** снаружи — с любым инструментом, пока `!editor.hasObjects()`.
+- **Ручки**: `geometry.ts::resizeWith` (`Shift` — пропорции, `Alt` — от центра); у края монитора рамка
+  перестаёт расти, пропорции целы. Лупа при этом показывает `handlePixel` — крайний пиксель внутри рамки.
+- **Цвет**: `colorAt` — 1 × 1 `OffscreenCanvas` из `ImageBitmap`; `C` → `text_copy` (в историю не пишется, как
+  и прочие `text_copy`).
+- **Панель** — две строки: инструменты · Сохранить / Копировать / Готово; свойства · иконки (920 × 104 px;
+  ≤ 936 px — без клавиш на первых двух, 826 px; ≤ 848 px — третья строка для действий, 538 × 144). Подсказка
+  «Готово» — по `settings.screenshot.copy/save` (`settings_get` на каждую сессию). `dockPanel`: `right` / `left` перед
+  `inside`.
+- **Подсказки**: `HintBar mode = pick | draw | keyboard`, место — `dock.ts::hintSide`.
+- **Кадр** — `{#key frameUrl}`: при переходе на другой монитор старая картинка снимается сразу.
+- **Поздние события**: `sessionChange(…, ended)` — `id` не больше последнего закрытого игнорируется;
+  таймер 15 с говорит, только если оверлей ещё открыт (раньше долгий диалог «Сохранить как…» выводил ошибку
+  в следующий оверлей). `Esc` без сессии на странице спрашивает `shot_session` и отменяет её.
+- Проверено в своём headless Chrome по CDP (`/capture.html`, Vite `:1442`; RU, обе темы; 1920 × 1080,
+  1536 × 864 при `mock-scale=1.25`, 853 × 480, 800 × 480): 27 сценариев клавиш, мыши и границ панели; мок
+  `?mock-cursor=x,y`.
+
 ### 18.8. QAO и закрепление (`src/windows/shots/`, `src/windows/pin/`, W6-E; нативное — W6-B)
 
 - QAO держит стопку на фронте (`stack.ts` LT как основа: до 4, новая снизу); на каждое `shot:added`
@@ -3861,6 +3931,7 @@ export interface MonitorFrame { index: number; id: string; x: number; y: number;
   scale: number; frameUrl: string }                          // физ. px виртуального экрана
 export interface WinRect { x: number; y: number; w: number; h: number; children: WinRect[] }  // физ. px кадра монитора
 export interface ShotSession { id: number; mode: 'region' | 'text'; monitor: MonitorFrame; windows: WinRect[];
+  cursor: ShotPoint | null; // v1.2: курсор в момент прихода оверлея на монитор, px кадра
   lastRegion: Rect | null; quick: boolean; magnifier: boolean; dimensions: boolean }
 export interface ShotCommit { sessionId: number; rect: Rect; action: ShotAction; doc: AnnotDoc | null;
   width: number; height: number }                            // width/height RGBA тела (0 — тела нет)

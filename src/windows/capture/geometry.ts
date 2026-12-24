@@ -145,6 +145,62 @@ function span(a: number, b: number, max: number): [number, number] {
   return len >= 1 ? [Math.min(a, b), len] : [Math.min(Math.min(a, b), max - 1), 1];
 }
 
+/** Shift — keep the proportions; Alt — from the centre (v1.2). */
+export interface ResizeMods {
+  ratio: boolean;
+  fromCenter: boolean;
+}
+
+/**
+ * {@link resizeRect} with the modifiers held. The opposite corner / edge (Alt — the centre) stays;
+ * with Shift a side handle scales the other side around its middle. The result is whole pixels
+ * inside the frame: at its edge the rectangle stops growing instead of losing its proportions.
+ */
+export function resizeWith(start: Rect, handle: Handle, dx: number, dy: number, mods: ResizeMods, frame: Size): Rect {
+  if (!mods.ratio && !mods.fromCenter) return resizeRect(start, handle, dx, dy, frame);
+  const axis = (at: number, len: number, max: number, dir: number, d: number) => {
+    const middle = mods.fromCenter || dir === 0;
+    const anchor = middle ? at + len / 2 : dir > 0 ? at : at + len;
+    const to = (dir > 0 ? at + len : at) + d;
+    const sign = to < anchor ? -1 : 1;
+    const room = middle ? 2 * Math.min(anchor, max - anchor) : sign > 0 ? max - anchor : anchor;
+    const want = dir === 0 ? len : Math.abs(to - anchor) * (middle ? 2 : 1);
+    const place = (size: number): [number, number] => {
+      const n = clamp(Math.round(size), 1, max);
+      const from = middle ? anchor - n / 2 : sign > 0 ? anchor : anchor - n;
+      return [clamp(Math.round(from), 0, max - n), n];
+    };
+    return { want, room, place };
+  };
+  const hx = handle.includes("e") ? 1 : handle.includes("w") ? -1 : 0;
+  const hy = handle.includes("s") ? 1 : handle.includes("n") ? -1 : 0;
+  const ax = axis(start.x, start.w, frame.w, hx, dx);
+  const ay = axis(start.y, start.h, frame.h, hy, dy);
+  let w = Math.min(ax.want, ax.room);
+  let h = Math.min(ay.want, ay.room);
+  if (mods.ratio) {
+    const by = hx && hy ? Math.max(ax.want / start.w, ay.want / start.h) : hx ? ax.want / start.w : ay.want / start.h;
+    const s = Math.min(by, ax.room / start.w, ay.room / start.h);
+    w = start.w * s;
+    h = start.h * s;
+  }
+  const [x, nw] = ax.place(w);
+  const [y, nh] = ay.place(h);
+  return { x, y, w: nw, h: nh };
+}
+
+/**
+ * The frame pixel a resize is about — what the magnifier shows: the last pixel inside the edge
+ * (the handle itself sits outside it); along a side handle's edge — the cursor.
+ */
+export function handlePixel(r: Rect, handle: Handle, cursor: Point): Point {
+  const along = (c: number, at: number, len: number) => clamp(c, at, at + len - 1);
+  return {
+    x: handle.includes("w") ? r.x : handle.includes("e") ? r.x + r.w - 1 : along(cursor.x, r.x, r.w),
+    y: handle.includes("n") ? r.y : handle.includes("s") ? r.y + r.h - 1 : along(cursor.y, r.y, r.h),
+  };
+}
+
 /** Arrow key → unit direction (`KeyboardEvent.code`). */
 export function arrowDelta(code: string): Point | null {
   switch (code) {
@@ -162,7 +218,7 @@ export function arrowDelta(code: string): Point | null {
 }
 
 /**
- * `Ctrl+arrows` move the frame, `Alt+arrows` resize it from the right/bottom edge
+ * Arrows (also with `Ctrl`) move the frame, `Alt+arrows` resize it from the right/bottom edge
  * (→ / ↓ grow, ← / ↑ shrink, never below 1 px, never past the frame) — SPEC §9.2 (INT-5: not
  * `Ctrl+Alt+arrows`, which some Intel drivers take for screen rotation).
  */
