@@ -28,6 +28,9 @@ pub fn set_foreground(h: isize) -> bool {
     there
 }
 
+/// macOS hands the focus over by itself.
+pub fn allow_running_instance_foreground() {}
+
 pub fn is_window(h: isize) -> bool {
     if super::is_window(h) { own_exists(h) } else { h != 0 && app::exists(super::pid_of(h)) }
 }

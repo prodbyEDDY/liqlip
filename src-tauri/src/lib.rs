@@ -308,7 +308,7 @@ pub fn run() {
         // Mac, so this stands in for the single-instance callback.
         #[cfg(target_os = "macos")]
         if let RunEvent::Reopen { has_visible_windows: false, .. } = event {
-            picker::summon(app);
+            picker::show_settings(app, None);
         }
         if let RunEvent::Exit = event {
             // W1-B: RemoveClipboardFormatListener + stop the capture threads.

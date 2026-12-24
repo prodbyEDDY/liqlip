@@ -271,7 +271,7 @@ mod imp {
     use super::Rect;
     use crate::mac::{geo, shell};
     pub use crate::mac::shell::{
-        apply_toolwindow, cursor_pos, foreground, hide, is_own_process, is_shell_tray, is_visible, is_window, mouse_buttons_down,
+        allow_running_instance_foreground, apply_toolwindow, cursor_pos, foreground, hide, is_own_process, is_shell_tray, is_visible, is_window, mouse_buttons_down,
         root_window_at, set_foreground, show_no_activate,
     };
 

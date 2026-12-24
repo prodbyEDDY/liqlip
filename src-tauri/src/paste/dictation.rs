@@ -49,11 +49,11 @@ pub(crate) enum Outcome {
 /// The hotkey that asked for the text: its main key must be up before anything is typed, or its
 /// autorepeat lands in the text. Blocking.
 pub(crate) fn wait_hotkey_up(chord: &str) {
-    #[cfg(windows)]
+    #[cfg(native)]
     if let Some(vk) = crate::hotkeys::main_vk(chord) {
         input::wait_released(&[vk], HOTKEY_WAIT);
     }
-    #[cfg(not(windows))]
+    #[cfg(not(native))]
     let _ = (chord, HOTKEY_WAIT);
 }
 
