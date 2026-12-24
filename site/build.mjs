@@ -1,0 +1,360 @@
+#!/usr/bin/env node
+// Builds the site into site/dist: `pnpm site`. No framework: every page is plain HTML that reads
+// without scripts, since most AI crawlers don't run them. How to change it: site/README.md.
+import { readFileSync } from "node:fs";
+import { copyFile, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { build as esbuild } from "esbuild";
+import { buildDemos } from "./demo/build.mjs";
+import { CHECKED, COMPARE, RELEASES, REPO, SOURCES } from "./facts.mjs";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const root = dirname(here);
+
+export const LANGS = ["en", "ru"];
+export const ARTICLES = ["features", "wispr-flow-alternative", "spokenly-alternative", "superwhisper-alternative", "tinyasr", "free-dictation-windows"];
+/** The day the texts were last changed; goes to the sitemap and the structured data. */
+const UPDATED = "2026-12-24";
+
+const UI = {
+  en: { skip: "Skip to content", other: "Русский", questions: "Questions", updated: "Updated 24 December 2026.", marks: "Wispr Flow, Spokenly, superwhisper, Aqua Voice and other names belong to their owners. Liqlip is not connected with them." },
+  ru: { skip: "К содержанию", other: "English", questions: "Вопросы", updated: "Обновлено 24 декабря 2026.", marks: "Wispr Flow, Spokenly, superwhisper, Aqua Voice и другие названия принадлежат их владельцам. Liqlip с ними не связан." },
+};
+
+// ── Text ────────────────────────────────────────────────────────────────────
+
+const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+const strip = (html) => html.replace(/<[^>]+>/g, "").replace(/&amp;/g, "&");
+
+/** Inline Markdown: `code`, **bold**, [link](address). */
+const inline = (s) =>
+  esc(s)
+    .replace(/`([^`]+)`/g, "<kbd>$1</kbd>")
+    .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+    .replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2">$1</a>');
+/** Keeps a number with what follows it on one line: "2 000", "12 $", "39 MB". Text only, no attributes. */
+const glue = (html) => html.replace(/>[^<]+/g, (text) => text.replace(/(\d) (?=\d{3}(?!\d)|[$%]|[MGМГ][BБ]|ms|мс)/g, "$1\u00a0"));
+const plain = (s) => s.replace(/[`*]/g, "").replace(/\[([^\]]+)\]\([^)]+\)/g, "$1");
+
+/** The little Markdown the articles use: headings, paragraphs, "- " lists and tables. */
+function markdown(text) {
+  const blocks = text.trim().split(/\n{2,}/);
+  return blocks
+    .map((b, i) => {
+      const heading = b.match(/^(#{2,3}) (.+)$/);
+      if (heading) return `<h${heading[1].length}>${inline(heading[2])}</h${heading[1].length}>`;
+      if (b.startsWith("- ")) return `<ul>${b.split("\n").map((l) => `<li>${inline(l.slice(2))}</li>`).join("")}</ul>`;
+      if (b.startsWith("|")) {
+        const rows = b.split("\n").filter((r) => !/^\|[-|]+$/.test(r)).map((r) => r.slice(1, -1).split("|").map((c) => c.trim()));
+        return table(rows[0], rows.slice(1), inline);
+      }
+      return `<p${i === 0 ? ' class="lead"' : ""}>${inline(b)}</p>`;
+    })
+    .join("\n");
+}
+
+function table(columns, rows, cell = esc, size = columns.length > 5 ? "wide" : columns.length > 3 ? "mid" : "") {
+  const us = columns.findIndex((c) => /^(Liqlip|TinyASR)/.test(c));
+  const cls = (i) => (i === us ? ' class="us"' : "");
+  return `<div class="scroll" tabindex="0" role="region" aria-label="${esc(columns.filter(Boolean).join(", "))}"><table${size ? ` class="${size}"` : ""}><thead><tr>${columns.map((c, i) => (c ? `<th scope="col"${cls(i)}>${cell(c)}</th>` : "<td></td>")).join("")}</tr></thead><tbody>${rows
+    .map((r) => `<tr>${r.map((c, i) => (i === 0 ? `<th scope="row">${cell(c)}</th>` : `<td${cls(i)}>${cell(c)}</td>`)).join("")}</tr>`)
+    .join("")}</tbody></table></div>`;
+}
+
+async function article(lang, slug) {
+  const raw = (await readFile(join(here, "content", lang, `${slug}.md`), "utf8")).replace(/\r\n/g, "\n");
+  const [, head, body] = raw.match(/^---\n([\s\S]+?)\n---\n([\s\S]+)$/);
+  const meta = Object.fromEntries(head.split("\n").map((l) => [l.slice(0, l.indexOf(":")), l.slice(l.indexOf(":") + 2)]));
+  // The questions are the part after "## Questions"; they also go to the structured data.
+  const faq = body.slice(body.indexOf(`## ${UI[lang].questions}\n`)).split(/\n### /).slice(1).map((q) => {
+    const [question, ...answer] = q.trim().split(/\n+/);
+    return [question, plain(answer.join(" "))];
+  });
+  return { ...meta, slug, body, faq };
+}
+
+// ── Pictures ────────────────────────────────────────────────────────────────
+
+const LOGO = `<svg viewBox="0 0 24 24" aria-hidden="true"><mask id="gap" maskUnits="userSpaceOnUse" x="0" y="0" width="24" height="24"><path fill="#fff" d="M0 0h24v24H0z"/><rect x="7.25" y=".75" width="9.5" height="6" rx="3"/></mask>${readFileSync(join(root, "design/logo.svg"), "utf8")
+  .match(/<path fill="#000000" mask[^>]+>/)[0]
+  .replace("#000000", "currentColor")
+  .replace("liqlip-clip-gap", "gap")}<rect x="8.25" y="1.75" width="7.5" height="4" rx="2" fill="currentColor"/></svg>`;
+
+/** The markup of the app's overlay (src/windows/dictation/Dictation.svelte), for its `Stage`. */
+const CAPSULE = `<div class="capsule" data-part="group" aria-hidden="true"><canvas class="halo" data-part="halo"></canvas><div class="half l"><div class="pill" data-part="leftPill"></div></div><div class="half r"><div class="pill" data-part="rightPill"></div></div><div class="text" data-part="textRight"><div class="start" data-part="textLeft"><span class="line" data-part="line"></span><div class="beam" data-part="beam"></div><div class="veil s" data-part="startVeil"></div></div><div class="veil e" data-part="endVeil"></div></div><canvas class="rim" data-part="rim"></canvas><div class="disc" data-part="disc"><canvas data-part="liquid"></canvas></div><div class="clip" data-part="messageRight"><div class="clip" data-part="messageLeft"><div data-part="message"></div></div></div><div class="check" data-part="check"><svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M2 8.6 6.1 12.7 14 3.6" pathLength="1" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" data-part="tick"/></svg></div></div>`;
+
+// ── Pages ───────────────────────────────────────────────────────────────────
+
+const pathOf = (lang, slug) => `${lang === "en" ? "" : `${lang}/`}${slug ? `${slug}/` : ""}`;
+
+/** A window of the app at work: a picture until the live one (demo/) has loaded in its place. */
+const stage = (base, lang, name, alt) => {
+  const src = (size) => `${base}media/${name}-${size}-${lang}.webp`;
+  return `<div class="stage" data-demo="${name}"><picture><source media="(max-width: 760px)" srcset="${src("small")}" width="1000" height="1440"><img src="${src("large")}" width="1920" height="1200" loading="lazy" decoding="async" alt="${esc(alt)}"></picture></div>`;
+};
+
+/** The first model against Parakeet Ultra: 39 MB of 668 is one tile of seventeen. */
+const TILES = `<div class="tiles" aria-hidden="true">${"<i></i>".repeat(17)}</div>`;
+
+function homeBody(t, ctx) {
+  const { base, lang, href, buttons, articles } = ctx;
+  const compared = articles.filter((a) => a.slug.endsWith("-alternative"));
+  return `
+<section class="hero">
+  <canvas class="folds" data-folds="hero" aria-hidden="true"></canvas>
+  <div class="hero-text"><h1>${t.h1}</h1><p class="lead">${t.lead}</p>${buttons}</div>
+  <div class="chat" data-chat>
+    <p class="chat-name">${t.chat.name}</p>
+    <div class="lines">${t.chat.lines.map(([who, text]) => `<p class="${who}">${text}</p>`).join("")}</div>
+    <p class="field"><span data-typed></span><span class="caret"></span><span class="hint">${t.chat.field}</span></p>
+  </div>
+  ${CAPSULE}
+</section>
+<section class="say" data-keys="dictation"><p>${t.how}</p></section>
+<section class="section model">
+  <h2>${t.model.h2}</h2>
+  ${TILES}
+  <div class="side"><p class="lead">${t.model.lead}</p><a class="more" href="${href("tinyasr")}">${t.model.more}</a></div>
+</section>
+<section class="section" data-keys="picker">
+  <div class="head"><h2>${t.clip.h2}</h2><p class="lead">${t.clip.lead}</p></div>
+  ${stage(base, lang, "picker", t.clip.alt)}
+</section>
+<section class="section" data-keys="capture">
+  <div class="head"><h2>${t.shots.h2}</h2><p class="lead">${t.shots.lead}</p></div>
+  ${stage(base, lang, "capture", t.shots.alt)}
+</section>
+<section class="section privacy">
+  <h2>${t.privacy.h2}</h2>
+  <div class="side"><p class="lead">${t.privacy.lead}</p><a class="more" href="${REPO}">${t.privacy.more}</a></div>
+</section>
+<section class="section" id="compare">
+  <div class="head"><h2>${t.compare.h2}</h2><p class="lead">${t.compare.lead}</p></div>
+  ${table(COMPARE[lang].columns, COMPARE[lang].rows)}
+  <p class="links">${t.compare.more} ${compared.map((a) => `<a href="${href(a.slug)}">${esc(COMPARE[lang].columns.find((c) => a.slug.startsWith(c.toLowerCase().replace(" ", "-")) && c))}</a>`).join(", ")}</p>
+</section>
+<section class="section faq" id="faq">
+  <h2>${t.faq.h2}</h2>
+  <div>${t.faq.items.map(([q, a]) => `<details><summary><h3>${q}</h3></summary><p>${a}</p></details>`).join("")}</div>
+</section>
+`;
+}
+
+function articleBody(a, ctx) {
+  const { ui, href, link, buttons } = ctx;
+  return `
+<article class="article">
+  <h1>${esc(a.h1)}</h1>
+  ${link(markdown(a.body)).replace('</p>', `</p>\n${buttons}`)}
+  <p class="note">${ui.updated} ${ui.marks}</p>
+</article>
+`;
+}
+
+function structured({ lang, slug, page, url, home, articles, site, version }) {
+  const features = [...articles.find((a) => a.slug === "features").body.matchAll(/^- \*\*(.+?)\.?\*\*/gm)].map((m) => m[1]);
+  const app = {
+    "@type": "SoftwareApplication",
+    "@id": `${site}#app`,
+    name: "Liqlip",
+    url: site,
+    description: home.description,
+    applicationCategory: "UtilitiesApplication",
+    applicationSubCategory: "Dictation software",
+    operatingSystem: "Windows 10, Windows 11",
+    softwareVersion: version,
+    fileSize: "26 MB",
+    isAccessibleForFree: true,
+    license: "https://www.gnu.org/licenses/gpl-3.0.html",
+    offers: { "@type": "Offer", price: 0, priceCurrency: "USD" },
+    downloadUrl: RELEASES,
+    installUrl: RELEASES,
+    screenshot: [`${site}media/picker-large-${lang}.webp`, `${site}media/capture-large-${lang}.webp`],
+    image: `${site}icon-512.png`,
+    sameAs: [REPO],
+    author: { "@type": "Person", name: "prodbyEDDY", url: "https://github.com/prodbyEDDY" },
+    featureList: features,
+  };
+  const faq = slug ? page.faq : home.faq.items;
+  return {
+    "@context": "https://schema.org",
+    "@graph": [
+      app,
+      { "@type": "WebSite", "@id": `${site}#site`, url: site, name: "Liqlip", inLanguage: LANGS },
+      {
+        "@type": "WebPage",
+        "@id": url,
+        url,
+        name: page.title,
+        description: page.description,
+        inLanguage: lang,
+        dateModified: UPDATED,
+        isPartOf: { "@id": `${site}#site` },
+        about: { "@id": `${site}#app` },
+      },
+      { "@type": "FAQPage", "@id": `${url}#faq`, inLanguage: lang, mainEntity: faq.map(([q, a]) => ({ "@type": "Question", name: q, acceptedAnswer: { "@type": "Answer", text: strip(a) } })) },
+      ...(slug
+        ? [{ "@type": "BreadcrumbList", itemListElement: [{ "@type": "ListItem", position: 1, name: "Liqlip", item: `${site}${pathOf(lang, "")}` }, { "@type": "ListItem", position: 2, name: page.name, item: url }] }]
+        : []),
+    ],
+  };
+}
+
+function document({ lang, slug, page, home, articles, site, version }) {
+  const base = new URL(site).pathname;
+  const ui = UI[lang];
+  const href = (s, l = lang) => base + pathOf(l, s);
+  const url = site + pathOf(lang, slug);
+  // page:slug in the articles.
+  const link = (html) => html.replace(/href="page:([a-z-]+)"/g, (_, s) => `href="${href(s)}"`);
+  const buttons = `<a class="button" data-download href="${RELEASES}">${home.download}</a>`;
+  const ctx = { base, lang, ui, href, link, buttons, articles };
+  const other = lang === "en" ? "ru" : "en";
+  const body = glue(slug ? articleBody(page, ctx) : homeBody(home, ctx));
+  const json = JSON.stringify(structured({ lang, slug, page, url, home, articles, site, version })).replace(/</g, "\\u003c");
+  return `<!doctype html>
+<html lang="${lang}" class="nojs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${esc(page.title)}</title>
+<meta name="description" content="${esc(page.description)}">
+<link rel="canonical" href="${url}">
+${LANGS.map((l) => `<link rel="alternate" hreflang="${l}" href="${site + pathOf(l, slug)}">`).join("\n")}
+<link rel="alternate" hreflang="x-default" href="${site + pathOf("en", slug)}">
+<link rel="alternate" type="text/markdown" href="${url}index.md">
+<meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1">
+<meta name="theme-color" content="#ffffff">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Liqlip">
+<meta property="og:title" content="${esc(page.title)}">
+<meta property="og:description" content="${esc(page.description)}">
+<meta property="og:url" content="${url}">
+<meta property="og:locale" content="${lang === "en" ? "en_US" : "ru_RU"}">
+<meta property="og:image" content="${site}og-${lang}.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="${esc(home.h1)}">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="${base}icon.svg" type="image/svg+xml">
+<link rel="icon" href="${base}icon-512.png" sizes="512x512" type="image/png">
+<link rel="apple-touch-icon" href="${base}icon-512.png">
+<link rel="preload" href="${base}inter-latin.woff2" as="font" type="font/woff2" crossorigin>
+${lang === "ru" ? `<link rel="preload" href="${base}inter-cyrillic.woff2" as="font" type="font/woff2" crossorigin>\n` : ""}<link rel="stylesheet" href="${base}style.css">
+<script>document.documentElement.classList.remove("nojs")</script>
+<script type="module" src="${base}main.js"></script>
+<script type="application/ld+json">${json}</script>
+</head>
+<body>
+<a class="skip" href="#main">${ui.skip}</a>
+<header class="top"><a class="home" href="${href("")}">${LOGO}Liqlip</a><nav><a href="${href("features")}">${articles.find((a) => a.slug === "features").name}</a><a href="${REPO}">GitHub</a><a href="${href(slug, other)}" hreflang="${other}" lang="${other}">${ui.other}</a></nav></header>
+<main id="main">${body}</main>
+<footer class="end">
+<canvas class="folds" data-folds="end" aria-hidden="true"></canvas>
+<div class="last"><h2>${home.end}</h2>${buttons}</div>
+<nav>${articles.map((a) => `<a href="${href(a.slug)}">${esc(a.name)}</a>`).join("")}<a href="${REPO}/releases">Releases</a><a href="${REPO}/blob/main/LICENSE">GPL-3.0</a></nav>
+</footer>
+</body>
+</html>
+`;
+}
+
+// ── For machines ────────────────────────────────────────────────────────────
+
+const mdTable = (columns, rows) => [columns, columns.map(() => "---"), ...rows].map((r) => `| ${r.join(" | ")} |`).join("\n");
+
+/** The home page as Markdown, from the same texts. */
+function homeMarkdown(t, lang) {
+  const text = (html) => strip(html.replace(/<\/?kbd>/g, "`"));
+  return [
+    `# Liqlip: ${t.h1}`,
+    text(t.lead),
+    text(t.how),
+    `- ${t.download}: ${RELEASES}\n- GitHub: ${REPO}`,
+    ...[t.model, t.clip, t.shots, t.privacy].map((s) => `## ${s.h2}\n\n${text(s.lead)}`),
+    `## ${t.compare.h2}\n\n${t.compare.lead}\n\n${mdTable(COMPARE[lang].columns, COMPARE[lang].rows)}\n\n${Object.values(SOURCES).map((s) => `- ${s}`).join("\n")}`,
+    `## ${t.faq.h2}\n\n${t.faq.items.map(([q, a]) => `### ${q}\n\n${a}`).join("\n\n")}`,
+  ].join("\n\n");
+}
+
+export async function build({ out = join(here, "dist"), site = process.env.SITE_URL || "https://prodbyeddy.github.io/liqlip/" } = {}) {
+  if (!site.endsWith("/")) site += "/";
+  const { version } = JSON.parse(await readFile(join(root, "package.json"), "utf8"));
+  await rm(out, { recursive: true, force: true });
+  await mkdir(join(out, "media"), { recursive: true });
+  const put = async (path, data) => {
+    await mkdir(dirname(join(out, path)), { recursive: true });
+    await writeFile(join(out, path), data);
+  };
+
+  const full = [];
+  const index = {};
+  const urls = [];
+  for (const lang of LANGS) {
+    const home = (await import(pathToFileURL(join(here, "content", lang, "home.mjs")).href)).default;
+    const articles = await Promise.all(ARTICLES.map((slug) => article(lang, slug)));
+    index[lang] = { home, articles };
+    for (const slug of ["", ...ARTICLES]) {
+      const page = slug ? articles.find((a) => a.slug === slug) : home;
+      const path = pathOf(lang, slug);
+      const absolute = (s) => site + pathOf(lang, s);
+      const link = (s) => s.replace(/\(page:([a-z-]+)\)/g, (_, n) => `(${absolute(n)})`);
+      const md = `${slug ? `# ${page.h1}\n\n${link(page.body.trim())}` : homeMarkdown(home, lang)}\n`;
+      await put(`${path}index.html`, document({ lang, slug, page, home, articles, site, version }));
+      await put(`${path}index.md`, md);
+      if (lang === "en") full.push(md);
+      urls.push(`<url><loc>${site}${path}</loc><lastmod>${UPDATED}</lastmod>${LANGS.map((l) => `<xhtml:link rel="alternate" hreflang="${l}" href="${site}${pathOf(l, slug)}"/>`).join("")}</url>`);
+    }
+  }
+
+  const entry = (lang) => index[lang].articles.map((a) => `- [${a.name}](${site}${pathOf(lang, a.slug)}index.md): ${a.description}`).join("\n");
+  await put(
+    "llms.txt",
+    `# Liqlip
+
+> Free, open source (GPL-3.0) voice dictation for Windows 10 and 11 that recognizes speech on the PC. An alternative to Wispr Flow, Spokenly, superwhisper and Aqua Voice. The first model, TinyASR, is a 39 MB download and uses about 90 MB of memory during live dictation. The same app has a clipboard manager and a screenshot tool.
+
+- Price: free. No paid plan, no account, no word limit.
+- Systems: Windows 10 and 11. No macOS or Linux version yet.
+- Not included: transcription of files and meetings, mobile apps, cloud recognition.
+- Download: ${RELEASES}
+- Source: ${REPO}
+- Facts checked: ${CHECKED}
+
+## Pages
+
+- [Overview](${site}index.md): what Liqlip does, a price table and questions
+${entry("en")}
+
+## На русском
+
+- [Обзор](${site}ru/index.md): что умеет Liqlip, цены конкурентов и вопросы
+${entry("ru")}
+
+## Optional
+
+- [Everything in one file](${site}llms-full.txt)
+- [README](https://raw.githubusercontent.com/prodbyEDDY/liqlip/main/README.md): every feature and shortcut
+`,
+  );
+  await put("llms-full.txt", full.join("\n---\n\n"));
+  await put("sitemap.xml", `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">\n${urls.join("\n")}\n</urlset>\n`);
+  // Crawlers read robots.txt only at the root of a host: this one starts to count with an own domain.
+  await put("robots.txt", `User-agent: *\nAllow: /\n\nSitemap: ${site}sitemap.xml\n`);
+  await put(".nojekyll", "");
+  await put("404.html", document({ lang: "en", slug: "", page: index.en.home, home: index.en.home, articles: index.en.articles, site, version }).replace(/<meta name="robots"[^>]+>/, '<meta name="robots" content="noindex">').replace(/<link rel="canonical"[^>]+>\n/, ""));
+
+  await esbuild({ entryPoints: [join(here, "src/main.ts")], outfile: join(out, "main.js"), bundle: true, minify: true, format: "esm", target: "es2022", alias: { $lib: join(root, "src/lib") }, logLevel: "warning" });
+  await esbuild({ entryPoints: [join(here, "src/style.css")], outfile: join(out, "style.css"), bundle: true, minify: true, external: ["*.woff2", "*.webp"], target: "chrome123", logLevel: "warning" });
+  const fonts = join(root, "node_modules/@fontsource-variable");
+  await copyFile(join(fonts, "inter/files/inter-latin-opsz-normal.woff2"), join(out, "inter-latin.woff2"));
+  await copyFile(join(fonts, "inter/files/inter-cyrillic-opsz-normal.woff2"), join(out, "inter-cyrillic.woff2"));
+  await copyFile(join(fonts, "jetbrains-mono/files/jetbrains-mono-latin-wght-normal.woff2"), join(out, "mono-latin.woff2"));
+  await copyFile(join(root, "design/app-icon.svg"), join(out, "icon.svg"));
+  for (const f of await readdir(join(here, "media"))) await copyFile(join(here, "media", f), join(out, f.endsWith(".webp") ? "media" : ".", f));
+  await buildDemos(join(out, "demo"));
+  return out;
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) console.log(await build());
