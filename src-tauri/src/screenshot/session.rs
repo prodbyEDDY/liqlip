@@ -5,37 +5,44 @@
 //! which app it is (record source) → hide the shelf (`picker::hide_now`, no focus return), the
 //! HUD toast and the QAO, `DwmFlush` → freeze (`grab.rs`). `screen` / `window` / `repeat` go
 //! straight to the commit (`commit::direct`, the focus is not touched). `region` / `text` freeze
-//! EVERY monitor, read the window tree of the cursor's monitor (`targets.rs`) and open a session:
-//! `shot:session` to the pre-created `capture` window, then it is placed on that monitor
-//! (position → size → position, as §7.4), shown, kept out of Alt+Tab (`WS_EX_TOOLWINDOW`, as the
-//! shelf) and focused. While the overlay is in stage `select` and no mouse button is held (a
-//! drag stays on its monitor) a follow thread (50 ms) moves it to the monitor under the cursor
-//! (new window tree, new `shot:session`; the frames stay those of the trigger moment). A
+//! EVERY monitor and read the window tree of the cursor's monitor (`targets.rs`) at the same time
+//! (one short thread each; a monitor that cannot be frozen is left out, unless it is the cursor's),
+//! then open a session: `shot:session` to the pre-created `capture` window, which is placed on that
+//! monitor (position → size → position, as §7.4), shown, kept out of Alt+Tab (`WS_EX_TOOLWINDOW`,
+//! as the shelf) and focused. While the overlay is in stage `select` and no mouse button is held (a
+//! drag stays on its monitor) a follow thread moves it to the monitor under the cursor
+//! (its window tree is read right after the freeze; the frames stay those of the trigger moment). A
 //! trigger from the tray menu credits and refocuses the window the user was in before the
 //! tray click (`focus_context`), not the menu's hidden owner. The session ends with the commit (`commit.rs` takes it) or a cancel:
 //! the overlay hides, the focus goes back to the remembered window (`bring_to_front`),
-//! `shot:end`, the frames are freed, the QAO comes back.
+//! `shot:end`, the frames are freed, the QAO comes back (unless the next capture has begun).
 //!
-//! A trigger while one is prepared or a session is open is ignored (SPEC §9.1). Window state
+//! A trigger while one is prepared or a session is open is ignored (SPEC §9.1); during a countdown
+//! it captures at once instead. A trigger that comes while the last overlay is still closing waits
+//! for it: the old hide and focus hand-back must not hit the new overlay. Window state
 //! goes through Tauri on the main thread (`run_on_main_thread` + a bounded wait); the session
 //! lock is never held across such a wait (`on_capture_close` runs ON the main thread).
 
 use super::frame::Frame;
 use super::grab::{self, Monitor};
 use super::{commit, qao, targets, ScreenshotState};
-use crate::model::{HudKind, MonitorFrame, Rect, ScreenshotSettings, ShotMode, ShotSession, ShotSessionMode, ShotStage, WinRect};
+use crate::model::{HudKind, MonitorFrame, Rect, ScreenshotSettings, ShotMode, ShotPoint, ShotSession, ShotSessionMode, ShotStage, WinRect};
 use crate::store::SourceApp;
 use crate::{events, logx, picker, settings};
 use std::sync::{mpsc, Arc};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tauri::{AppHandle, Manager, PhysicalPosition, PhysicalSize};
 
 /// Cursor-follow period while the overlay selects.
-const FOLLOW_TICK: Duration = Duration::from_millis(50);
+const FOLLOW_TICK: Duration = Duration::from_millis(16);
 /// Longest wait for a window call on the main thread.
 const MAIN_WAIT: Duration = Duration::from_millis(1500);
 /// Longest wait for the focus to land back on the remembered window.
 const FOCUS_WAIT: Duration = Duration::from_millis(500);
+/// Longest wait for the overlay to become the foreground window (Esc and Enter go there).
+const OVERLAY_FOCUS_WAIT: Duration = Duration::from_millis(300);
+/// Longest wait of a new trigger for the previous overlay to finish closing.
+const CLOSING_WAIT: Duration = Duration::from_millis(2500);
 /// Longest delay `shot_capture` accepts (the tray offers 3 / 5 / 10 s).
 pub(crate) const DELAY_MAX: u32 = 10;
 
@@ -66,7 +73,10 @@ pub(crate) struct Active {
     pub frames: Vec<Arc<Frame>>,
     /// Monitor the overlay is on.
     pub current: usize,
-    pub windows: Vec<WinRect>,
+    /// Window tree per monitor, same order; `None` — not read yet.
+    pub trees: Vec<Option<Vec<WinRect>>>,
+    /// The cursor when the overlay came to its monitor (screen px).
+    pub cursor: Option<(i32, i32)>,
     pub stage: ShotStage,
     pub ctx: Context,
 }
@@ -78,16 +88,22 @@ pub(crate) struct SessionState {
     next_token: u64,
     /// Token of the trigger being prepared (between `begin` and its session / its freeze).
     busy: Option<u64>,
+    /// The prepared trigger that is still counting down.
+    countdown: Option<u64>,
     active: Option<Active>,
+    /// A taken session is still being closed on screen (hide, focus hand-back).
+    closing: bool,
     last_region: Option<LastRegion>,
 }
 
 impl SessionState {
-    /// A trigger may start only when nothing is prepared or open; `Some(token)` marks it.
+    /// A trigger may start only when nothing is prepared or open; `Some(token)` marks it. A
+    /// countdown gives way: the new trigger takes over and the old one ends quietly.
     pub(crate) fn begin(&mut self) -> Option<u64> {
-        if self.busy.is_some() || self.active.is_some() {
+        if self.active.is_some() || self.busy.is_some() && self.busy != self.countdown {
             return None;
         }
+        self.countdown = None;
         self.next_token += 1;
         self.busy = Some(self.next_token);
         self.busy
@@ -98,6 +114,30 @@ impl SessionState {
         if self.busy == Some(token) {
             self.busy = None;
         }
+    }
+
+    pub(crate) fn start_countdown(&mut self, token: u64) {
+        if self.busy == Some(token) {
+            self.countdown = Some(token);
+        }
+    }
+
+    /// The countdown is over: `true` — the capture is still ours to take.
+    pub(crate) fn end_countdown(&mut self, token: u64) -> bool {
+        let ours = self.busy == Some(token);
+        if ours {
+            self.countdown = None;
+        }
+        ours
+    }
+
+    fn holds(&self, token: u64) -> bool {
+        self.busy == Some(token)
+    }
+
+    /// Nothing is prepared or open.
+    pub(crate) fn is_idle(&self) -> bool {
+        self.busy.is_none() && self.active.is_none()
     }
 
     /// Open the session prepared by `token`; returns its id.
@@ -119,9 +159,10 @@ impl SessionState {
         }
     }
 
-    /// End the session `id` and hand it over (frames included).
+    /// End the session `id` and hand it over (frames included). Whoever takes it must [`close`] it.
     pub(crate) fn take(&mut self, id: i64) -> Option<Active> {
         if self.active.as_ref().is_some_and(|a| a.id == id) {
+            self.closing = true;
             self.active.take()
         } else {
             None
@@ -153,7 +194,8 @@ impl SessionState {
                 scale: m.scale,
                 frame_url: frame_url(a.id, a.current),
             },
-            windows: a.windows.clone(),
+            windows: a.trees.get(a.current).cloned().flatten().unwrap_or_default(),
+            cursor: a.cursor.map(|(x, y)| ShotPoint { x: (x - m.x).clamp(0, m.width - 1), y: (y - m.y).clamp(0, m.height - 1) }),
             last_region: self.last_region.as_ref().filter(|l| l.monitor == m.id).map(|l| l.rect),
             quick: a.ctx.settings.quick,
             magnifier: a.ctx.settings.magnifier,
@@ -257,37 +299,75 @@ pub(crate) fn remember(app: &AppHandle, monitor: &str, rect: Rect) {
 }
 
 /// Close a taken session on screen: hide the overlay, give the focus back to the remembered
-/// window (Ctrl+V goes there at once), `shot:end`.
-pub(crate) fn close(app: &AppHandle, a: &Active) {
+/// window (Ctrl+V goes there at once), `shot:end`. Then the next trigger may go on.
+pub(crate) fn close(app: &AppHandle, id: i64, restore: Option<isize>) {
     hide_overlay(app);
-    if let Some(h) = a.ctx.restore {
+    if let Some(h) = restore {
         give_focus(h);
     }
-    events::shot_end(app, a.id);
+    events::shot_end(app, id);
+    with_state(app, |s| s.closing = false);
+}
+
+/// Nothing is prepared or open.
+pub(crate) fn is_idle(app: &AppHandle) -> bool {
+    with_state(app, |s| s.is_idle()).unwrap_or(true)
+}
+
+/// Bring the QAO back after a capture — not over the next one, which has already hidden it and
+/// brings it back itself. Checked under the session lock: a trigger that begins later hides the
+/// QAO after this (`qao` never takes this lock, and never blocks).
+pub(crate) fn restore_qao(app: &AppHandle) {
+    with_state(app, |s| {
+        if s.is_idle() {
+            qao::restore_after_capture(app);
+        }
+    });
 }
 
 /// Cancel: take the session, close it, free its frames, bring the QAO back.
 fn end(app: &AppHandle, id: i64) -> bool {
     let Some(a) = with_state(app, |s| s.take(id)).flatten() else { return false };
-    close(app, &a);
-    drop(a);
-    qao::restore_after_capture(app);
+    let restore = a.ctx.restore;
+    drop(a); // the frozen frames
+    close(app, id, restore);
+    restore_qao(app);
     true
 }
 
 // ── The trigger ─────────────────────────────────────────────────────────────
 
 fn run(app: &AppHandle, mode: ShotMode, delay: u32, token: u64) {
-    for left in (1..=delay).rev() {
-        picker::hud::show(app, HudKind::Countdown, Some(left.to_string()));
-        std::thread::sleep(Duration::from_secs(1));
+    if delay > 0 {
+        with_state(app, |s| s.start_countdown(token));
+        for left in (1..=delay).rev() {
+            if with_state(app, |s| s.holds(token)) != Some(true) {
+                return; // another trigger took over
+            }
+            picker::hud::show(app, HudKind::Countdown, Some(left.to_string()));
+            std::thread::sleep(Duration::from_secs(1));
+        }
+        if with_state(app, |s| s.end_countdown(token)) != Some(true) {
+            return;
+        }
     }
-    if let Err(e) = trigger(app, mode, token) {
+    wait_closed(app);
+    let result = trigger(app, mode, token);
+    with_state(app, |s| s.release(token));
+    if let Err(e) = result {
         logx::warn("screenshot", &format!("capture failed: {e}"));
         picker::hud::show(app, HudKind::ShotFailed, None);
-        qao::restore_after_capture(app);
+        restore_qao(app);
     }
-    with_state(app, |s| s.release(token));
+}
+
+/// The previous overlay may still be closing (its hide waits for the main thread, the focus
+/// hand-back up to [`FOCUS_WAIT`]). Bounded: a stuck close never blocks captures for good.
+fn wait_closed(app: &AppHandle) {
+    let until = Instant::now() + CLOSING_WAIT;
+    while with_state(app, |s| s.closing) == Some(true) && Instant::now() < until {
+        std::thread::sleep(Duration::from_millis(5));
+    }
 }
 
 fn trigger(app: &AppHandle, mode: ShotMode, token: u64) -> Result<(), String> {
@@ -321,7 +401,7 @@ fn trigger(app: &AppHandle, mode: ShotMode, token: u64) -> Result<(), String> {
             give_focus(h);
         }
         let crop = crop.unwrap_or((0, 0, frame.width(), frame.height()));
-        commit::direct(app, &ctx, m, &frame, crop).map(|_| ())
+        commit::direct(app, &ctx, m, frame, crop).map(|_| ())
     };
     match mode {
         ShotMode::Screen => direct(&monitors[at_cursor], None),
@@ -380,10 +460,12 @@ fn overlay(
     cursor: Option<(i32, i32)>,
     ctx: Context,
 ) -> Result<(), String> {
-    let frames = monitors.iter().map(|m| grab::grab(m).map(Arc::new)).collect::<Result<Vec<_>, _>>()?;
-    let windows = targets::enumerate(&monitors[current], cursor);
+    let (frames, windows) = freeze(&monitors, current, cursor);
+    let (monitors, frames, current) = usable(monitors, frames, current)?;
     let place_on = monitors[current].clone();
-    let active = Active { id: 0, mode, monitors, frames, current, windows, stage: ShotStage::Select, ctx };
+    let mut trees = vec![None; monitors.len()];
+    trees[current] = Some(windows);
+    let active = Active { id: 0, mode, monitors, frames, current, trees, cursor, stage: ShotStage::Select, ctx };
     let (id, payload) = with_state(app, |s| {
         let id = s.open(token, active);
         (id, s.session())
@@ -393,13 +475,49 @@ fn overlay(
     if let Some(p) = &payload {
         events::shot_session(app, p);
     }
-    if !show_overlay(app, &place_on) {
-        end(app, id);
+    if !show_overlay(app, id, &place_on) {
+        // Cancelled before it could show (Alt+F4, an instant Esc): nothing failed.
+        if !end(app, id) {
+            return Ok(());
+        }
         return Err("failed: the capture window could not be shown".into());
     }
+    confirm_focus(app);
     let app2 = app.clone();
     let _ = std::thread::Builder::new().name("liqlip-shot-follow".into()).spawn(move || follow(&app2, id));
     Ok(())
+}
+
+/// Freeze every monitor and read the window tree of `current`, all at once: one GDI grab per
+/// thread (each has its own DCs), so the overlay waits for the slowest one, not for their sum.
+fn freeze(monitors: &[Monitor], current: usize, cursor: Option<(i32, i32)>) -> (Vec<Result<Frame, String>>, Vec<WinRect>) {
+    std::thread::scope(|s| {
+        let grabs: Vec<_> = monitors.iter().map(|m| s.spawn(|| grab::grab(m))).collect();
+        let windows = targets::enumerate(&monitors[current], cursor);
+        let frames = grabs.into_iter().map(|g| g.join().unwrap_or_else(|_| Err("failed: grab thread".into()))).collect();
+        (frames, windows)
+    })
+}
+
+/// The monitors that could be frozen, with their frames, and the index of `current` among them.
+/// One dead display must not cost the capture; the cursor's own monitor must be there.
+#[allow(clippy::type_complexity)]
+pub(crate) fn usable(monitors: Vec<Monitor>, frames: Vec<Result<Frame, String>>, current: usize) -> Result<(Vec<Monitor>, Vec<Arc<Frame>>, usize), String> {
+    let (mut ms, mut fs, mut at) = (Vec::new(), Vec::new(), 0);
+    for (i, (m, f)) in monitors.into_iter().zip(frames).enumerate() {
+        match f {
+            Ok(f) => {
+                if i == current {
+                    at = ms.len();
+                }
+                ms.push(m);
+                fs.push(Arc::new(f));
+            }
+            Err(e) if i == current => return Err(e),
+            Err(e) => logx::warn("screenshot", &format!("monitor {} left out: {e}", m.id)),
+        }
+    }
+    Ok((ms, fs, at))
 }
 
 /// The overlay follows the cursor to another monitor only while it selects and no mouse button
@@ -411,23 +529,28 @@ pub(crate) fn may_follow(stage: ShotStage, button_down: bool) -> bool {
 }
 
 /// While the session is open and selecting, move the overlay to the monitor under the cursor.
+/// First the window trees of the other monitors are read (on a thread of their own), while they
+/// still look as they did when they were frozen — and a switch does not wait for the walk.
 fn follow(app: &AppHandle, id: i64) {
+    let app2 = app.clone();
+    let _ = std::thread::Builder::new().name("liqlip-shot-trees".into()).spawn(move || read_trees(&app2, id));
     loop {
         std::thread::sleep(FOLLOW_TICK);
-        let Some(snapshot) = with_state(app, |s| match s.active.as_ref() {
-            Some(a) if a.id == id => Some((a.stage, a.current, a.monitors.clone())),
-            _ => None,
-        })
-        .flatten() else {
+        let Some((stage, current)) = with_state(app, |s| s.active.as_ref().filter(|a| a.id == id).map(|a| (a.stage, a.current))).flatten() else {
             return;
         };
-        let (stage, current, monitors) = snapshot;
         if !may_follow(stage, win::mouse_button_down()) {
             continue;
         }
         let Some(cursor) = grab::cursor_pos() else { continue };
-        let Some(next) = grab::monitor_at(&monitors, cursor).filter(|&i| i != current) else { continue };
-        let windows = targets::enumerate(&monitors[next], Some(cursor));
+        let target = with_state(app, |s| {
+            let a = s.active.as_ref().filter(|a| a.id == id)?;
+            let next = grab::monitor_at(&a.monitors, cursor).filter(|&i| i != current)?;
+            Some((next, a.monitors[next].clone(), a.trees[next].is_some()))
+        })
+        .flatten();
+        let Some((next, monitor, known)) = target else { continue };
+        let read = (!known).then(|| targets::enumerate(&monitor, Some(cursor)));
         // The walk takes a while: a press that began meanwhile keeps the overlay where it is.
         if win::mouse_button_down() {
             continue;
@@ -435,13 +558,33 @@ fn follow(app: &AppHandle, id: i64) {
         let payload = with_state(app, |s| {
             let a = s.active.as_mut().filter(|a| a.id == id && a.stage == ShotStage::Select)?;
             a.current = next;
-            a.windows = windows;
+            a.cursor = Some(cursor);
+            if a.trees[next].is_none() {
+                a.trees[next] = read;
+            }
             s.session()
         })
         .flatten();
         let Some(payload) = payload else { continue };
-        move_overlay(app, &monitors[next]);
+        // The page first: it drops the old monitor's picture before the window lands on the new one.
         events::shot_session(app, &payload);
+        move_overlay(app, id, &monitor);
+    }
+}
+
+fn read_trees(app: &AppHandle, id: i64) {
+    let missing = |s: &mut SessionState| {
+        let a = s.active.as_ref().filter(|a| a.id == id)?;
+        let i = a.trees.iter().position(Option::is_none)?;
+        Some((i, a.monitors[i].clone()))
+    };
+    while let Some((i, m)) = with_state(app, missing).flatten() {
+        let tree = targets::enumerate(&m, None);
+        with_state(app, |s| {
+            if let Some(a) = s.active.as_mut().filter(|a| a.id == id) {
+                a.trees[i].get_or_insert(tree);
+            }
+        });
     }
 }
 
@@ -461,8 +604,8 @@ fn follow(app: &AppHandle, id: i64) {
 fn focus_context(app: &AppHandle) -> (Option<isize>, Option<SourceApp>) {
     use crate::paste::focus;
     let mut fg = focus::foreground();
-    let settle_until = std::time::Instant::now() + FG_SETTLE;
-    while fg == 0 && std::time::Instant::now() < settle_until {
+    let settle_until = Instant::now() + FG_SETTLE;
+    while fg == 0 && Instant::now() < settle_until {
         std::thread::sleep(Duration::from_millis(10));
         fg = focus::foreground();
     }
@@ -576,11 +719,20 @@ fn capture_hwnd(w: &tauri::WebviewWindow) -> isize {
     w.hwnd().map(|h| h.0 as isize).unwrap_or(0)
 }
 
+/// The session `id` is open. A window call posted to a busy main thread may run after its caller
+/// gave up waiting: it must not show an overlay nobody closes, or hide the next session's.
+fn is_open(app: &AppHandle, id: i64) -> bool {
+    with_state(app, |s| s.active.as_ref().is_some_and(|a| a.id == id)).unwrap_or(false)
+}
+
 /// Place, show and focus the overlay on `m`. `false` when the window is missing or would not
-/// show.
-fn show_overlay(app: &AppHandle, m: &Monitor) -> bool {
+/// show, or the session is over.
+fn show_overlay(app: &AppHandle, id: i64, m: &Monitor) -> bool {
     let m = m.clone();
     on_main(app, move |app| {
+        if !is_open(app, id) {
+            return false;
+        }
         let Some(w) = app.get_webview_window(events::CAPTURE) else { return false };
         let h = capture_hwnd(&w);
         place(&w, &m);
@@ -600,9 +752,25 @@ fn show_overlay(app: &AppHandle, m: &Monitor) -> bool {
     .unwrap_or(false)
 }
 
-fn move_overlay(app: &AppHandle, m: &Monitor) {
+/// The overlay takes the keys (Esc, Enter): make sure it really is the foreground window — Windows
+/// may refuse the first request (`liqlip --capture` from a script, a capture after a countdown).
+#[cfg(windows)]
+fn confirm_focus(app: &AppHandle) {
+    let h = app.get_webview_window(events::CAPTURE).map(|w| capture_hwnd(&w)).unwrap_or(0);
+    if h != 0 && !crate::paste::focus::bring_to_front(h, OVERLAY_FOCUS_WAIT) {
+        logx::warn("screenshot", "the overlay did not get the focus (a click on it does)");
+    }
+}
+
+#[cfg(not(windows))]
+fn confirm_focus(_app: &AppHandle) {}
+
+fn move_overlay(app: &AppHandle, id: i64, m: &Monitor) {
     let m = m.clone();
     on_main(app, move |app| {
+        if !is_open(app, id) {
+            return;
+        }
         if let Some(w) = app.get_webview_window(events::CAPTURE) {
             place(&w, &m);
         }
@@ -611,6 +779,9 @@ fn move_overlay(app: &AppHandle, m: &Monitor) {
 
 fn hide_overlay(app: &AppHandle) {
     on_main(app, |app| {
+        if with_state(app, |s| s.active.is_some()) == Some(true) {
+            return; // late: the next session is open
+        }
         if let Some(w) = app.get_webview_window(events::CAPTURE) {
             let h = capture_hwnd(&w);
             win::apply_toolwindow(h);
@@ -812,13 +983,16 @@ mod tests {
 
     fn active(monitors: Vec<Monitor>) -> Active {
         let frames = monitors.iter().map(|m| Arc::new(Frame::new(m.width as u32, m.height as u32).unwrap())).collect();
+        let mut trees = vec![None; monitors.len()];
+        trees[0] = Some(vec![WinRect { x: 1, y: 2, w: 30, h: 40, children: vec![] }]);
         Active {
             id: 0,
             mode: ShotSessionMode::Region,
             monitors,
             frames,
             current: 0,
-            windows: vec![WinRect { x: 1, y: 2, w: 30, h: 40, children: vec![] }],
+            trees,
+            cursor: Some((-60, 10)),
             stage: ShotStage::Select,
             ctx: Context { restore: None, source: None, settings: ScreenshotSettings::default() },
         }
@@ -855,15 +1029,87 @@ mod tests {
         assert_eq!((p.monitor.x, p.monitor.width, p.monitor.scale), (-100, 100, 1.25));
         assert_eq!(p.last_region, None, "the last region belongs to another monitor");
         assert_eq!(p.windows.len(), 1);
+        assert_eq!(p.cursor, Some(ShotPoint { x: 40, y: 10 }), "relative to the monitor's frame");
         assert!(!p.quick && p.magnifier && p.dimensions, "from settings.screenshot");
         s.active.as_mut().unwrap().current = 1;
         let p = s.session().unwrap();
         assert_eq!((p.monitor.index, p.monitor.id.as_str()), (1, "B"));
+        assert!(p.windows.is_empty(), "its tree is not read yet");
+        assert_eq!(p.cursor, Some(ShotPoint { x: 0, y: 10 }), "clamped into the frame");
         assert_eq!(p.last_region, Some(Rect { x: 5.0, y: 6.0, w: 7.0, h: 8.0 }));
         assert_eq!(p.monitor.frame_url, "http://liq.localhost/shot/1/1.bmp");
         // Frames are served only for the open session.
         assert!(s.frame(id, 1).is_some());
         assert!(s.frame(id, 2).is_none() && s.frame(id + 1, 0).is_none());
+    }
+
+    /// v1.2: a trigger during a countdown captures now; the counting one ends quietly.
+    #[test]
+    fn a_trigger_takes_over_a_countdown() {
+        let mut s = SessionState::default();
+        let delayed = s.begin().unwrap();
+        s.start_countdown(delayed);
+        let now = s.begin().expect("the countdown gives way");
+        assert!(!s.holds(delayed) && s.holds(now));
+        assert_eq!(s.begin(), None, "the new one is a real capture");
+        assert!(!s.end_countdown(delayed), "the old countdown captures nothing");
+        s.release(delayed);
+        assert!(s.holds(now), "… and frees nothing");
+        s.release(now);
+        // Once the countdown is over, it is a capture like any other.
+        let t = s.begin().unwrap();
+        s.start_countdown(t);
+        assert!(s.end_countdown(t));
+        assert_eq!(s.begin(), None);
+    }
+
+    /// v1.2: the next trigger waits until the taken session is closed on screen; the QAO comes back
+    /// only when no other capture has begun.
+    #[test]
+    fn a_taken_session_is_closing_until_told_otherwise() {
+        let mut s = SessionState::default();
+        assert!(s.is_idle() && !s.closing);
+        let t = s.begin().unwrap();
+        assert!(!s.is_idle());
+        let id = s.open(t, active(vec![mon("A", 0, 100)]));
+        assert!(s.take(id + 1).is_none() && !s.closing, "a stale id closes nothing");
+        assert!(s.take(id).is_some() && s.closing);
+        assert!(s.is_idle());
+        assert!(s.begin().is_some(), "the trigger is not lost: it waits (`wait_closed`)");
+        assert!(!s.is_idle(), "a late commit must not bring the QAO back now");
+    }
+
+    #[test]
+    fn a_dead_monitor_is_left_out_unless_the_cursor_is_on_it() {
+        let ms = || vec![mon("A", 0, 100), mon("B", 100, 200), mon("C", 300, 100)];
+        let ok = |w: u32| Ok(Frame::new(w, 1000).unwrap());
+        let (m, f, at) = usable(ms(), vec![Err("asleep".into()), ok(200), ok(100)], 2).unwrap();
+        assert_eq!(m.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(), ["B", "C"]);
+        assert_eq!((f.len(), at, f[at].width()), (2, 1, 100), "frames and the current index stay in step");
+        assert!(usable(ms(), vec![Err("asleep".into()), ok(200), ok(100)], 0).is_err());
+    }
+
+    /// Timing of the freeze on this PC: `cargo test --release freeze_timing -- --ignored --nocapture`.
+    /// Pixels stay in memory and are dropped; nothing is shown or written.
+    #[cfg(windows)]
+    #[test]
+    #[ignore = "reads the real screen: run by hand"]
+    fn freeze_timing() {
+        let ms = grab::monitors();
+        let cursor = grab::cursor_pos();
+        for _ in 0..5 {
+            let t = Instant::now();
+            for m in &ms {
+                let _ = grab::grab(m);
+            }
+            let grabs = t.elapsed();
+            let t = Instant::now();
+            let _ = targets::enumerate(&ms[0], cursor);
+            let tree = t.elapsed();
+            let t = Instant::now();
+            let _ = freeze(&ms, 0, cursor);
+            println!("{} monitors: grabs {grabs:?} + tree {tree:?} one by one, {:?} together", ms.len(), t.elapsed());
+        }
     }
 
     #[test]

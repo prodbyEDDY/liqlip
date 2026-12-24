@@ -34,8 +34,18 @@ test("panel: inside at the bottom edge when the frame fills the monitor", () => 
   assert.ok(inView(p, panel));
 });
 
-test("panel: inside for a tall frame with no room above or below", () => {
-  const frame = { x: 300, y: 30, w: 500, h: 1030 };
+test("panel: beside a frame as tall as the monitor, right then left (v1.2)", () => {
+  const half = { x: 0, y: 0, w: 960, h: 1080 }; // a window snapped to one half
+  const right = d.dockPanel(half, panel, view);
+  assert.deepEqual(right, { x: 960 + d.DOCK_GAP, y: view.h - d.EDGE - panel.h, side: "right" });
+  assert.ok(inView(right, panel));
+  const left = d.dockPanel({ ...half, x: 960 }, panel, view);
+  assert.deepEqual([left.side, left.x], ["left", 960 - d.DOCK_GAP - panel.w]);
+  assert.ok(inView(left, panel));
+});
+
+test("panel: inside for a tall frame with no room on any side", () => {
+  const frame = { x: 500, y: 30, w: 900, h: 1030 };
   const p = d.dockPanel(frame, panel, view);
   assert.equal(p.side, "inside");
   assert.equal(p.y, frame.y + frame.h - d.INSIDE_INSET - panel.h);
@@ -89,4 +99,13 @@ test("magnifier: at the cursor's lower right, flips at the right and bottom edge
   assert.deepEqual(d.placeLoupe({ x: 1900, y: 1070 }, box, view), { x: 1900 - 16 - 150, y: 1070 - 16 - 180 });
   const tiny = d.placeLoupe({ x: 60, y: 60 }, box, { w: 200, h: 200 });
   assert.ok(tiny.x >= 0 && tiny.y >= 0 && tiny.x + box.w <= 200 && tiny.y + box.h <= 200);
+});
+
+test("hints: at the bottom, at the top when something is down there, never over the area (v1.2)", () => {
+  assert.equal(d.hintSide(null, null, view), "bottom");
+  assert.equal(d.hintSide({ x: 5, y: 500 }, null, view), "bottom");
+  assert.equal(d.hintSide({ x: 5, y: 1040 }, null, view), "top");
+  assert.equal(d.hintSide({ x: 5, y: 900 }, { x: 0, y: 200, w: 50, h: 850 }, view), "top", "the area reaches the bottom");
+  assert.equal(d.hintSide({ x: 5, y: 900 }, { x: 0, y: 10, w: 50, h: 890 }, view), "bottom");
+  assert.equal(d.hintSide({ x: 5, y: 1070 }, { x: 0, y: 10, w: 50, h: 1060 }, view), null, "both ends taken");
 });

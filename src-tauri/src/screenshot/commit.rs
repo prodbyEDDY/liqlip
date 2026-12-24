@@ -5,18 +5,19 @@
 //! parsed, the pixels as a slice borrowed from the IPC body — `None` when the webview sent
 //! none (no annotations → the crop of the frozen frame is the picture: the fast path).
 //!
-//! Order, tuned for "Ctrl+V right away": (1) the session is taken, the overlay hides and the
-//! focus goes back (`session::close`); (1a) the shutter click (`sound.rs`, if
-//! `settings.screenshot.sound`; every action but `text` — W8-A); (2) PNG encoding — on this thread, never the UI thread
-//! (an `async` command runs on the runtime's workers; a hotkey capture on its own thread);
-//! (3) the clipboard FIRST (`paste::copy_png`: PNG + DIB in one transaction, our own write is
-//! not captured again); (4) the store (`insert_screenshot`, kind `screenshot`, source = the app
+//! Order, tuned for "Ctrl+V right away": (1) the session is taken and two things run at once —
+//! the overlay hides and the focus goes back (`session::close`, a thread of its own), and the
+//! picture is cut, encoded (PNG) and put on the clipboard (`develop`: the shutter click first, if
+//! `settings.screenshot.sound`; then `paste::copy_png`: PNG + DIB in one transaction, our own write
+//! is not captured again) — never on the UI thread; the frozen frames are freed as soon as the
+//! picture is cut; (2) the store (`insert_screenshot`, kind `screenshot`, source = the app
 //! that had the focus at the trigger, thumbnail, base picture + document when annotated);
-//! (5) the file (`files.rs`); (6) the QAO / editor / pin / nothing (`afterCapture`,
-//! [`after_step`]). A failure after (3) never undoes the steps before it; a failed save is
-//! `error: 'save_failed'` in `shot:added` (the QAO is then shown whatever `afterCapture` says,
-//! so the error is seen); the editor or a pin without a record, or a window that would not
-//! open, falls back to the QAO card.
+//! (3) the file (`files.rs`); (4) the QAO / editor / pin / nothing (`afterCapture`,
+//! [`after_step`]). A failure never undoes the steps before it and never ends in silence: a failed
+//! save is `error: 'save_failed'` in `shot:added`, a busy clipboard is the HUD `copy_failed` — both
+//! show the QAO whatever `afterCapture` says, as does a shot that would otherwise be nowhere; the
+//! editor or a pin without a record, or a window that would not open, falls back to the QAO card.
+//! "Copy" answers with the HUD `copied`; "Save" shows the card when thumbnails are on.
 //! `storage.types.screenshot` off or a picture above 64 MP: no record, the QAO gets a temporary
 //! file (`%TEMP%\Liqlip\shots\`).
 
@@ -71,7 +72,7 @@ pub(crate) struct Plan {
 }
 
 /// §18.4: `done` follows the settings; `copy` = clipboard (+ history); `save` = folder
-/// (+ history); `save_as` = dialog (+ history); `pin` = history + pin. History itself is
+/// (+ history; the card says where the file went, unless thumbnails are off); `save_as` = dialog (+ history); `pin` = history + pin. History itself is
 /// decided by `storage.types.screenshot` and the 64 MP limit, not by the action.
 pub(crate) fn plan(action: ShotAction, s: &ScreenshotSettings) -> Option<Plan> {
     let p = |copy, save, after| Some(Plan { copy, save, after });
@@ -86,7 +87,7 @@ pub(crate) fn plan(action: ShotAction, s: &ScreenshotSettings) -> Option<Plan> {
             },
         ),
         ShotAction::Copy => p(true, Save::No, After::Nothing),
-        ShotAction::Save => p(false, Save::Folder, After::Nothing),
+        ShotAction::Save => p(false, Save::Folder, if s.after_capture == ShotAfterCapture::Overlay { After::Overlay } else { After::Nothing }),
         ShotAction::SaveAs => p(false, Save::Dialog, After::Nothing),
         ShotAction::Pin => p(false, Save::No, After::Pin),
         ShotAction::Text => None,
@@ -163,59 +164,80 @@ fn sized_doc(mut doc: serde_json::Value, width: u32, height: u32) -> serde_json:
 
 /// `shot_commit` (raw body §18.4).
 pub(crate) fn commit(app: &AppHandle, req: ShotCommit, rgba: Option<&[u8]>) -> Result<ShotCommitResult, String> {
-    let active = session::take(app, req.session_id)?;
-    // (1) Hide the overlay and give the focus back FIRST — also when the request turns out bad
-    // (it must never stay on screen behind an early return).
-    session::close(app, &active);
-    let result = (|| {
-        let monitor = active.monitors.get(active.current).ok_or("failed: session without a monitor")?;
-        let frame = active.frames.get(active.current).ok_or("failed: session without a frame")?;
+    let session::Active { id, mode, monitors, frames, current, ctx, .. } = session::take(app, req.session_id)?;
+    let action = if mode == ShotSessionMode::Text { ShotAction::Text } else { req.action };
+    // Everything that can fail happens inside, so the overlay is closed whatever comes out.
+    let shot = std::thread::scope(|s| {
+        let close = || session::close(app, id, ctx.restore);
+        let closing = std::thread::Builder::new().name("liqlip-shot-close".into()).spawn_scoped(s, close);
+        if closing.is_err() {
+            close();
+        }
+        let monitor = monitors.get(current).ok_or("failed: session without a monitor")?;
+        let frame = frames.get(current).ok_or("failed: session without a frame")?;
         let crop = rect_to_crop(&req.rect, frame.width(), frame.height()).ok_or("invalid: the region is outside the screen")?;
-        let action = if active.mode == ShotSessionMode::Text { ShotAction::Text } else { req.action };
         if action != ShotAction::Text {
             session::remember(app, &monitor.id, req.rect);
         }
-        let sent = rgba.map(|px| (px, req.width, req.height));
-        finish(app, &active.ctx, monitor, frame, crop, action, sent, req.doc.clone())
-    })();
-    drop(active); // the frozen frames go now
-    qao::restore_after_capture(app);
+        let pic = picture(frame, crop, rgba.map(|px| (px, req.width, req.height)), req.doc);
+        drop(frames); // ~33 MB per 4K monitor: not kept while a dialog or a slow disk is waited for
+        develop(&ctx, plan(action, &ctx.settings), pic).map(|d| (d, monitor))
+    });
+    let result = shot.and_then(|(d, monitor)| finish(app, &ctx, monitor, d, action));
+    if let Err(e) = &result {
+        // The overlay is gone, the page hears nothing: say it where the user is.
+        logx::warn("screenshot", &format!("commit: {e}"));
+        if e != crate::ocr::NO_LANGUAGE {
+            picker::hud::show(app, HudKind::ShotFailed, None);
+        }
+    }
+    session::restore_qao(app);
     result
 }
 
 /// A capture without overlay (`screen` / `window` / `repeat`): straight to the steps, the focus
 /// is not touched.
-pub(crate) fn direct(app: &AppHandle, ctx: &Context, monitor: &Monitor, frame: &Frame, crop: (u32, u32, u32, u32)) -> Result<ShotCommitResult, String> {
-    let result = finish(app, ctx, monitor, frame, crop, ShotAction::Done, None, None);
-    qao::restore_after_capture(app);
+pub(crate) fn direct(app: &AppHandle, ctx: &Context, monitor: &Monitor, frame: Frame, crop: (u32, u32, u32, u32)) -> Result<ShotCommitResult, String> {
+    let pic = picture(&frame, crop, None, None);
+    drop(frame);
+    let result = develop(ctx, plan(ShotAction::Done, &ctx.settings), pic).and_then(|d| finish(app, ctx, monitor, d, ShotAction::Done));
+    session::restore_qao(app);
     result
 }
 
-#[allow(clippy::too_many_arguments)]
-fn finish(
-    app: &AppHandle,
-    ctx: &Context,
-    monitor: &Monitor,
-    frame: &Frame,
-    crop: (u32, u32, u32, u32),
-    action: ShotAction,
-    sent: Option<(&[u8], u32, u32)>,
-    doc: Option<serde_json::Value>,
-) -> Result<ShotCommitResult, String> {
-    let pic = picture(frame, crop, sent, doc);
-    let Some(plan) = plan(action, &ctx.settings) else { return recognize(app, ctx, &pic) };
-    // (1a) The shutter click — every shot that is taken, whatever follows on screen (W8-A).
-    if ctx.settings.sound {
+/// A picture ready for the slow steps.
+struct Developed<'a> {
+    pic: Picture<'a>,
+    /// `None` — the text action: the picture is only read.
+    plan: Option<Plan>,
+    png: Vec<u8>,
+    /// `Some(true)` — on the clipboard; `Some(false)` — it was asked for and failed.
+    copied: Option<bool>,
+}
+
+/// The fast part of a commit: the shutter click, the PNG, the clipboard.
+fn develop<'a>(ctx: &Context, plan: Option<Plan>, pic: Picture<'a>) -> Result<Developed<'a>, String> {
+    if plan.is_some() && ctx.settings.sound {
         super::sound::shutter();
     }
     let png = encode_png(pic.width, pic.height, &pic.rgba)?;
-    // (3) Clipboard first.
-    if plan.copy {
-        if let Err(e) = paste::copy_png(png.clone(), Some((pic.width, pic.height, pic.rgba.as_ref()))) {
-            logx::warn("screenshot", &format!("clipboard: {e}"));
-        }
+    let copied = plan.filter(|p| p.copy).map(|_| {
+        paste::copy_png(png.clone(), Some((pic.width, pic.height, pic.rgba.as_ref())))
+            .inspect_err(|e| logx::warn("screenshot", &format!("clipboard: {e}")))
+            .is_ok()
+    });
+    Ok(Developed { pic, plan, png, copied })
+}
+
+fn finish(app: &AppHandle, ctx: &Context, monitor: &Monitor, shot: Developed<'_>, action: ShotAction) -> Result<ShotCommitResult, String> {
+    let Developed { pic, plan, png, copied } = shot;
+    let Some(plan) = plan else { return recognize(app, ctx, png) };
+    match copied {
+        Some(false) => picker::hud::show(app, HudKind::CopyFailed, None),
+        Some(true) if action == ShotAction::Copy => picker::hud::show(app, HudKind::Copied, None),
+        _ => {}
     }
-    // (4) History.
+    // (2) History.
     let settings = crate::settings::get(app);
     let mut clip: Option<Clip> = None;
     if keeps_history(*settings.storage.types.get(crate::model::Kind::Screenshot), pic.width, pic.height) {
@@ -224,7 +246,7 @@ fn finish(
             Err(e) => logx::warn("screenshot", &format!("history: {e}")),
         }
     }
-    // (5) File.
+    // (3) File.
     let mut saved_path: Option<String> = None;
     let mut error: Option<ShotAddedError> = None;
     let target = match plan.save {
@@ -250,8 +272,13 @@ fn finish(
             error = Some(ShotAddedError::SaveFailed);
         }
     }
-    // (6) What follows on screen.
-    let after = after_step(plan.after, clip.is_some(), error.is_some());
+    // (4) What follows on screen.
+    let kept = clip.is_some() || copied == Some(true) || saved_path.is_some();
+    let mut after = after_step(plan.after, clip.is_some(), error.is_some() || copied == Some(false), kept);
+    // The editor window would take the focus from the capture the user has already started.
+    if after == After::Editor && !session::is_idle(app) {
+        after = After::Overlay;
+    }
     let opened = match (after, &clip) {
         (After::Editor, Some(c)) => super::editor::open(app, c.id).map_err(|e| format!("editor: {e}")),
         (After::Pin, Some(c)) => super::pin::open(app, c.id).map_err(|e| format!("pin: {e}")),
@@ -277,16 +304,18 @@ fn finish(
 /// shot instead (copy / save as from its temp file), so "Pin" or "then: editor" never closes
 /// the overlay on nothing (SPEC §9.0.3 "nothing is lost"). A failed save is always shown on
 /// the QAO (SPEC §9.9: the toast "Could not save · Change folder"), also with
-/// `afterCapture: none` / `editor` — the card's own "Edit" opens the editor.
-pub(crate) fn after_step(planned: After, has_record: bool, save_failed: bool) -> After {
+/// `afterCapture: none` / `editor` — the card's own "Edit" opens the editor. v1.2: so is a shot the
+/// clipboard refused (`trouble`: either failure), and one that is kept nowhere — no record, no
+/// file, not copied (a cancelled "Save as…" with the history off).
+pub(crate) fn after_step(planned: After, has_record: bool, trouble: bool, kept: bool) -> After {
     match planned {
-        _ if save_failed => After::Overlay,
+        _ if trouble || !kept => After::Overlay,
         After::Editor | After::Pin if !has_record => After::Overlay,
         other => other,
     }
 }
 
-/// Step (4): the record, its change event, the source app's icon.
+/// Step (2): the record, its change event, the source app's icon.
 fn store_shot(app: &AppHandle, ctx: &Context, monitor: &Monitor, pic: &Picture<'_>, png: &[u8]) -> Result<Clip, String> {
     let store = app.state::<Store>();
     let base_png = match &pic.base {
@@ -336,8 +365,7 @@ fn store_app_icon(store: &Store, app_id: i64, exe: &str) {
 /// hotkey; ignore list, secret patterns and type toggles as for a copy). No OCR language → HUD
 /// `text_unavailable` (the overlay is already gone, so the HUD is where it can be seen) and the
 /// command's error; other failures are the error.
-fn recognize(app: &AppHandle, ctx: &Context, pic: &Picture<'_>) -> Result<ShotCommitResult, String> {
-    let png = encode_png(pic.width, pic.height, &pic.rgba)?;
+fn recognize(app: &AppHandle, ctx: &Context, png: Vec<u8>) -> Result<ShotCommitResult, String> {
     let text = crate::ocr::recognize_png(app, png).inspect_err(|e| {
         if e == crate::ocr::NO_LANGUAGE {
             picker::hud::show(app, HudKind::TextUnavailable, None);
@@ -399,7 +427,8 @@ mod tests {
         assert_eq!(plan(ShotAction::Done, &editor).unwrap().after, After::Editor);
         for s in [&s, &quiet, &editor] {
             assert_eq!(plan(ShotAction::Copy, s), Some(Plan { copy: true, save: Save::No, after: After::Nothing }));
-            assert_eq!(plan(ShotAction::Save, s), Some(Plan { copy: false, save: Save::Folder, after: After::Nothing }));
+            let card = if s.after_capture == ShotAfterCapture::Overlay { After::Overlay } else { After::Nothing };
+            assert_eq!(plan(ShotAction::Save, s), Some(Plan { copy: false, save: Save::Folder, after: card }));
             assert_eq!(plan(ShotAction::SaveAs, s), Some(Plan { copy: false, save: Save::Dialog, after: After::Nothing }));
             assert_eq!(plan(ShotAction::Pin, s), Some(Plan { copy: false, save: Save::No, after: After::Pin }));
             assert_eq!(plan(ShotAction::Text, s), None);
@@ -410,14 +439,14 @@ mod tests {
     #[test]
     fn what_follows_never_drops_the_shot() {
         for after in [After::Nothing, After::Overlay, After::Editor, After::Pin] {
-            assert_eq!(after_step(after, true, false), after, "with a record the plan stands");
-            assert_eq!(after_step(after, true, true), After::Overlay, "a failed save is shown");
-            assert_eq!(after_step(after, false, true), After::Overlay);
+            assert_eq!(after_step(after, true, false, true), after, "with a record the plan stands");
+            assert_eq!(after_step(after, true, true, true), After::Overlay, "a failed save or copy is shown");
+            assert_eq!(after_step(after, false, true, false), After::Overlay);
+            assert_eq!(after_step(after, false, false, false), After::Overlay, "kept nowhere → the card");
         }
-        assert_eq!(after_step(After::Pin, false, false), After::Overlay, "nothing to pin → the card");
-        assert_eq!(after_step(After::Editor, false, false), After::Overlay, "nothing to edit → the card");
-        assert_eq!(after_step(After::Nothing, false, false), After::Nothing, "copy / save actions show nothing");
-        assert_eq!(after_step(After::Overlay, false, false), After::Overlay);
+        assert_eq!(after_step(After::Pin, false, false, true), After::Overlay, "nothing to pin → the card");
+        assert_eq!(after_step(After::Editor, false, false, true), After::Overlay, "nothing to edit → the card");
+        assert_eq!(after_step(After::Nothing, false, false, true), After::Nothing, "copied or saved: nothing more to show");
     }
 
     #[test]

@@ -5,15 +5,18 @@
   // `<img crossorigin="anonymous">` (never tainted) → `ImageBitmap` for the magnifier and the
   // editor. Pointer positions go to frame px through `frame.width / innerWidth`.
   //
-  //   select (stage 1) — dim ~20 %, the window under the cursor (Alt — the outer one); click — that
-  //     window (the desktop — the whole monitor); drag — an area (Shift square, Alt from the
-  //     centre, Space moves it); magnifier (M, wheel); arrows move the cursor, Enter starts and
-  //     ends an area; F — the monitor; R — the last area; Esc — cancel.
-  //   frame (stage 2) — the frame with handles OUTSIDE it and the editor (`mode:'overlay'`,
-  //     `clip` = the frame) inside; the docked panel; Enter / a double click on empty space with
-  //     Select (the editor's `done` intent) — Done; Ctrl+C/S/Shift+S/P; Ctrl+arrows move the
-  //     frame, Alt+arrows resize it (Shift — 10 px; INT-5: Ctrl+Alt+arrows rotate the screen on
-  //     some Intel drivers).
+  //   select (stage 1) — dim ~20 %, the window under the cursor (Alt — the outer one); click or
+  //     Enter — that window (the desktop — the whole monitor); drag — an area (Shift square, Alt
+  //     from the centre, Space moves it); Ctrl — this one at once, without stage 2; Ctrl+C / Ctrl+S
+  //     — copy / save the highlighted target; magnifier (M, wheel); C — copy the pixel's colour;
+  //     arrows move the cursor, Space drops a corner of an area, Enter takes it; F — the monitor;
+  //     R — the last area; Esc or a right click — cancel.
+  //   frame (stage 2) — the frame with handles OUTSIDE it (Shift keeps the proportions, Alt — from
+  //     the centre) and the editor (`mode:'overlay'`, `clip` = the frame) inside; the docked panel;
+  //     Enter / a double click on empty space with Select (the editor's `done` intent) — Done;
+  //     Ctrl+C/S/Shift+S/P; arrows move the frame, Alt+arrows resize it (Shift — 10 px; INT-5:
+  //     Ctrl+Alt+arrows rotate the screen on some Intel drivers). Until something is drawn a drag
+  //     outside picks a new area with any tool, and Esc goes back to stage 1.
   //   committing — `shot_commit` with the framed body (§18.4); an error keeps the overlay.
   //
   // Text sessions (OCR) stop after stage 1; "capture on release" (`session.quick`) skips stage 2.
@@ -22,7 +25,7 @@
   import { isBrowserShortcut } from "$lib/browserKeys";
   import { refuseDrop } from "$lib/dropGuard";
   import { t } from "$lib/i18n/index.svelte";
-  import { ocrStatus, shotCancel, shotCommit, shotSession, shotStage } from "$lib/ipc/commands";
+  import { ocrStatus, settingsGet, shotCancel, shotCommit, shotSession, shotStage, textCopy } from "$lib/ipc/commands";
   import { errorMessage } from "$lib/ipc/errors";
   import { onShotEnd, onShotSession } from "$lib/ipc/events";
   import type { AnnotDoc, Rect, ShotAction, ShotSession, ShotStage } from "$lib/ipc/types";
@@ -40,7 +43,7 @@
     type EditorState,
   } from "$lib/editor";
   import { targetAt } from "./captureTargets";
-  import { dockPanel } from "./dock";
+  import { dockPanel, hintSide } from "./dock";
   import {
     arrowDelta,
     clampPoint,
@@ -48,21 +51,22 @@
     framePoint,
     fullRect,
     HANDLE_CURSOR,
+    handlePixel,
     hitFrame,
     isDrag,
     moveRect,
     nudgeRect,
     rectToView,
     regionFrom,
-    resizeRect,
+    resizeWith,
     snapRect,
     toView,
     viewScale,
     type Handle,
     type Point,
   } from "./geometry";
-  import { LOUPE_DEFAULT_ZOOM, zoomBy } from "./loupe";
-  import { begin, choose, COMMIT_TIMEOUT_MS, CONFIRM_MS, commitFailed, commitHeader, commitTimedOut, escapeLadder, IDLE, reportedStage, sessionChange, startCommit, type HostState } from "./machine";
+  import { hexOf, LOUPE_DEFAULT_ZOOM, zoomBy } from "./loupe";
+  import { begin, choose, COMMIT_TIMEOUT_MS, CONFIRM_MS, commitFailed, commitHeader, commitTimedOut, escapeLadder, IDLE, reportedStage, reselect, sessionChange, startCommit, type HostState } from "./machine";
   import FrameChrome from "./FrameChrome.svelte";
   import HintBar from "./HintBar.svelte";
   import Loupe from "./Loupe.svelte";
@@ -75,6 +79,7 @@
   const DIM_FRAME = 0.3;
   /** Error notices stay this long. */
   const ERROR_MS = 6000;
+  const COLOR_MS = 2000;
   /** A tooltip row needs this much room below / above the panel (view px). */
   const TIP_ROOM = 44;
 
@@ -86,6 +91,10 @@
   let editorState = $state.raw<EditorState | null>(null);
   let editor = $state<EditorApi | undefined>();
   let ocrOff = $state(false);
+  /** What Done does (Settings → "After the shot"), for its tooltip. */
+  let doneHint = $state(t("capture.v12.done.plain"));
+  /** The last session that ended: its late events are ignored. */
+  let ended = 0;
   let magnifier = $state(true);
   let zoom = $state(LOUPE_DEFAULT_ZOOM);
   let root = $state<HTMLDivElement | null>(null);
@@ -107,12 +116,16 @@
   let gesture = $state.raw<Gesture | null>(null);
   /** Enter … Enter: an area from the keyboard (its anchor). */
   let kbAnchor = $state.raw<Point | null>(null);
-  /** The cursor: view px and the frame grid position (arrows move it, the mouse resets it). */
+  /** The cursor: view px and the frame grid position (arrows move it, the mouse resets it). Rust
+   *  gives the grid position with the session; the view position follows from it (`at`). */
   let cursorView = $state.raw<Point | null>(null);
   let cursor = $state.raw<Point | null>(null);
   let shiftHeld = $state(false);
   let altHeld = $state(false);
+  let ctrlHeld = $state(false);
   let spaceHeld = false;
+  /** The right button went down on stage 1 (its release cancels). */
+  let rightDown = false;
   /** A pointer gesture inside the editor is running (the panel turns see-through under it). */
   let editorGesture = $state(false);
   let outsideCursor = $state("crosshair");
@@ -129,6 +142,8 @@
   const busy = $derived(host.stage === "committing");
   const selecting = $derived(host.stage === "select" || (busy && host.resume === "select"));
   const inFrame = $derived(host.stage === "frame" || (busy && host.resume === "frame"));
+  /** The cursor in view px, also before the mouse has moved. */
+  const at = $derived(cursorView ?? (cursor && toView({ x: cursor.x + 0.5, y: cursor.y + 0.5 }, k)));
   const center = $derived({ x: Math.floor(frameSize.w / 2), y: Math.floor(frameSize.h / 2) });
 
   /** The area being drawn — a mouse drag (stage 1, or a new area outside the stage-2 frame) or the keyboard. */
@@ -154,7 +169,8 @@
   const docked = $derived(frameView && panelW ? dockPanel(frameView, { w: panelW, h: panelH }, view) : { x: 0, y: 0, side: "below" as const });
   const panelRect = $derived(panelW ? { x: docked.x, y: docked.y, w: panelW, h: panelH } : null);
   const anyGesture = $derived(gesture !== null || editorGesture);
-  const panelGhost = $derived(anyGesture && !!cursorView && !!panelRect && contains(panelRect, cursorView));
+  /** Dragging a handle, the panel trails the edge under the magnifier: it steps back too. */
+  const panelGhost = $derived(gesture?.kind === "resize" || (anyGesture && !!at && !!panelRect && contains(panelRect, at)));
   /** Tooltips of the editor's bars open away from the frame (below a panel under it, above
    *  otherwise) and flip when the monitor edge leaves no room. */
   const tips = $derived.by((): "below" | "above" => {
@@ -166,8 +182,34 @@
   });
 
   const sizeText = (r: Rect) => `${r.w} × ${r.h}`;
-  const loupeOn = $derived(selecting && magnifier && !!bitmap && !!cursor && !!cursorView && !busy);
-  const loupeCaption = $derived(drawing && session?.dimensions ? sizeText(drawing) : cursor ? `${Math.min(cursor.x, frameSize.w - 1)}, ${Math.min(cursor.y, frameSize.h - 1)}` : "");
+  /** Precision matters while an area is picked or an edge is dragged (also in stage 2). */
+  const loupeOn = $derived(magnifier && !!bitmap && !!cursor && !!at && !busy && (selecting || gesture?.kind === "region" || gesture?.kind === "resize"));
+  const loupePixel = $derived.by((): Point | null => {
+    if (!cursor) return null;
+    const c = { x: Math.min(cursor.x, frameSize.w - 1), y: Math.min(cursor.y, frameSize.h - 1) };
+    return gesture?.kind === "resize" && host.frame ? handlePixel(host.frame, gesture.handle, c) : c;
+  });
+  /** The colour under the cursor — while nothing is being drawn. */
+  const loupeColor = $derived(loupeOn && !drawing && gesture?.kind !== "resize" && loupePixel ? colorAt(loupePixel) : null);
+  const loupeCaption = $derived.by(() => {
+    if (!loupePixel || gesture?.kind === "resize") return ""; // the frame's own chip says the size
+    if (drawing && session?.dimensions) return sizeText(drawing);
+    return `${loupeColor ? `${loupeColor}  ` : ""}${loupePixel.x}, ${loupePixel.y}`;
+  });
+  /** The live size: of the hovered window inside its corner, of the area being drawn above it (the
+   *  magnifier's caption says it when it is on). */
+  const sizeTag = $derived.by(() => {
+    if (!session?.dimensions || busy) return null;
+    if (drawing && drawingView) return loupeOn ? null : { text: sizeText(drawing), box: drawingView, inside: drawingView.y < 40 };
+    return hover && hole ? { text: sizeText(hover), box: hole, inside: true } : null;
+  });
+
+  const probe = typeof OffscreenCanvas === "undefined" ? null : new OffscreenCanvas(1, 1).getContext("2d", { willReadFrequently: true });
+  function colorAt(p: Point): string | null {
+    if (!bitmap || !probe) return null;
+    probe.drawImage(bitmap, p.x, p.y, 1, 1, 0, 0, 1, 1);
+    return hexOf(probe.getImageData(0, 0, 1, 1).data);
+  }
 
   const rootCursor = $derived(
     busy
@@ -236,6 +278,7 @@
 
   /** The session is over (committed, cancelled, `shot:end`): nothing stays in memory. */
   function toIdle(): void {
+    ended = Math.max(ended, host.sessionId ?? 0);
     resetInput();
     host = IDLE;
     session = null;
@@ -248,7 +291,7 @@
   }
 
   function applySession(s: ShotSession): void {
-    const change = sessionChange(session, host.stage, s);
+    const change = sessionChange(session, host.stage, s, ended);
     if (change === "ignore") return;
     const frameChanged = !session || session.monitor.frameUrl !== s.monitor.frameUrl;
     resetInput();
@@ -262,11 +305,17 @@
       void ocrStatus()
         .then((st) => (ocrOff = !st.available))
         .catch(() => (ocrOff = false));
+      void settingsGet()
+        .then(({ screenshot: { copy, save } }) => (doneHint = t(`capture.v12.done.${copy && save ? "copySave" : copy ? "copy" : save ? "save" : "plain"}`)))
+        .catch((e) => console.warn("[capture] settings_get", e));
     }
     if (frameChanged) dropBitmap();
     session = s;
     editorDoc = emptyDoc(s.monitor.width, s.monitor.height, s.monitor.scale);
-    cursor = cursorView ? framePoint(cursorView, viewScale({ w: s.monitor.width, h: s.monitor.height }, view), { w: s.monitor.width, h: s.monitor.height }) : null;
+    if (s.cursor) {
+      cursor = s.cursor;
+      cursorView = null; // the old monitor's
+    } else cursor = cursorView ? framePoint(cursorView, viewScale({ w: s.monitor.width, h: s.monitor.height }, view), { w: s.monitor.width, h: s.monitor.height }) : null;
   }
 
   async function onFrameLoad(e: Event): Promise<void> {
@@ -312,14 +361,35 @@
   // ── choosing, committing, closing ──
 
   /** A target was chosen (window, area, monitor, last area; a new area in stage 2). */
-  function pick(rect: Rect | null): void {
+  function pick(rect: Rect | null, flip = false): void {
     const r = rect && snapRect(rect, frameSize);
     gesture = null;
     kbAnchor = null;
     if (!r || host.sessionId === null) return;
-    const { state, commit: action } = choose(host, r);
+    const { state, commit: action } = choose(host, r, flip);
     host = state;
     if (action) void commit(action);
+  }
+
+  /** Ctrl+C / Ctrl+S in stage 1: the highlighted target, without stage 2. */
+  function take(action: ShotAction): void {
+    const r = snapRect(drawing ?? targetRect(cursor ?? center), frameSize);
+    if (!r || host.stage !== "select" || host.mode === "text") return;
+    gesture = null;
+    kbAnchor = null;
+    host = { ...host, frame: r };
+    void commit(action);
+  }
+
+  async function copyColor(): Promise<void> {
+    const c = loupePixel && colorAt(loupePixel);
+    if (!c) return;
+    try {
+      await textCopy(c);
+      showNotice({ kind: "color", color: c }, COLOR_MS);
+    } catch (e) {
+      showError(errorMessage(e));
+    }
   }
 
   /** The commit in flight (its timer and its answer check that they are still the current one). */
@@ -336,7 +406,8 @@
     clearNotice();
     // W8-A: no answer in 15 s (a hung clipboard or disk) → back to the stage, Esc / Cancel work again
     const timer = setTimeout(() => {
-      if (attempt !== mine) return;
+      // Rust closes the overlay first, then may wait for a dialog: only an overlay still open is stuck
+      if (attempt !== mine || host.sessionId !== id) return;
       attempt++; // a late failure of this commit says nothing more
       host = commitTimedOut(host, id);
       showError(t("capture.error.timeout"));
@@ -390,14 +461,18 @@
   function escape(): void {
     const now = Date.now();
     const hostGesture = gesture !== null || kbAnchor !== null;
+    const st = editorState;
+    const untouched = host.stage === "frame" && !!st && !st.cheatsheet && !st.colorOpen && !st.typing && !st.busy && !editor?.hasObjects();
     const out = escapeLadder({
       hostGesture,
-      editorEscaped: !hostGesture && inFrame && !!editor?.escape(),
+      untouched,
+      editorEscaped: !hostGesture && !untouched && inFrame && !!editor?.escape(),
       hasObjects: inFrame && !!editor?.hasObjects(),
       armedAt,
       now,
     });
     if (out === "gesture") cancelGesture();
+    else if (out === "reselect") host = reselect(host);
     else if (out === "arm") armClose(now);
     else if (out === "cancel") void cancelSession();
   }
@@ -434,6 +509,7 @@
     cursor = framePoint(cursorView, k, frameSize);
     shiftHeld = e.shiftKey;
     altHeld = e.altKey;
+    ctrlHeld = e.ctrlKey;
   }
 
   /** Host gestures capture on the root, so they survive the shade boxes changing under them. */
@@ -449,17 +525,22 @@
   function onSelectDown(e: PointerEvent): void {
     if (host.stage !== "select") return;
     if (e.button === 2) {
-      if (gesture) cancelGesture(); // right click during a drag cancels it; otherwise nothing
+      // during a drag a right click cancels it; otherwise it closes — on release, so the button-up
+      // never lands in the app below and opens its menu
+      if (gesture) cancelGesture();
+      else rightDown = true;
       return;
     }
     if (e.button !== 0) return;
+    rightDown = false;
     track(e);
     kbAnchor = null;
     grab(e, { kind: "press", id: e.pointerId, down: cursorView!, anchor: cursor! });
   }
 
-  /** May a drag outside the frame start a new area? Only without a drawing tool (SPEC §9.2). */
-  const canRedraw = () => !editor || editor.tool() === "select";
+  /** May a drag outside the frame start a new area? Without a drawing tool, or while nothing is
+   *  drawn yet (SPEC §9.2). */
+  const canRedraw = () => !editor || editor.tool() === "select" || !editor.hasObjects();
 
   function onOutsideDown(e: PointerEvent): void {
     if (host.stage !== "frame" || !frameView || !host.frame) return;
@@ -514,12 +595,19 @@
       // Space held: the area moves with the cursor instead of growing
       const anchor = spaceHeld ? clampPoint({ x: g.anchor.x + c.x - g.last.x, y: g.anchor.y + c.y - g.last.y }, frameSize) : g.anchor;
       gesture = { ...g, anchor, last: c };
-    } else {
-      const dx = Math.round((at.x - g.down.x) * k.kx);
-      const dy = Math.round((at.y - g.down.y) * k.ky);
-      const frame = g.kind === "move" ? moveRect(g.start, dx, dy, frameSize) : resizeRect(g.start, g.handle, dx, dy, frameSize);
-      host = { ...host, frame };
-    }
+    } else followFrame(g, at);
+  }
+
+  /** The frame follows a move or a resize; again when Shift or Alt changes on the way. */
+  function followFrame(g: Extract<Gesture, { kind: "move" | "resize" }>, to: Point): void {
+    const dx = Math.round((to.x - g.down.x) * k.kx);
+    const dy = Math.round((to.y - g.down.y) * k.ky);
+    const frame = g.kind === "move" ? moveRect(g.start, dx, dy, frameSize) : resizeWith(g.start, g.handle, dx, dy, { ratio: shiftHeld, fromCenter: altHeld }, frameSize);
+    host = { ...host, frame };
+  }
+
+  function modifiersChanged(): void {
+    if (gesture?.kind === "resize" && cursorView) followFrame(gesture, cursorView);
   }
 
   function finishGesture(e: PointerEvent): void {
@@ -528,14 +616,19 @@
     if (root?.hasPointerCapture(e.pointerId)) root.releasePointerCapture(e.pointerId);
     if (g.kind === "press") {
       gesture = null;
-      if (host.stage === "select") pick(targetRect(cursor ?? g.anchor)); // a click: the window under it
+      if (host.stage === "select") pick(targetRect(cursor ?? g.anchor), ctrlHeld); // a click: the window under it
     } else if (g.kind === "region") {
-      pick(regionFrom(g.anchor, cursor ?? g.last, { square: shiftHeld, fromCenter: altHeld }, frameSize));
+      pick(regionFrom(g.anchor, cursor ?? g.last, { square: shiftHeld, fromCenter: altHeld }, frameSize), ctrlHeld);
     } else gesture = null;
   }
 
   function onPointerUp(e: PointerEvent): void {
     if (e.button === 0) editorGesture = false;
+    if (e.button === 2 && rightDown) {
+      rightDown = false;
+      if (host.stage === "select" && !gesture) void cancelSession();
+      return;
+    }
     if (!gesture || gesture.id !== e.pointerId) return;
     track(e);
     finishGesture(e);
@@ -566,16 +659,20 @@
     cursorView = toView({ x: cursor.x + 0.5, y: cursor.y + 0.5 }, k);
   }
 
-  /** Enter in stage 1: the first starts an area at the cursor, the second takes it (an empty one — the target under the cursor). */
+  /** Enter in stage 1: what is highlighted — the area begun from the keyboard (an empty one — the
+   *  target under the cursor), else that target. */
   function keyboardEnter(): void {
     const c = cursor ?? center;
-    if (!kbAnchor) {
-      kbAnchor = c;
-      moveCursor(c);
-      return;
-    }
-    const r = regionFrom(kbAnchor, c, { square: false, fromCenter: false }, frameSize);
-    pick(r.w >= 1 && r.h >= 1 ? r : targetRect(c));
+    const r = kbAnchor && regionFrom(kbAnchor, c, { square: false, fromCenter: false }, frameSize);
+    pick(r && r.w >= 1 && r.h >= 1 ? r : targetRect(c));
+  }
+
+  /** Space without a mouse drag: drops the area's first corner at the cursor. */
+  function dropCorner(): void {
+    if (kbAnchor) return;
+    const c = cursor ?? center;
+    kbAnchor = c;
+    moveCursor(c);
   }
 
   function selectKey(e: KeyboardEvent): boolean {
@@ -585,7 +682,12 @@
       return true;
     }
     if (e.code === "Space") {
-      spaceHeld = true; // moves the area being drawn
+      if (gesture) spaceHeld = true; // moves the area being drawn
+      else dropCorner();
+      return true;
+    }
+    if (e.ctrlKey && !e.altKey && !e.shiftKey && !e.metaKey && (e.code === "KeyC" || e.code === "KeyS")) {
+      take(e.code === "KeyC" ? "copy" : "save");
       return true;
     }
     if (!plain) return false;
@@ -608,6 +710,9 @@
       case "KeyR":
         if (session?.lastRegion) pick(session.lastRegion);
         return true;
+      case "KeyC":
+        void copyColor();
+        return true;
       case "KeyM":
         magnifier = !magnifier;
         return true;
@@ -617,6 +722,12 @@
   }
 
   function frameKey(e: KeyboardEvent): boolean {
+    // the host's own drag: Esc cancels it, Space moves a new area; nothing reaches the editor
+    if (gesture) {
+      if (e.code === "Escape") cancelGesture();
+      else if (e.code === "Space") spaceHeld = true;
+      return true;
+    }
     if (editor?.handleKey(e)) return true; // the editor first (§18.7)
     if (e.code === "Escape") {
       escape();
@@ -637,45 +748,71 @@
       void commit(action);
       return true;
     }
-    // Ctrl+arrows move the frame, Alt+arrows resize it (Shift — 10 px). Not Ctrl+Alt+arrows:
+    // Arrows the editor did not take (nothing selected) move the frame, with or without Ctrl; Alt+arrows resize it (Shift — 10 px). Not Ctrl+Alt+arrows:
     // some Intel graphics drivers rotate the screen on it (INT-5).
     const d = arrowDelta(e.code);
-    const mode = ctrl && !e.altKey ? "move" : e.altKey && !ctrl ? "resize" : null;
-    if (d && mode && host.frame && !gesture) {
+    const mode = e.altKey && !ctrl ? "resize" : e.altKey ? null : "move";
+    if (d && mode && host.frame) {
       host = { ...host, frame: nudgeRect(host.frame, d, e.shiftKey ? 10 : 1, mode, frameSize) };
       return true;
     }
     return false;
   }
 
+  /** A held key repeats: it must not run on through the steps — Esc past the "Close without
+   *  saving?" question, Enter from the window straight into Done, a second Ctrl+C. */
+  function oncePerPress(e: KeyboardEvent): boolean {
+    if (!e.repeat) return false;
+    if (e.code === "Escape") return true;
+    if (isEditable(e.target)) return false;
+    if (host.stage === "select") return !arrowDelta(e.code);
+    return e.code === "Enter" || e.code === "NumpadEnter" || (e.ctrlKey && ["KeyC", "KeyS", "KeyP"].includes(e.code));
+  }
+
+  /** The window is up but the page has no session (its event was lost): Esc still closes it. */
+  function closeUnknown(): boolean {
+    void shotSession()
+      .then((s) => s && shotCancel(s.id))
+      .catch((e) => console.error("[capture] closing an unknown session failed", e));
+    return true;
+  }
+
   function onKeydown(e: KeyboardEvent): void {
+    if (e.key === "Control") ctrlHeld = true;
     if (e.key === "Shift") shiftHeld = true;
     if (e.key === "Alt") {
       altHeld = true;
       e.preventDefault(); // no menu-key behaviour in the webview
     }
     if (e.isComposing) return;
+    modifiersChanged();
     let handled = false;
-    if (host.stage === "committing") handled = true;
+    if (oncePerPress(e)) handled = true;
+    else if (host.stage === "committing") handled = true;
     else if (host.stage === "frame") handled = frameKey(e);
     else if (host.stage === "select") handled = selectKey(e);
+    else if (e.code === "Escape") handled = closeUnknown();
     // WebView2 browser keys (reload, print, …) never run here (FIX-15)
     if (handled || isBrowserShortcut(e, { find: true })) e.preventDefault();
   }
 
   function onKeyup(e: KeyboardEvent): void {
+    if (e.key === "Control") ctrlHeld = false;
     if (e.key === "Shift") shiftHeld = false;
     if (e.key === "Alt") {
       altHeld = false;
       e.preventDefault();
     }
     if (e.code === "Space") spaceHeld = false;
+    modifiersChanged();
   }
 
   function onBlur(): void {
     shiftHeld = false;
     altHeld = false;
+    ctrlHeld = false;
     spaceHeld = false;
+    rightDown = false;
   }
 </script>
 
@@ -696,7 +833,8 @@
 
 {#if session}
   <div bind:this={root} class="capture" style="cursor:{rootCursor}" onwheel={onWheel} role="application" aria-label={t("capture.label")} aria-busy={busy}>
-    <img class="frame" crossorigin="anonymous" src={session.monitor.frameUrl} alt="" draggable="false" onload={onFrameLoad} onerror={onFrameError} />
+    <!-- keyed: on another monitor the old picture must go at once, not when the new one has loaded -->
+    {#key session.monitor.frameUrl}<img class="frame" crossorigin="anonymous" src={session.monitor.frameUrl} alt="" draggable="false" onload={onFrameLoad} onerror={onFrameError} />{/key}
 
     {#if inFrame && bitmap && editorState && editorDoc}
       {#key host.sessionId}
@@ -721,18 +859,18 @@
       <div class="surface" class:surface--busy={busy} onpointerdown={onSelectDown} role="presentation"></div>
     {/if}
 
-    {#if drawingView && session.dimensions && drawing}
-      <div class="size" class:size--inside={drawingView.y < 40} style="left:{Math.max(8, Math.min(drawingView.x, vw - 140))}px; top:{drawingView.y}px">
-        {sizeText(drawing)}
+    {#if sizeTag}
+      <div class="size" class:size--inside={sizeTag.inside} style="left:{Math.max(8, Math.min(sizeTag.box.x, vw - 140))}px; top:{sizeTag.box.y}px">
+        {sizeTag.text}
       </div>
     {/if}
 
-    {#if loupeOn && bitmap && cursor && cursorView}
-      <Loupe {bitmap} pixel={cursor} at={cursorView} {view} cell={zoom} density={k.kx} caption={loupeCaption} />
+    {#if loupeOn && bitmap && loupePixel && at}
+      <Loupe {bitmap} pixel={loupePixel} {at} {view} cell={zoom} density={k.kx} caption={loupeCaption} color={loupeColor} />
     {/if}
 
     {#if selecting && !busy}
-      <HintBar text={host.mode === "text"} last={!!session.lastRegion} top={!!cursorView && cursorView.y > vh - 120} hidden={!!drawing} />
+      <HintBar mode={kbAnchor ? "keyboard" : drawing ? "draw" : "pick"} text={host.mode === "text"} last={!!session.lastRegion} quick={host.quick} side={hintSide(at, drawingView, view)} />
     {/if}
 
     {#if inFrame && frameView && !drawing}
@@ -753,6 +891,7 @@
         passthrough={anyGesture}
         {busy}
         {ocrOff}
+        {doneHint}
         measuring={!panelW}
         bind:width={panelW}
         bind:height={panelH}
@@ -804,7 +943,7 @@
   .surface--busy {
     cursor: wait;
   }
-  /* live W × H while an area is drawn (Settings → "Show sizes"), above its top-left corner */
+  /* live W × H (Settings → "Show sizes"): above the drawn area's corner, inside the hovered window's */
   .size {
     position: fixed;
     z-index: 6;

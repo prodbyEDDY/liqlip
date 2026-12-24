@@ -489,7 +489,7 @@ export interface HotkeysCaptured {
 
 /** `resumed` / `skip_next` — W1-D, additive: feedback for the pause / skip hotkeys.
  *  `countdown` (text = seconds left) / `shot_failed` / `text_copied` / `text_empty` — W5, additive (§18.10). */
-export type HudKind = "copied" | "stack_empty" | "paused" | "elevated" | "resumed" | "skip_next" | "countdown" | "shot_failed" | "text_copied" | "text_empty" | "text_unavailable" | "save_failed";
+export type HudKind = "copied" | "stack_empty" | "paused" | "elevated" | "resumed" | "skip_next" | "countdown" | "shot_failed" | "text_copied" | "text_empty" | "text_unavailable" | "save_failed" | "copy_failed";
 
 export interface HudShow {
   kind: HudKind;
@@ -555,11 +555,19 @@ export interface WinRect {
   children: WinRect[];
 }
 
+/** v1.2 (additive): a position in the monitor frame, physical px. */
+export interface ShotPoint {
+  x: number;
+  y: number;
+}
+
 export interface ShotSession {
   id: number;
   mode: ShotSessionMode;
   monitor: MonitorFrame;
   windows: WinRect[];
+  /** v1.2 (additive): the cursor when the overlay came to this monitor (frame px) */
+  cursor: ShotPoint | null;
   /** last region on this monitor (`R` in the overlay) */
   lastRegion: Rect | null;
   quick: boolean;
