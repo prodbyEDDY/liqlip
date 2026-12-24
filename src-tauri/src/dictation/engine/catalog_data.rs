@@ -97,8 +97,8 @@ pub static CATALOG: &[Entry] = &[
         speed: 5,
         license: "GPL-3.0-or-later",
         source_url: "https://huggingface.co/TelegramMessenger/TinyASR",
-        note_en: "The lightest one: 40 MB. Words appear as you speak, with punctuation. Russian, English and Ukrainian, even in turns.",
-        note_ru: "Самая лёгкая: 40 МБ. Слова появляются на лету, со знаками препинания. Русский, английский, украинский, можно вперемешку.",
+        note_en: "The lightest one. Words appear as you speak, with punctuation. Russian, English and Ukrainian, even in turns.",
+        note_ru: "Самая лёгкая. Слова появляются на лету, со знаками препинания. Русский, английский, украинский, можно вперемешку.",
     },
     Entry {
         id: "parakeet-ultra-fp16",

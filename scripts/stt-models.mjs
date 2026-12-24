@@ -134,8 +134,8 @@ export const MODELS = [
   },
   tiny("en-ru-uk", "Russian, English, Ukrainian", ["ru", "en", "uk"], "5–8", {
     recommended: true,
-    en: "The lightest one: 40 MB. Words appear as you speak, with punctuation. Russian, English and Ukrainian, even in turns.",
-    ru: "Самая лёгкая: 40 МБ. Слова появляются на лету, со знаками препинания. Русский, английский, украинский, можно вперемешку.",
+    en: "The lightest one. Words appear as you speak, with punctuation. Russian, English and Ukrainian, even in turns.",
+    ru: "Самая лёгкая. Слова появляются на лету, со знаками препинания. Русский, английский, украинский, можно вперемешку.",
   }),
 
   // ── More Parakeet ──

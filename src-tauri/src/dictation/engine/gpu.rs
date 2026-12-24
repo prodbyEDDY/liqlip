@@ -31,7 +31,9 @@ pub fn best() -> Option<Adapter> {
     for index in 0.. {
         let Ok(adapter) = (unsafe { factory.EnumAdapters1(index) }) else { break };
         let Ok(d) = (unsafe { adapter.GetDesc1() }) else { continue };
-        if d.Flags & DXGI_ADAPTER_FLAG_SOFTWARE.0 as u32 != 0 {
+        // "Microsoft Basic Render Driver" (a PC without a graphics driver, a virtual machine) comes
+        // without the flag when it drives a display; its ids are in the DXGI overview.
+        if d.Flags & DXGI_ADAPTER_FLAG_SOFTWARE.0 as u32 != 0 || (d.VendorId, d.DeviceId) == (0x1414, 0x8C) {
             continue;
         }
         let end = d.Description.iter().position(|c| *c == 0).unwrap_or(d.Description.len());
