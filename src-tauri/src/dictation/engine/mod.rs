@@ -6,7 +6,8 @@
 //!                                                                      worker: vad + stream
 //!                                                                      + sherpa | ort_nemo
 //! ```
-//! One model is loaded at a time, in a process of its own (`worker` says why). A thread here
+//! One model is loaded at a time, in a process of its own (`worker` says why); TinyASR runs on
+//! a thread of the app (`inside`), behind the same `host::Worker`. A thread here
 //! owns everything that happens by itself: status events, unloading, reacting to settings.
 
 #![allow(dead_code)] // the callers (`session`, `files`) land with their own branches
@@ -18,6 +19,7 @@ mod features;
 pub mod files;
 mod gpu;
 mod host;
+mod inside;
 #[cfg(test)]
 mod load_test;
 pub mod models;
@@ -25,6 +27,7 @@ mod ort_nemo;
 mod proto;
 mod sherpa;
 mod stream;
+mod tiny;
 mod vad;
 mod wire;
 pub mod worker;
@@ -248,12 +251,13 @@ fn wanted(app: &AppHandle) -> Result<LoadSpec, DictationErrorCode> {
     let dir = files::ready_dir(app, entry.id).ok_or(DictationErrorCode::NoModel)?;
     let res = resources(app);
     // Only the models that listen to them: a change must not reload the others.
-    let vocabulary = if matches!(entry.arch, Arch::Qwen3 | Arch::Transducer) { s.vocabulary } else { Vec::new() };
+    let vocabulary = if matches!(entry.arch, Arch::Qwen3 | Arch::Transducer | Arch::TinyAsr) { s.vocabulary } else { Vec::new() };
     Ok(LoadSpec {
         arch: format!("{:?}", entry.arch),
         dir,
         language: language(entry, &s.language, ui_language()),
-        device: s.device,
+        // TinyASR has nothing to move to the video card, so nothing to reload either.
+        device: if entry.arch == Arch::TinyAsr { DictationDevice::Cpu } else { s.device },
         threads: s.threads,
         vocabulary,
         directml_dir: res.join("directml"),
@@ -289,7 +293,9 @@ fn ensure(app: &AppHandle) -> Result<Arc<Worker>, DictationErrorCode> {
     let (worker, old) = core(|c| {
         let spec = if c.cpu_only.as_ref() == Some(&spec) { host::on_cpu(&spec) } else { spec };
         if let Some(w) = c.worker.as_ref().filter(|w| w.spec == spec) {
-            if w.ended().is_none_or(|t| t.elapsed() < RETRY_AFTER && w.state() != State::Closed) {
+            // One that had loaded and died later starts again at once: the speech is waiting.
+            let hopeless = |t: Instant| t.elapsed() < RETRY_AFTER && w.state() != State::Closed && !w.was_ready();
+            if w.ended().is_none_or(hopeless) {
                 return (w.clone(), None);
             }
         }

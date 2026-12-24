@@ -53,6 +53,8 @@ flate2 = { version = "1.1", default-features = false, features = ["rust_backend"
 # Speech models: sherpa-onnx (offline + streaming recognisers, VAD). `shared`: its DLLs carry a
 # static CRT and sit next to the exe.
 sherpa-onnx = { version = "=2.0.4", default-features = false, features = ["shared"] }
+# TinyASR: small streaming models, inside the app (engine/tiny.rs). Vendored: vendor/tinyasr/LIQLIP.md.
+tinyasr = { path = "vendor/tinyasr" }
 # DirectML path for NeMo / GigaAM models: ONNX Runtime loaded from resources by full path.
 ort = { version = "=2.0.0-rc.13", default-features = false, features = ["std", "load-dynamic", "directml", "api-24"] }
 # Microphone (WASAPI).
@@ -152,6 +154,10 @@ windows = { version = "0.62", features = [
     # v1.2 dictation triggers: OpenInputDesktop (a key-up lost to UAC / the lock screen).
     "Win32_System_StationsAndDesktops",
 ] }
+
+# Speech recognition without optimisation is slower than speech.
+[profile.dev.package.tinyasr]
+opt-level = 3
 
 # Release build for the NSIS installer (W2-D, ARCHITECTURE §16). Speed over size:
 # opt-level 3 keeps the hot paths (SQLite compiled by cc with the same level, PNG

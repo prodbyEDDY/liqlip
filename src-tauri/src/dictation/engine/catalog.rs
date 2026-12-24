@@ -42,12 +42,23 @@ pub enum Arch {
     /// ONNX Runtime + DirectML, onnx-asr layout: encoder.onnx [encoder.onnx.data]
     /// decoder_joint.onnx nemo128.onnx vocab.txt (port of Liquid Tools `parakeet.rs`)
     OrtNemoTdt,
+    /// Streaming, in the app itself (`tiny.rs`): model.tzf.gz silero_vad.onnx.gz, and
+    /// tinylid.bin.gz when there is a choice of languages. Not ONNX.
+    TinyAsr,
 }
 
 impl Arch {
     /// Can run on the video card (DirectML); sherpa-onnx models use the processor.
     pub fn gpu(self) -> bool {
         self == Arch::OrtNemoTdt
+    }
+
+    /// Words appear while the user speaks, without decoding everything again and again.
+    pub fn streaming(self) -> bool {
+        matches!(
+            self,
+            Arch::OnlineTransducer | Arch::OnlineNemoCtc | Arch::OnlineToneCtc | Arch::OnlineParaformer | Arch::TinyAsr
+        )
     }
 }
 
@@ -113,6 +124,7 @@ mod tests {
             Arch::Moonshine => &["encoder.ort", "decoder.ort", "tokens.txt"],
             Arch::Qwen3 => &["conv_frontend.onnx", "encoder.onnx", "decoder.onnx", "tokenizer/vocab.json", "tokenizer/merges.txt"],
             Arch::OrtNemoTdt => &["encoder.onnx", "decoder_joint.onnx", "nemo128.onnx", "vocab.txt"],
+            Arch::TinyAsr => &["model.tzf.gz", "silero_vad.onnx.gz"],
         }
     }
 
@@ -120,13 +132,14 @@ mod tests {
         match arch {
             Arch::Transducer | Arch::OnlineTransducer => name == "bpe.model",
             Arch::Qwen3 => name.starts_with("tokenizer/"),
+            Arch::TinyAsr => name == "tinylid.bin.gz",
             _ => name.ends_with(".data"),
         }
     }
 
     #[test]
     fn catalog_is_consistent() {
-        assert!((40..=50).contains(&CATALOG.len()), "{} models", CATALOG.len());
+        assert!((40..=90).contains(&CATALOG.len()), "{} models", CATALOG.len());
         let mut ids = HashSet::new();
         let mut names = HashSet::new();
         for e in CATALOG {
@@ -139,7 +152,7 @@ mod tests {
             assert_eq!(e.languages.iter().collect::<HashSet<_>>().len(), e.languages.len(), "{}", e.id);
             assert!(!e.license.is_empty() && e.source_url.starts_with("https://"), "{}", e.id);
             assert!(e.note_en.is_ascii() && e.note_ru.chars().any(|c| ('а'..='я').contains(&c)), "{}", e.id);
-            assert_eq!(e.streaming, format!("{:?}", e.arch).starts_with("Online"), "{}", e.id);
+            assert_eq!(e.streaming, e.arch.streaming(), "{}", e.id);
             assert!(find(e.id).is_some_and(|f| std::ptr::eq(f, e)));
         }
         assert!((3..=4).contains(&CATALOG.iter().filter(|e| e.recommended).count()));

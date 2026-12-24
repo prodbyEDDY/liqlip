@@ -1478,6 +1478,7 @@ pub enum SttFamily {
     Fastconformer,
     Qwen,
     Cohere,
+    Tinyasr,
     Other,
 }
 

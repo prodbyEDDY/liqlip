@@ -821,7 +821,7 @@ export interface MicInfo {
   isDefault: boolean;
 }
 export type SttModelState = "none" | "downloading" | "paused" | "verifying" | "ready" | "error";
-export type SttFamily = "parakeet" | "gigaam" | "whisper" | "nemotron" | "canary" | "sensevoice" | "moonshine" | "zipformer" | "fastconformer" | "qwen" | "cohere" | "other";
+export type SttFamily = "parakeet" | "gigaam" | "whisper" | "nemotron" | "canary" | "sensevoice" | "moonshine" | "zipformer" | "fastconformer" | "qwen" | "cohere" | "tinyasr" | "other";
 
 /** One catalog entry with its state on disk. */
 export interface SttModel {

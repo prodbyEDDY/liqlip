@@ -140,10 +140,44 @@ fn recognize(e: &Entry, model: &Model, lang: &str, wave: &Wave) -> String {
     }
 }
 
+/// Loads, knows every language the catalog promises, and hears the clips there are.
+fn check_tiny(e: &Entry, dir: &Path, clips: &[(&str, Wave)]) -> Result<String, String> {
+    let started = Instant::now();
+    let tiny = super::tiny::Tiny::load(dir, THREADS as usize, &[])?;
+    let mut report = format!("loaded in {} ms, {:?}", started.elapsed().as_millis(), tiny.langs());
+    if let Some(l) = e.languages.iter().find(|l| !tiny.langs().iter().any(|m| m.split(['-', '_']).next() == Some(**l))) {
+        return Err(format!("{report}\n    no {l}"));
+    }
+    for (lang, wave) in clips.iter().filter(|(lang, _)| e.languages.contains(lang)) {
+        let started = Instant::now();
+        let (text, heard) = tiny.transcribe(&resampled(wave), "", &[], &|| false)?;
+        report += &format!("\n    {lang} as {heard} in {} ms: {text}", started.elapsed().as_millis());
+        if text.chars().count() < 5 || heard.split('-').next() != Some(lang) {
+            return Err(report);
+        }
+    }
+    Ok(report)
+}
+
+/// 16 kHz; linear is enough for a check.
+fn resampled(w: &Wave) -> Vec<f32> {
+    let (x, step) = (w.samples(), w.sample_rate() as f64 / 16_000.0);
+    (0..(x.len() as f64 / step) as usize)
+        .map(|i| {
+            let at = i as f64 * step;
+            let (a, b) = (x[at as usize], x[(at as usize + 1).min(x.len() - 1)]);
+            a + (b - a) * at.fract() as f32
+        })
+        .collect()
+}
+
 /// The three graphs of the DirectML layout open (recognition itself is the engine's port).
 fn check(e: &Entry, dir: &Path, clips: &[(&str, Wave)]) -> Result<String, String> {
     if e.arch == Arch::OrtNemoTdt {
         return Ok("files are in place; the graphs run in the engine's ort path".into());
+    }
+    if e.arch == Arch::TinyAsr {
+        return check_tiny(e, dir, clips);
     }
     let started = Instant::now();
     let model = load(e, dir).ok_or("sherpa-onnx refused the model")?;

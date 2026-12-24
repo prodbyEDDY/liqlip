@@ -47,6 +47,39 @@ const kroko = (lang, name) => ({
   license: "CC-BY-SA",
 });
 
+/** TinyASR. `errors`: words (`chars`: characters) out of 100 on FLEURS, else Common Voice, from
+ *  the README of the library. Accuracy: 4 up to 8, 3 up to 13, 2 up to 20, 1 above (the average). */
+const tiny = (file, name, languages, errors, more = {}) => {
+  const { chars, ...rest } = more;
+  const [low, high = low] = errors.split("–").map(Number);
+  const average = (low + high) / 2;
+  const ending = high % 10 === 1 && high % 100 !== 11;
+  const what = chars ? (ending ? "знаке" : "знаках") : ending ? "слове" : "словах";
+  return {
+    id: `tinyasr-${file}`,
+    name: `TinyASR ${name}`,
+    family: "Tinyasr",
+    arch: "TinyAsr",
+    repo: "TelegramMessenger/TinyASR",
+    rev: "7a22af6ecb5b28aab96afb92be6b528b079a4d7d",
+    source: "TelegramMessenger/TinyASR",
+    files: {
+      "model.tzf.gz": `models/${file}.tzf.gz`,
+      "silero_vad.onnx.gz": "models/silero_vad.onnx.gz",
+      ...(languages.length > 1 && { "tinylid.bin.gz": "models/tinylid.bin.gz" }),
+    },
+    languages,
+    takesLanguage: languages.length > 1,
+    punctuation: true,
+    accuracy: average <= 8 ? 4 : average <= 13 ? 3 : average <= 20 ? 2 : 1,
+    speed: 5,
+    license: "GPL-3.0-or-later",
+    en: `Tiny, words appear as you speak. Gets about ${errors.replace("–", " to ")} ${chars ? "characters" : "words"} in 100 wrong.`,
+    ru: `Крошечная, слова появляются на лету. Ошибается примерно в ${errors} ${what} из 100.`,
+    ...rest,
+  };
+};
+
 export const MODELS = [
   // ── Recommended ──
   {
@@ -98,21 +131,11 @@ export const MODELS = [
     en: "Words appear while you speak, in 28 languages, with punctuation. For those who want to see the text at once.",
     ru: "Слова появляются прямо во время речи, 28 языков, со знаками препинания. Для тех, кому важно видеть текст сразу.",
   },
-  {
-    id: "zipformer-ru",
-    name: "Zipformer Russian",
-    family: "Zipformer",
-    arch: "Transducer",
-    repo: `${K}zipformer-ru-int8-2025-04-20`,
-    source: "alphacep/vosk-model-ru",
-    languages: ["ru"],
+  tiny("en-ru-uk", "Russian, English, Ukrainian", ["ru", "en", "uk"], "5–8", {
     recommended: true,
-    accuracy: 3,
-    speed: 5,
-    license: "Apache-2.0",
-    en: "Russian from Vosk in 73 MB, quick even on an old laptop. Plain words without punctuation.",
-    ru: "Русский от Vosk в 73 МБ, быстрый даже на старом ноутбуке. Пишет без знаков препинания.",
-  },
+    en: "The lightest one: 40 MB. Words appear as you speak, with punctuation. Russian, English and Ukrainian, even in turns.",
+    ru: "Самая лёгкая: 40 МБ. Слова появляются на лету, со знаками препинания. Русский, английский, украинский, можно вперемешку.",
+  }),
 
   // ── More Parakeet ──
   {
@@ -233,6 +256,20 @@ export const MODELS = [
     license: "MIT",
     en: "The previous generation, no punctuation. For those already used to how it writes.",
     ru: "Прошлое поколение, без знаков. Для тех, кто привык к её манере.",
+  },
+  {
+    id: "zipformer-ru",
+    name: "Zipformer Russian",
+    family: "Zipformer",
+    arch: "Transducer",
+    repo: `${K}zipformer-ru-int8-2025-04-20`,
+    source: "alphacep/vosk-model-ru",
+    languages: ["ru"],
+    accuracy: 3,
+    speed: 5,
+    license: "Apache-2.0",
+    en: "Russian from Vosk in 73 MB, quick even on an old laptop. Plain words without punctuation.",
+    ru: "Русский от Vosk в 73 МБ, быстрый даже на старом ноутбуке. Пишет без знаков препинания.",
   },
   {
     id: "t-one-streaming",
@@ -691,4 +728,42 @@ export const MODELS = [
     en: "Light Arabic in 141 MB for short phrases. Non-commercial use only.",
     ru: "Лёгкий арабский в 141 МБ для коротких фраз. Только для некоммерческого использования.",
   },
+
+  // ── TinyASR for other languages ──
+  tiny("en-es-it-pt", "Spanish, Portuguese, Italian, English", ["es", "pt", "it", "en"], "5–8"),
+  tiny("fr-de", "French, German", ["fr", "de"], "8–9"),
+  tiny("pl-cs-sk", "Polish, Czech, Slovak", ["pl", "cs", "sk"], "6–8"),
+  tiny("be", "Belarusian", ["be"], "11"),
+  tiny("kk-ky", "Kazakh, Kyrgyz", ["kk", "ky"], "8–10"),
+  tiny("uz", "Uzbek", ["uz"], "10"),
+  tiny("tr-az", "Turkish, Azerbaijani", ["tr", "az"], "8–11"),
+  tiny("tt-ba", "Tatar, Bashkir", ["tt", "ba"], "6–7"),
+  tiny("tg", "Tajik", ["tg"], "12"),
+  tiny("tk", "Turkmen", ["tk"], "15"),
+  tiny("ka-hy", "Georgian, Armenian", ["ka", "hy"], "13–14"),
+  tiny("mn", "Mongolian", ["mn"], "12"),
+  tiny("lt-lv", "Lithuanian, Latvian", ["lt", "lv"], "7–12"),
+  tiny("hu-fi-et", "Hungarian, Finnish, Estonian", ["hu", "fi", "et"], "9–14"),
+  tiny("bg-sr-hr-bs-sl-mk", "Balkan Slavic", ["bg", "sr", "hr", "bs", "sl", "mk"], "6–10"),
+  tiny("ro-sq", "Romanian, Albanian", ["ro", "sq"], "11–13"),
+  tiny("el", "Greek", ["el"], "11"),
+  tiny("nl-sv-no-da-is-af", "Dutch and Nordic", ["nl", "sv", "no", "da", "is", "af"], "10–19"),
+  tiny("zh", "Chinese", ["zh"], "9–10", { chars: true }),
+  tiny("yue", "Cantonese", ["yue"], "11", { chars: true }),
+  tiny("ja", "Japanese", ["ja"], "8", { chars: true }),
+  tiny("ko", "Korean", ["ko"], "6", { chars: true }),
+  tiny("vi", "Vietnamese", ["vi"], "7"),
+  tiny("id-ms", "Indonesian, Malay", ["id", "ms"], "6–9"),
+  tiny("th-lo", "Thai, Lao", ["th", "lo"], "9–15", { chars: true }),
+  tiny("my", "Burmese", ["my"], "7", { chars: true }),
+  tiny("en-km", "Khmer, English", ["km", "en"], "9", { chars: true }),
+  tiny("ar", "Arabic", ["ar"], "5"),
+  tiny("fa", "Persian", ["fa"], "6"),
+  tiny("he", "Hebrew", ["he"], "20"),
+  tiny("ku", "Kurdish", ["ku"], "28–35"),
+  tiny("hi-mr-ur", "Hindi, Marathi, Urdu", ["hi", "mr", "ur"], "10–18"),
+  tiny("bn", "Bengali", ["bn"], "14"),
+  tiny("gu-bn-pa-si-or-as", "Indic: Gujarati to Assamese", ["gu", "bn", "pa", "si", "or", "as"], "17–20"),
+  tiny("ta-te-kn-ml", "Tamil, Telugu, Kannada, Malayalam", ["ta", "te", "kn", "ml"], "19–25"),
+  tiny("am", "Amharic", ["am"], "18"),
 ];
