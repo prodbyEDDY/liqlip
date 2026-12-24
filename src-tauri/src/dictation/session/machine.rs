@@ -122,6 +122,8 @@ pub struct View {
     pub mode: TriggerMode,
     pub error: Option<DictationErrorCode>,
     pub notice: Option<Notice>,
+    /// Idle because the text was inserted, with nothing to say about it (the check mark).
+    pub done: bool,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -174,6 +176,8 @@ pub struct Machine {
     rec: Option<Rec>,
     jobs: VecDeque<Job>,
     flash: Option<Flash>,
+    /// The last thing that ended was a clean insertion.
+    done: bool,
     /// The trigger that is physically down and when it last reported.
     down: Option<(TriggerMode, Ms)>,
     last_step: Ms,
@@ -194,7 +198,7 @@ impl Machine {
         if let Some(r) = &self.rec {
             let phase = if r.live { DictationPhase::Listening } else { DictationPhase::Starting };
             // The previous dictation's remark ("copied") must not be lost behind a new recording.
-            return View { phase, id: r.id, mode: r.mode, error: None, notice: self.flash.and_then(|f| f.notice) };
+            return View { phase, id: r.id, mode: r.mode, error: None, notice: self.flash.and_then(|f| f.notice), done: false };
         }
         if let Some(j) = self.jobs.front() {
             let phase = match j.stage {
@@ -202,14 +206,16 @@ impl Machine {
                 Stage::Polishing => DictationPhase::Polishing,
                 Stage::Inserting => DictationPhase::Inserting,
             };
-            return View { phase, id: j.id, mode: j.mode, error: None, notice: j.notice.or(self.flash.and_then(|f| f.notice)) };
+            return View { phase, id: j.id, mode: j.mode, error: None, notice: j.notice.or(self.flash.and_then(|f| f.notice)), done: false };
         }
         match &self.flash {
             Some(f) => {
                 let phase = if f.error.is_some() { DictationPhase::Error } else { DictationPhase::Inserting };
-                View { phase, id: f.id, mode: f.mode, error: f.error, notice: f.notice }
+                View { phase, id: f.id, mode: f.mode, error: f.error, notice: f.notice, done: false }
             }
-            None => View { phase: DictationPhase::Idle, id: self.last_id, mode: TriggerMode::Auto, error: None, notice: None },
+            None => {
+                View { phase: DictationPhase::Idle, id: self.last_id, mode: TriggerMode::Auto, error: None, notice: None, done: self.done }
+            }
         }
     }
 
@@ -353,6 +359,7 @@ impl Machine {
         if self.flash.is_some_and(|f| f.error.is_some() && f.notice.is_none()) {
             self.flash = None;
         }
+        self.done = false;
         let id = self.next_id();
         self.rec = Some(Rec { id, mode, cfg, live: false, held, pressed_at: now, deadline: now + START_LIMIT_MS });
         fx.push(Effect::OpenMic { id });
@@ -377,6 +384,8 @@ impl Machine {
 
     /// Escape: the recording if there is one (texts already spoken stay), otherwise the rest.
     fn cancel(&mut self, fx: &mut Vec<Effect>) {
+        // An idle Escape changes nothing on screen.
+        self.done &= !self.busy();
         if let Some(r) = self.rec.take() {
             fx.push(Effect::Forget { id: r.id });
         } else {
@@ -421,12 +430,14 @@ impl Machine {
             InsertEnd::Failed(code) => (Some(code), None),
         };
         self.outdate_flash(id);
+        self.done = error.is_none() && notice.is_none();
         if error.is_some() || notice.is_some() {
             self.flash = Some(Flash { id, mode: job.mode, error, notice, until: now + flash_ms(error) });
         }
     }
 
     fn remove(&mut self, id: u32, fx: &mut Vec<Effect>) {
+        self.done = false;
         self.jobs.retain(|j| j.id != id);
         self.outdate_flash(id);
         fx.push(Effect::Forget { id });

@@ -1,4 +1,4 @@
-// Dictation overlay logic: phases, sentences, timing shared with Rust, the live line, the level.
+// Dictation overlay logic: sentences, timing shared with Rust, the level.
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
@@ -8,10 +8,9 @@ const v = await importTs("src/lib/overlay/view.ts");
 const { en } = await importTs("src/lib/i18n/en.ts");
 const types = await readFile("src/lib/ipc/types.ts", "utf8");
 const union = (name) => [...types.match(new RegExp(`export type ${name} = ([^;]+);`))[1].matchAll(/"(\w+)"/g)].map((m) => m[1]);
-const state = (phase, extra = {}) => ({ phase, session: 1, error: null, target: null, triggerMode: "auto", startedAt: null, notice: null, ...extra });
+const state = (phase, extra = {}) => ({ phase, session: 1, error: null, target: null, triggerMode: "auto", startedAt: null, notice: null, done: false, ...extra });
 
-test("every phase has a cap, every error and notice a sentence", async () => {
-  for (const p of union("DictationPhase")) assert.ok(v.capState(p), p);
+test("every error and notice has a sentence", async () => {
   const seen = new Set();
   for (const error of union("DictationErrorCode")) {
     const m = v.messageOf(state("error", { error }));
@@ -21,7 +20,7 @@ test("every phase has a cap, every error and notice a sentence", async () => {
   assert.equal(seen.size, union("DictationErrorCode").length, "no two errors share a sentence");
   assert.equal(v.messageOf(state("error")).key, "dictation.error.failed");
   for (const notice of ["polish_failed", "polish_timeout", "copied"]) assert.ok(en[v.messageOf(state("idle", { notice })).key]);
-  assert.equal(v.messageOf(state("listening")), null);
+  for (const p of union("DictationPhase").filter((p) => p !== "error")) assert.equal(v.messageOf(state(p)), null, `${p}: no words, the motion says it`);
 });
 
 test("what is on screen and what leaves by itself", () => {
@@ -38,24 +37,8 @@ test("the page is done before Rust hides the window", async () => {
   const rs = await readFile("src-tauri/src/dictation/overlay.rs", "utf8");
   const ms = (name) => Number(rs.match(new RegExp(`const ${name}: Duration = Duration::from_millis\\((\\d+)\\)`))[1]);
   assert.ok(ms("EXIT") > v.EXIT_MS);
+  assert.ok(ms("EXIT_DONE") > v.DONE_MS && ms("EXIT_DONE") < v.DONE_MS + 400);
   assert.equal(ms("READ"), v.READ_MS);
-});
-
-test("a long text is cut rarely and at a word", () => {
-  const words = Array.from({ length: 300 }, (_, i) => `слово${i}`);
-  let cut = 0;
-  let moves = 0;
-  for (let n = 1; n <= words.length; n++) {
-    const text = words.slice(0, n).join(" ");
-    const next = v.nextCut(cut, text);
-    if (next !== cut) moves += 1;
-    cut = next;
-    assert.ok(text.length - cut <= 400);
-    assert.ok(cut === 0 || text[cut - 1] === " ");
-  }
-  assert.ok(moves > 0 && moves < 15, `${moves} cuts`);
-  assert.equal(v.nextCut(cut, "новый текст"), 0);
-  assert.equal(v.nextCut(0, "x".repeat(500)), 300);
 });
 
 test("the level follows the voice of a loud and of a quiet microphone", () => {

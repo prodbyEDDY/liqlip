@@ -1570,7 +1570,6 @@ export const en = {
   // <<< dictation settings UI
 
   // >>> dictation overlay: dictation.*
-  "dictation.polishing": "Claude is tidying up the text…",
   "dictation.notice.polishFailed": "Claude didn't answer — inserted as dictated",
   "dictation.notice.polishTimeout": "Claude took too long — inserted as dictated",
   "dictation.notice.copied": "Text copied — press Ctrl+V",
