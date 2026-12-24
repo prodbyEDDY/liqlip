@@ -36,7 +36,7 @@
   </Select.Trigger>
 
   <Select.Portal>
-    <Select.Content class="dd-content squircle" sideOffset={6} align="start" collisionPadding={8}>
+    <Select.Content class="dd-content squircle" sideOffset={6} align="end" collisionPadding={8}>
       <Select.Viewport class="dd-viewport">
         {#each options as opt (opt.value)}
           <Select.Item class="dd-item squircle" value={opt.value} label={opt.label}>

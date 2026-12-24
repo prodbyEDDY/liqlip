@@ -291,8 +291,3 @@ export function claudeModelName(id: string): string {
   if (!m) return id;
   return `Claude ${m[1][0].toUpperCase()}${m[1].slice(1)} ${m[3] ? `${m[2]}.${m[3]}` : m[2]}`;
 }
-
-// ── tabs ─────────────────────────────────────────────────────────────────────
-
-export const DICT_TABS = ["main", "models", "text", "claude"] as const;
-export type DictTab = (typeof DICT_TABS)[number];

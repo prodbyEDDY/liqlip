@@ -81,7 +81,7 @@
       {#if status === "error"}
         <Button variant="secondary" size="sm" icon="refresh" onclick={load}>{t("common.retry")}</Button>
       {:else if paused}
-        <Button variant="primary" icon="play" loading={acting === "resume"} onclick={() => act("resume", captureResume)}>{t("settings.privacy.resume")}</Button>
+        <Button variant="primary" size="sm" icon="play" loading={acting === "resume"} onclick={() => act("resume", captureResume)}>{t("settings.privacy.resume")}</Button>
       {:else}
         <div class="buttons">
           {#each durations as d (d.key)}
@@ -89,7 +89,7 @@
               {t(`settings.privacy.pause.${d.key}`)}
             </Button>
           {/each}
-          <Button variant="ghost" size="sm" disabled={status !== "ready" || acting !== null || !!cap?.ignoreNext} loading={acting === "ignore"} onclick={() => act("ignore", captureIgnoreNext)}>
+          <Button variant="secondary" size="sm" disabled={status !== "ready" || acting !== null || !!cap?.ignoreNext} loading={acting === "ignore"} onclick={() => act("ignore", captureIgnoreNext)}>
             {t("settings.privacy.ignoreNext")}
           </Button>
         </div>

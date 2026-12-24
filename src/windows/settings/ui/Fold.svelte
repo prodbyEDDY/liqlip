@@ -42,7 +42,7 @@
     gap: 6px;
     max-width: 100%;
     height: var(--h-lg);
-    margin-left: -8px;
+    margin-left: 6px;
     padding: 0 14px 0 10px;
     border: 0;
     border-radius: 999px;

@@ -45,14 +45,14 @@
     gap: 8px;
   }
   .group + :global(.group) {
-    margin-top: 20px;
+    margin-top: 28px;
   }
   .group__head {
     display: flex;
     align-items: flex-end;
     justify-content: space-between;
     gap: 12px;
-    padding: 0 4px;
+    padding: 0 16px; /* on one line with the texts of the rows: tile 4 + row 12 */
   }
   .group__text {
     min-width: 0;
@@ -60,9 +60,10 @@
   .group__title {
     margin: 0;
     color: var(--color-ink);
-    font-size: var(--text-row);
+    font-size: var(--text-panel);
     font-weight: 600;
-    line-height: var(--text-row--line-height);
+    letter-spacing: -0.005em;
+    line-height: var(--text-panel--line-height);
   }
   .group__desc {
     margin: 2px 0 0;

@@ -59,15 +59,13 @@
   </Row>
   <Row label={t("settings.general.language")} error={settings.message("general.language")}>
     {#snippet control(ids)}
-      <div class="w-dd">
-        <Dropdown
-          describedby={ids.describedby}
-          options={languages}
-          value={s.general.language}
-          onChange={(v) => settings.set("general.language", v)}
-          ariaLabel={t("settings.general.language")}
-        />
-      </div>
+      <Dropdown
+        describedby={ids.describedby}
+        options={languages}
+        value={s.general.language}
+        onChange={(v) => settings.set("general.language", v)}
+        ariaLabel={t("settings.general.language")}
+      />
     {/snippet}
   </Row>
 </Group>

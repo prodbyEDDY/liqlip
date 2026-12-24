@@ -1,15 +1,16 @@
 <script lang="ts">
   // The left column: search (Ctrl+F) over a list of sections, or over the places it found.
-  // Sections: one tab stop with roving focus — ↑/↓ move, Home/End jump, Enter/Space open; three
-  // clusters separated by air. Results: ↑/↓ from the field, Enter goes there, Esc clears.
+  // Sections: one tab stop with roving focus — ↑/↓ move, Home/End jump, Enter/Space open; captioned
+  // clusters; a page that belongs to another stands under it, always visible. Results: ↑/↓ from the field, Enter goes there, Esc clears.
   import Ico from "$lib/components/Ico.svelte";
   import SearchField from "$lib/components/SearchField.svelte";
+  import { scrollFade } from "$lib/scrollFade";
   import { t, type TranslationKey } from "$lib/i18n/index.svelte";
   import { en } from "$lib/i18n/en";
   import { stepIndex } from "../logic";
   import { nav } from "../nav.svelte";
   import { searchPlaces, type Place } from "../search";
-  import { SECTION_CLUSTERS, SECTION_KEYS, sectionTitleKey, type SectionKey } from "../sections";
+  import { parentOf, SECTION_CLUSTERS, SECTION_KEYS, sectionTitleKey, type SectionKey } from "../sections";
 
   const descOf = (key: TranslationKey) => (`${key}.desc` in en ? t(`${key}.desc` as TranslationKey) : "");
 
@@ -20,11 +21,12 @@
   let root = $state<HTMLElement>();
   const uid = $props.id();
 
-  /** "History and privacy · Erase"; the section itself needs no address. */
-  const where = (p: Place) =>
-    p.label === sectionTitleKey(p.section)
-      ? ""
-      : [t(sectionTitleKey(p.section)), p.tab && p.tab !== "main" ? t(`settings.dict.tab.${p.tab}`) : "", p.group ? t(p.group) : ""].filter(Boolean).join(" · ");
+  /** "Dictation · Models", "History · Erase". */
+  const where = (p: Place) => {
+    const parent = parentOf(p.section);
+    const page = p.label === sectionTitleKey(p.section) ? "" : t(sectionTitleKey(p.section));
+    return [parent ? t(sectionTitleKey(parent)) : "", page, p.group ? t(p.group) : ""].filter(Boolean).join(" · ");
+  };
 
   export function focusSearch() {
     const input = root?.querySelector("input");
@@ -74,7 +76,7 @@
 
   {#if searching}
     {#if found.length > 0}
-      <ul class="found" aria-label={t("settings.search.results")}>
+      <ul class="found" use:scrollFade aria-label={t("settings.search.results")}>
         {#each found as p, i (p.label)}
           <li>
             <button type="button" id="{uid}-{i}" class="hit" class:hit--at={i === at} aria-current={i === at ? "true" : undefined} onclick={() => open(p)}>
@@ -87,30 +89,34 @@
     {/if}
     <p class="none" class:none--off={found.length > 0} role="status">{found.length > 0 ? "" : t("settings.search.none")}</p>
   {:else}
-    <nav aria-label={t("settings.nav.label")}>
+    <nav use:scrollFade aria-label={t("settings.nav.label")}>
       <!-- svelte-ignore a11y_no_static_element_interactions (arrow keys only move focus between its buttons) -->
       <div class="clusters" onkeydown={onNavKey}>
         {#each SECTION_CLUSTERS as cluster, c (c)}
-          <ul class="cluster">
-            {#each cluster as s (s.key)}
-              {@const sel = s.key === nav.section}
-              <li>
-                <button
-                  type="button"
-                  class="item"
-                  class:item--sel={sel}
-                  tabindex={s.key === tabKey ? 0 : -1}
-                  aria-current={sel ? "page" : undefined}
-                  onfocus={() => (focusKey = s.key)}
-                  onblur={() => (focusKey = null)}
-                  onclick={() => nav.go({ section: s.key })}
-                >
-                  <Ico name={s.icon} size={16} />
-                  <span class="item__label">{t(sectionTitleKey(s.key))}</span>
-                </button>
-              </li>
-            {/each}
-          </ul>
+          <div class="cluster">
+            {#if cluster.title}<h2 class="caption" id="{uid}-c{c}">{t(cluster.title)}</h2>{/if}
+            <ul class="items" aria-labelledby={cluster.title ? `${uid}-c${c}` : undefined}>
+              {#each cluster.items as s (s.key)}
+                {@const sel = s.key === nav.section}
+                <li>
+                  <button
+                    type="button"
+                    class="item"
+                    class:item--sel={sel}
+                    class:item--sub={!!s.parent}
+                    tabindex={s.key === tabKey ? 0 : -1}
+                    aria-current={sel ? "page" : undefined}
+                    onfocus={() => (focusKey = s.key)}
+                    onblur={() => (focusKey = null)}
+                    onclick={() => nav.go({ section: s.key })}
+                  >
+                    {#if s.icon}<Ico name={s.icon} size={16} />{/if}
+                    <span class="item__label">{t(sectionTitleKey(s.key))}</span>
+                  </button>
+                </li>
+              {/each}
+            </ul>
+          </div>
         {/each}
       </div>
     </nav>
@@ -122,20 +128,43 @@
     display: flex;
     flex-direction: column;
     gap: 16px;
+    height: 100%;
+  }
+  .side__search {
+    flex: 0 0 auto;
+  }
+  /* The field stays, what is under it scrolls. The room around keeps focus rings whole. */
+  nav,
+  .found {
+    min-height: 0;
+    margin: -4px -4px 0;
+    padding: 4px 4px 16px;
+    overflow-y: auto;
+    scrollbar-width: none;
   }
   .clusters {
     display: flex;
     flex-direction: column;
-    gap: 16px;
+    gap: 14px;
   }
-  .cluster,
+  .caption {
+    margin: 0 0 4px;
+    padding: 0 12px;
+    color: var(--color-ink-3);
+    font-size: var(--text-secondary);
+    font-weight: 500;
+    line-height: var(--text-secondary--line-height);
+  }
+  .items,
   .found {
     display: flex;
     flex-direction: column;
     gap: 1px;
+    list-style: none;
+  }
+  .items {
     margin: 0;
     padding: 0;
-    list-style: none;
   }
   /* The column recedes once you are where you wanted to be: the chosen section is a flat surface
      without a shadow, the text of the others is quiet (Linear, "Don't compete for attention you
@@ -156,10 +185,20 @@
   .item {
     align-items: center;
     gap: 9px;
-    height: var(--h-md);
+    height: 30px;
     padding: 0 10px 0 12px;
     border-radius: 999px;
     font-weight: 500;
+  }
+  /* A step in from the name of its parent: 12 + icon 16 + gap 9 + 10. */
+  .item--sub {
+    padding-left: 47px;
+  }
+  .item :global(.ico) {
+    color: var(--color-ink-3);
+  }
+  .item--sel :global(.ico) {
+    color: var(--color-ink);
   }
   .item:hover,
   .hit:hover {

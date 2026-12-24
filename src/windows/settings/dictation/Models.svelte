@@ -2,6 +2,7 @@
   // The catalog without the wall: what is on this computer, up to three suggestions for this
   // computer and language, and the rest as a calm list — in the person's own language, the first
   // rows of it. Searching looks through all models of all languages at once.
+  import { onMount } from "svelte";
   import Button from "$lib/components/Button.svelte";
   import Dropdown from "$lib/components/Dropdown.svelte";
   import EmptyState from "$lib/components/EmptyState.svelte";
@@ -17,6 +18,9 @@
   import { size } from "./format";
   import { adviseModels, catalogLanguages, diskUse, filterModels, isWeak, MODEL_SORTS, onDisk, sortModels, type Advice, type ModelSort } from "./logic";
   import ModelItem from "./ModelItem.svelte";
+  import Performance from "./Performance.svelte";
+
+  onMount(() => dict.open());
 
   const FIRST = 8;
   let text = $state("");
@@ -143,6 +147,7 @@
       </Group>
       <p class="sr" role="status">{searching ? t("settings.dict.models.count", { n: list.length }) : ""}</p>
     </section>
+    {#if !searching && (mine.length > 0 || settings.value?.dictation.enabled)}<Performance />{/if}
   </div>
 {/if}
 
@@ -161,11 +166,12 @@
   }
   .more__title {
     margin: 0 0 8px;
-    padding: 0 4px;
+    padding: 0 16px;
     color: var(--color-ink);
-    font-size: var(--text-row);
+    font-size: var(--text-panel);
     font-weight: 600;
-    line-height: var(--text-row--line-height);
+    letter-spacing: -0.005em;
+    line-height: var(--text-panel--line-height);
   }
   .tools {
     display: flex;
@@ -224,7 +230,7 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    margin: 0 4px 12px;
+    margin: 0 16px 12px;
     font-size: var(--text-secondary);
     font-weight: 600;
   }

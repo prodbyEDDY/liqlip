@@ -1,18 +1,19 @@
 <script lang="ts">
   // Dictation → Text: what happens to the words on this computer (docs/dictation.md §7) — the
   // switches, the replacement table and the vocabulary.
+  import { onMount } from "svelte";
   import Toggle from "$lib/components/Toggle.svelte";
   import { t } from "$lib/i18n/index.svelte";
+  import { nav } from "../nav.svelte";
   import { settings } from "../settings.svelte";
   import Group from "../ui/Group.svelte";
   import Row from "../ui/Row.svelte";
   import { dict } from "./dict.svelte";
-  import type { DictTab } from "./logic";
   import ListFile from "./ListFile.svelte";
   import Replacements from "./Replacements.svelte";
   import Vocabulary from "./Vocabulary.svelte";
 
-  let { goTo }: { goTo: (tab: DictTab) => void } = $props();
+  onMount(() => dict.open());
   const d = $derived(settings.value!.dictation);
   const rules = ["punctuation", "capitalization", "removeFillers", "voiceCommands"] as const;
   /** The model gives bare words: the switch can keep signs, not invent them. */
@@ -46,12 +47,12 @@
 
 <p class="more">
   {t("settings.dict.rules.claude")}
-  <button type="button" class="link" onclick={() => goTo("claude")}>{t("settings.dict.rules.claudeLink")}</button>
+  <button type="button" class="link" onclick={() => nav.follow({ section: "claude" })}>{t("settings.dict.rules.claudeLink")}</button>
 </p>
 
 <style>
   .more {
-    margin: 16px 4px 0;
+    margin: 16px 16px 0;
     color: var(--color-ink-3);
     font-size: var(--text-secondary);
     line-height: var(--text-secondary--line-height);

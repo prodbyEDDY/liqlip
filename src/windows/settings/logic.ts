@@ -367,12 +367,6 @@ export function stepIndex(i: number, delta: number, n: number): number {
   return (((i + delta) % n) + n) % n;
 }
 
-/** A known key from the URL, else `null`. */
-export function resolveKey<K extends string>(raw: string | null | undefined, keys: readonly K[]): K | null {
-  const k = raw?.trim().toLowerCase();
-  return keys.find((x) => x === k) ?? null;
-}
-
 /** Move `id` before `beforeId` (`null` = to the end) in an ordered id list. */
 export function moveBefore<T>(ids: T[], id: T, beforeId: T | null): T[] {
   const rest = ids.filter((x) => x !== id);

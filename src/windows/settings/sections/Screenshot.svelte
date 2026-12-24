@@ -1,7 +1,6 @@
 <script lang="ts">
-  // Screenshots (SPEC §9.7, ARCHITECTURE §18.10 `settings.screenshot`): the shortcuts (the same
-  // rows as in Keys, with the Snipping Tool warning), what happens to a shot, text in images; and
-  // folded — what helps while selecting, the file, the editor's memory.
+  // Screenshots (SPEC §9.7, ARCHITECTURE §18.10 `settings.screenshot`) in the order of a shot: the
+  // keys (edited on the Keys page), while selecting, after it, the file, the drawing tools.
   import Button from "$lib/components/Button.svelte";
   import Dropdown from "$lib/components/Dropdown.svelte";
   import SegmentedControl from "$lib/components/SegmentedControl.svelte";
@@ -14,20 +13,17 @@
   import type { ShotAfterCapture, ShotCorner, ShotFormat } from "$lib/ipc/types";
   import { JPG_QUALITY_PRESETS, jpgQualityValid, SHOT_HOTKEY_ACTIONS, SHOT_TIMEOUT_PRESETS, snippingConflict, withCurrent } from "../logic";
   import FileName from "../screenshot/FileName.svelte";
-  import ImageText from "../screenshot/ImageText.svelte";
   import { settings } from "../settings.svelte";
   import { shotStatusStore } from "../shotStatus.svelte";
   import { openFolder, toasts } from "../ui.svelte";
-  import Fold from "../ui/Fold.svelte";
   import Group from "../ui/Group.svelte";
-  import HotkeyRow from "../ui/HotkeyRow.svelte";
+  import KeysLink from "../ui/KeysLink.svelte";
   import Row from "../ui/Row.svelte";
   import SnippingWarning from "../ui/SnippingWarning.svelte";
 
   const s = $derived(settings.value!);
   const sh = $derived(s.screenshot);
 
-  $effect(() => settings.watchConflicts());
   $effect(() => shotStatusStore.watch());
   const snipping = $derived(snippingConflict(shotStatusStore.snippingKey, s.hotkeys));
 
@@ -87,19 +83,18 @@
 
 <Group>
   {#if snipping}<SnippingWarning />{/if}
-  {#each SHOT_HOTKEY_ACTIONS as action (action)}<HotkeyRow {action} />{/each}
+  <KeysLink group="settings.section.screenshot" actions={SHOT_HOTKEY_ACTIONS} />
+</Group>
+
+<Group title={t("capture.v12.settings.selecting")}>
+  {@render toggle("quick", t("settings.shot.quick.desc"))}
+  {@render toggle("magnifier", t("settings.shot.magnifier.desc"))}
+  {@render toggle("dimensions")}
+  {@render toggle("sound")}
 </Group>
 
 <Group title={t("settings.shot.after")}>
-  {@render toggle("quick", t("settings.shot.quick.desc"))}
   {@render toggle("copy")}
-  {@render toggle("save")}
-  <Row label={t("settings.shot.folder")} desc={sh.folder || t("settings.shot.folder.default")} error={settings.message("screenshot.folder")}>
-    {#snippet control()}
-      <Button variant="ghost" size="sm" onclick={() => openFolder("shots")}>{t("common.open")}</Button>
-      <Button variant="secondary" size="sm" loading={picking} onclick={() => void changeFolder()}>{t("settings.shot.folder.change")}</Button>
-    {/snippet}
-  </Row>
   <Row label={t("settings.shot.afterCapture")} desc={t(`settings.shot.afterCapture.${sh.afterCapture}.desc`)} error={settings.message("screenshot.afterCapture")}>
     {#snippet control(ids)}
       <SegmentedControl
@@ -127,73 +122,61 @@
     </Row>
     <Row label={t("settings.shot.timeout")} error={settings.message("screenshot.timeout")}>
       {#snippet control(ids)}
-        <div class="w-dd">
-          <Dropdown
-            describedby={ids.describedby}
-            options={timeoutOptions}
-            value={String(sh.timeout)}
-            onChange={(v) => settings.set("screenshot.timeout", Number(v))}
-            ariaLabel={t("settings.shot.timeout")}
-          />
-        </div>
+        <Dropdown
+          describedby={ids.describedby}
+          options={timeoutOptions}
+          value={String(sh.timeout)}
+          onChange={(v) => settings.set("screenshot.timeout", Number(v))}
+          ariaLabel={t("settings.shot.timeout")}
+        />
       {/snippet}
     </Row>
   {/if}
 </Group>
 
-<ImageText />
-
-<Fold id="screenshot" hint={t("settings.shot.fold")}>
-  <Group title={t("capture.v12.settings.selecting")}>
-    {@render toggle("magnifier", t("settings.shot.magnifier.desc"))}
-    {@render toggle("dimensions")}
-    {@render toggle("sound")}
-  </Group>
-  <Group title={t("settings.shot.file")}>
-    <FileName />
-    <Row label={t("settings.shot.format")} desc={t("settings.shot.format.desc")} error={settings.message("screenshot.format")}>
+<Group title={t("settings.shot.file")}>
+  {@render toggle("save")}
+  <Row label={t("settings.shot.folder")} desc={sh.folder || t("settings.shot.folder.default")} error={settings.message("screenshot.folder")}>
+    {#snippet control()}
+      <Button variant="ghost" size="sm" onclick={() => openFolder("shots")}>{t("common.open")}</Button>
+      <Button variant="secondary" size="sm" loading={picking} onclick={() => void changeFolder()}>{t("settings.shot.folder.change")}</Button>
+    {/snippet}
+  </Row>
+  <FileName />
+  <Row label={t("settings.shot.format")} desc={t("settings.shot.format.desc")} error={settings.message("screenshot.format")}>
+    {#snippet control(ids)}
+      <SegmentedControl
+        describedby={ids.describedby}
+        options={formats}
+        value={sh.format}
+        onChange={(v) => settings.set("screenshot.format", v)}
+        ariaLabel={t("settings.shot.format")}
+        full={false}
+      />
+    {/snippet}
+  </Row>
+  {#if sh.format === "jpg"}
+    <Row label={t("settings.shot.quality")} desc={t("settings.shot.quality.desc")} error={settings.message("screenshot.jpgQuality")}>
       {#snippet control(ids)}
-        <SegmentedControl
+        <Dropdown
           describedby={ids.describedby}
-          options={formats}
-          value={sh.format}
-          onChange={(v) => settings.set("screenshot.format", v)}
-          ariaLabel={t("settings.shot.format")}
-          full={false}
+          options={qualityOptions}
+          value={String(sh.jpgQuality)}
+          onChange={(v) => {
+            const q = Number(v);
+            if (jpgQualityValid(q)) settings.set("screenshot.jpgQuality", q);
+          }}
+          ariaLabel={t("settings.shot.quality")}
         />
       {/snippet}
     </Row>
-    {#if sh.format === "jpg"}
-      <Row label={t("settings.shot.quality")} desc={t("settings.shot.quality.desc")} error={settings.message("screenshot.jpgQuality")}>
-        {#snippet control(ids)}
-          <div class="w-dd">
-            <Dropdown
-              describedby={ids.describedby}
-              options={qualityOptions}
-              value={String(sh.jpgQuality)}
-              onChange={(v) => {
-                const q = Number(v);
-                if (jpgQualityValid(q)) settings.set("screenshot.jpgQuality", q);
-              }}
-              ariaLabel={t("settings.shot.quality")}
-            />
-          </div>
-        {/snippet}
-      </Row>
-    {/if}
-  </Group>
-  <Group>
-    <Row label={t("settings.shot.editor.reset")} desc={t("settings.shot.editor.reset.desc")}>
-      {#snippet control()}
-        <Button variant="secondary" size="sm" onclick={resetTools}>{t("settings.shot.editor.resetRun")}</Button>
-      {/snippet}
-    </Row>
-    <ImageText part="again" />
-  </Group>
-</Fold>
+  {/if}
+</Group>
 
-<style>
-  .w-dd {
-    width: 160px;
-  }
-</style>
+<Group title={t("settings.shot.drawing")}>
+  <Row label={t("settings.shot.editor.reset")} desc={t("settings.shot.editor.reset.desc")}>
+    {#snippet control()}
+      <Button variant="secondary" size="sm" onclick={resetTools}>{t("settings.shot.editor.resetRun")}</Button>
+    {/snippet}
+  </Row>
+</Group>
