@@ -53,6 +53,10 @@ export function fieldErrorKey(field: string, code: SettingsError["code"]): strin
   if (field === "privacy.ignoredApps") return "settings.error.ignoredApps";
   if (field === "picker.monitor") return "settings.error.monitor";
   if (field === "ocr.language") return "settings.error.ocrLanguage";
+  if (field === "dictation.triggers") return "settings.dict.error.field.triggers";
+  if (field === "dictation.replacements") return "settings.dict.error.field.replacements";
+  if (field === "dictation.vocabulary") return "settings.dict.error.field.vocabulary";
+  if (field === "dictation.polish.prompt") return "settings.dict.error.field.prompt";
   return "settings.error.invalid";
 }
 
