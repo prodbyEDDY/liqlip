@@ -40,7 +40,7 @@ pub fn run() {
     if dictation::engine::worker::run_if_worker() {
         return;
     }
-    let app = tauri::Builder::default()
+    let mut app = tauri::Builder::default()
         // MUST be the first plugin (its docs): a second launch summons the running
         // instance's shelf and exits, instead of a second tray icon / hook set.
         // `liqlip --capture [mode]` starts a capture instead (W6-A, ARCHITECTURE §18.3).
@@ -286,6 +286,9 @@ pub fn run() {
         ])
         .build(tauri::generate_context!())
         .expect("error while building Liqlip");
+    // No raw input: tao registers for it by default, and while one of our own windows is in front
+    // Windows then does not call our low-level hooks (dictation key, shortcut recorders).
+    app.set_device_event_filter(tauri::DeviceEventFilter::Always);
 
     app.run(|app, event| {
         if let RunEvent::Exit = event {
