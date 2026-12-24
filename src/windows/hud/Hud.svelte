@@ -13,6 +13,7 @@
   import { t } from "$lib/i18n/index.svelte";
   import { onHudShow } from "$lib/ipc/events";
   import type { HudShow } from "$lib/ipc/types";
+  import { triggerParts } from "../settings/dictation/logic";
   import { HUD_KINDS, KIND_ICON, KIND_KEY, VISIBLE_MS, countdownDigit, isSameToast, keysLabel, previewFromQuery, segments } from "./toast";
 
   const preview = typeof location !== "undefined" ? previewFromQuery(location.search) : { toast: null, demo: false };
@@ -49,7 +50,9 @@
   });
 
   const parts = $derived(toast ? segments(t(KIND_KEY[toast.kind])) : []);
-  const keys = $derived(toast ? keysLabel(toast, t("hud.pasteKeys")) : "");
+  /** "RAlt" → "Right Alt", as the settings call it. */
+  const keyWords = (input: string) => triggerParts(input).map((p) => ("key" in p ? t(p.key) : p.text)).join(" + ");
+  const keys = $derived(!toast ? "" : toast.kind === "dictation_ready" ? keyWords(toast.text ?? "") : keysLabel(toast, t("hud.pasteKeys")));
   const digit = $derived(toast ? countdownDigit(toast) : null);
   const countdown = $derived(toast?.kind === "countdown");
 

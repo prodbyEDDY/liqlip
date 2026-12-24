@@ -747,6 +747,7 @@ export const en = {
   "hud.textEmpty": "No text found",
   "hud.textUnavailable": "Text recognition needs a Windows language pack",
   "hud.saveFailed": "Couldn't save the picture",
+  "hud.dictationReady": "Dictation is ready: {keys}",
   "hud.pasteKeys": "Ctrl+V",
 
   // --- editor.* (W6-C) ---

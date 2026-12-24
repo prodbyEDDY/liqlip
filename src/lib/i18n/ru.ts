@@ -120,7 +120,7 @@ export const ru: Record<TranslationKey, string> = {
   "picker.empty.snippets.desc": "Сохраните часто используемый текст как сниппет — он будет под рукой.",
   "picker.empty.snippets.action": "Создать в настройках",
   "picker.empty.folder.title": "Папка пуста",
-  "picker.empty.folder.desc": "Перетащите карточки на пилюлю папки, чтобы хранить их здесь.",
+  "picker.empty.folder.desc": "Перетащите карточки на вкладку папки, чтобы хранить их здесь.",
   "picker.noResults.title": "Ничего не найдено",
   "picker.noResults.desc": "Попробуйте другое слово или уберите фильтр.",
   "picker.noResults.clear": "Очистить поиск",
@@ -747,6 +747,7 @@ export const ru: Record<TranslationKey, string> = {
   "hud.textEmpty": "Текст не найден",
   "hud.textUnavailable": "Для распознавания текста нужен языковой пакет Windows",
   "hud.saveFailed": "Не удалось сохранить картинку",
+  "hud.dictationReady": "Диктовка готова: {keys}",
   "hud.pasteKeys": "Ctrl+V",
 
   // --- editor.* (W6-C) ---
@@ -845,9 +846,9 @@ export const ru: Record<TranslationKey, string> = {
   "editor.zoom.fit": "Вписать в окно",
   "editor.zoom.actual": "Реальный размер",
   "editor.empty.title": "Нечего редактировать",
-  "editor.empty.desc": "Откройте снимок или картинку из шелфа: выберите её и нажмите E.",
+  "editor.empty.desc": "Откройте снимок или картинку в окне Liqlip: выберите её и нажмите E.",
   "editor.error.title": "Не удалось открыть картинку",
-  "editor.error.desc": "Возможно, её удалили из истории. Попробуйте ещё раз или откройте из шелфа.",
+  "editor.error.desc": "Возможно, её удалили из истории. Попробуйте ещё раз или откройте из окна Liqlip.",
   "editor.unsaved.title": "Сохранить изменения в «{name}»?",
   "editor.unsaved.desc": "Если закрыть без сохранения, добавленные аннотации пропадут.",
   "editor.unsaved.switchDesc": "Открывается другая картинка. Сохранить изменения в этой?",

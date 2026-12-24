@@ -973,6 +973,9 @@ pub enum HudKind {
     SaveFailed,
     /// v1.2 (additive): a shot could not be put on the clipboard (another app holds it).
     CopyFailed,
+    /// v1.2 (additive): dictation got its model and is on; `text` = the first trigger. Shown when
+    /// the settings window, which says the same, is closed by then.
+    DictationReady,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -1701,6 +1704,7 @@ mod tests {
         round_trip(&HudKind::TextUnavailable, json!("text_unavailable"));
         round_trip(&HudKind::SaveFailed, json!("save_failed"));
         round_trip(&HudKind::CopyFailed, json!("copy_failed"));
+        round_trip(&HudKind::DictationReady, json!("dictation_ready"));
         round_trip(&PathKind::Shots, json!("shots"));
         round_trip(&WindowsSettingsPage::Keyboard, json!("keyboard"));
         round_trip(&ShotAfterCapture::None, json!("none"));

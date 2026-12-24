@@ -147,6 +147,11 @@ pub fn init(app: &AppHandle) {
                     send(&app, Event::Abort);
                 }
                 crate::tray::refresh(&app);
+                // Turned on by a finished download after the settings window was closed.
+                if new.dictation.enabled && !new.dictation.model.is_empty() && !audio::settings_visible(&app) {
+                    let key = new.dictation.triggers.first().map(|t| t.input.clone());
+                    crate::picker::hud::show(&app, HudKind::DictationReady, key);
+                }
             }
         }
     });
