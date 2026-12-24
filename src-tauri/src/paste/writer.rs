@@ -709,7 +709,7 @@ mod tests {
         assert_eq!(f[0].fmt, Fmt::HDrop);
         assert!(f[0].required);
         assert_eq!(f[1].bytes, vec![1, 0, 0, 0], "Preferred DropEffect = COPY");
-        assert_eq!(f[2].bytes, utf16z("C:\\x\r\nC:\\y"), "text fallback with the paths");
+        assert_eq!(f[2].bytes, utf16z(if cfg!(windows) { "C:\\x\r\nC:\\y" } else { "C:\\x\nC:\\y" }), "text fallback with the paths");
     }
 
     #[test]

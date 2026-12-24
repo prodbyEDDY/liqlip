@@ -158,7 +158,7 @@ mod tests {
         // Remembered — the next call is served from the cache, not extracted again (checked by
         // the cache state, not by a stopwatch: FIX-04).
         assert!(matches!(cache().lock().get(missing), Some(Entry::Ready(_))));
-        let second = png_for(&missing.to_uppercase());
+        let second = png_for(&if cfg!(windows) { missing.to_uppercase() } else { missing.to_string() });
         match (&first, &second) {
             (Some(a), Some(b)) => assert!(Arc::ptr_eq(a, b), "served from the cache"),
             (None, None) => {}

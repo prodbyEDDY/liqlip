@@ -601,9 +601,10 @@ mod tests {
 
     #[test]
     fn the_name_is_title_then_saved_file_then_kind_and_size() {
-        let d = detail(Kind::Screenshot, Some("  Bug report "), Some(r"C:\Pics\Liqlip 2026-11-26.png"), Some((800, 600)));
+        let saved = |name: &str| if cfg!(windows) { format!(r"C:\Pics\{name}") } else { format!("/Pics/{name}") };
+        let d = detail(Kind::Screenshot, Some("  Bug report "), Some(&saved("Liqlip 2026-11-26.png")), Some((800, 600)));
         assert_eq!(name_of(&d, Lang::En), "Bug report");
-        let d = detail(Kind::Screenshot, Some(" "), Some(r"C:\Pics\Liqlip 2026-11-26 10.15.03.png"), Some((800, 600)));
+        let d = detail(Kind::Screenshot, Some(" "), Some(&saved("Liqlip 2026-11-26 10.15.03.png")), Some((800, 600)));
         assert_eq!(name_of(&d, Lang::En), "Liqlip 2026-11-26 10.15.03");
         let d = detail(Kind::Screenshot, None, None, Some((1920, 1080)));
         assert_eq!(name_of(&d, Lang::Ru), "Снимок экрана 1920×1080");

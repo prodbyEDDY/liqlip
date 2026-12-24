@@ -128,7 +128,8 @@ fn plan(entries: &[Entry]) -> Vec<Vec<(String, Vec<u8>)>> {
     for e in entries {
         match &e.fmt {
             Fmt::Uti { item, uti } => put(*item, uti, e.bytes.clone()),
-            Fmt::UnicodeText => put(0, TEXT, utf16(&e.bytes).into_bytes()),
+            // Merged items are joined the Windows way; Mac apps show CR LF as two lines.
+            Fmt::UnicodeText => put(0, TEXT, utf16(&e.bytes).replace("\r\n", "\n").into_bytes()),
             // One item per file; the text of a file copy goes with the first of them.
             Fmt::HDrop => {
                 for (i, path) in dropped(&e.bytes).iter().enumerate() {
@@ -219,10 +220,10 @@ mod tests {
 
     #[test]
     fn windows_entries_become_mac_types() {
-        let items = plan(&encode_text("Привет", Some("<b>Привет</b>"), Some(b"{\\rtf1}")));
+        let items = plan(&encode_text("При\r\nвет", Some("<b>Привет</b>"), Some(b"{\\rtf1}")));
         assert_eq!(items.len(), 1);
         let get = |uti: &str| items[0].iter().find(|t| t.0 == uti).map(|t| String::from_utf8(t.1.clone()).unwrap());
-        assert_eq!(get(TEXT).as_deref(), Some("Привет"));
+        assert_eq!(get(TEXT).as_deref(), Some("При\nвет"));
         assert_eq!(get(RTF).as_deref(), Some("{\\rtf1}"));
         let html = get(HTML).unwrap();
         assert!(html.starts_with("<html>") && html.contains("<b>Привет</b>"), "{html}");
