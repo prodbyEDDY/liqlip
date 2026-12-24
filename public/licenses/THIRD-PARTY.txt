@@ -6,7 +6,7 @@ its own license; for dual-licensed components the license quoted is the one Liql
 uses. Interface icons: Heroicons (MIT, see heroicons.txt).
 
 ==============================================================================
-Rust crates (314)
+Rust crates (315)
 ==============================================================================
   adler2 2.0.1 — 0BSD OR MIT OR Apache-2.0 — https://github.com/oyvindln/adler2 [text 32]
   aes 0.9.4 — MIT OR Apache-2.0 — https://github.com/RustCrypto/block-ciphers [text 33]
@@ -288,6 +288,7 @@ Rust crates (314)
   windows-link 0.2.1 — MIT OR Apache-2.0 — https://github.com/microsoft/windows-rs [text 14]
   windows-numerics 0.2.0 — MIT OR Apache-2.0 — https://github.com/microsoft/windows-rs [text 14]
   windows-numerics 0.3.1 — MIT OR Apache-2.0 — https://github.com/microsoft/windows-rs [text 14]
+  windows-registry 0.6.1 — MIT OR Apache-2.0 — https://github.com/microsoft/windows-rs [text 14]
   windows-result 0.3.4 — MIT OR Apache-2.0 — https://github.com/microsoft/windows-rs [text 14]
   windows-result 0.4.1 — MIT OR Apache-2.0 — https://github.com/microsoft/windows-rs [text 14]
   windows-strings 0.4.2 — MIT OR Apache-2.0 — https://github.com/microsoft/windows-rs [text 14]
@@ -1411,7 +1412,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
---- [text 14] used by: @types/estree 1.0.10, windows 0.61.3, windows 0.62.2, windows_x86_64_msvc 0.52.6, windows_x86_64_msvc 0.53.1, windows-collections 0.2.0, windows-collections 0.3.2, windows-core 0.61.2, windows-core 0.62.2, windows-future 0.2.1, windows-future 0.3.2, windows-link 0.1.3, windows-link 0.2.1, windows-numerics 0.2.0, windows-numerics 0.3.1, windows-result 0.3.4, windows-result 0.4.1, windows-strings 0.4.2, windows-strings 0.5.1, windows-sys 0.59.0, windows-sys 0.60.2, windows-sys 0.61.2, windows-targets 0.52.6, windows-targets 0.53.5, windows-threading 0.1.0, windows-threading 0.2.1, windows-version 0.1.7
+--- [text 14] used by: @types/estree 1.0.10, windows 0.61.3, windows 0.62.2, windows_x86_64_msvc 0.52.6, windows_x86_64_msvc 0.53.1, windows-collections 0.2.0, windows-collections 0.3.2, windows-core 0.61.2, windows-core 0.62.2, windows-future 0.2.1, windows-future 0.3.2, windows-link 0.1.3, windows-link 0.2.1, windows-numerics 0.2.0, windows-numerics 0.3.1, windows-registry 0.6.1, windows-result 0.3.4, windows-result 0.4.1, windows-strings 0.4.2, windows-strings 0.5.1, windows-sys 0.59.0, windows-sys 0.60.2, windows-sys 0.61.2, windows-targets 0.52.6, windows-targets 0.53.5, windows-threading 0.1.0, windows-threading 0.2.1, windows-version 0.1.7
 
 MIT License
 
