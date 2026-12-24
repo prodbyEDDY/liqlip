@@ -23,6 +23,9 @@ use flow::{AfterPaste, Job, Origin, RunResult};
 use tauri::{AppHandle, Manager};
 use writer::{Content, WriteError};
 
+/// `dwExtraInfo` of our own `SendInput`: the dictation hook skips these keys.
+pub(crate) const INPUT_TAG: usize = input::EXTRA_INFO_TAG;
+
 /// `setup()` step 5: start the hidden clipboard-owner window (its own message thread).
 pub fn init(app: &AppHandle) {
     let _ = app;

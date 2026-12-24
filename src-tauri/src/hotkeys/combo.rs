@@ -61,7 +61,7 @@ pub fn backend(combo: &Combo) -> Backend {
 }
 
 /// Sided modifier token → its VK (valid only as the main key of a chord with modifiers).
-fn sided_modifier_vk(token: &str) -> Option<u32> {
+pub fn sided_modifier_vk(token: &str) -> Option<u32> {
     Some(match token {
         "lctrl" | "leftctrl" => 0xA2,
         "rctrl" | "rightctrl" => 0xA3,
@@ -90,7 +90,7 @@ fn apply_modifier(token: &str, mods: &mut Mods) -> bool {
 }
 
 /// Main-key token → VK. Every token `src/lib/hotkey.ts::keyToken` emits maps here.
-fn token_vk(t: &str) -> Option<u32> {
+pub fn token_vk(t: &str) -> Option<u32> {
     if t.len() == 1 {
         let c = t.as_bytes()[0];
         if c.is_ascii_lowercase() {

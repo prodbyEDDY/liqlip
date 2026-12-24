@@ -607,6 +607,9 @@ fn on_capture(vk: u32, pressed: bool, mods: Mods) -> Option<bool> {
 
 /// Hook-backed bindings. Returns true when the event must be swallowed.
 fn on_input(vk: u32, pressed: bool, mods: Mods) -> bool {
+    if pressed && super::MUTED.load(Ordering::Relaxed) {
+        return false;
+    }
     let Some(mut table) = HOOK_TABLE.try_lock() else { return false };
     let mut fired: Option<usize> = None;
     let mut mask = false;

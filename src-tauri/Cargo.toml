@@ -140,6 +140,8 @@ windows = { version = "0.62", features = [
     # default-device and endpoint-volume (mute while listening).
     "Win32_Security_Cryptography",
     "Win32_Media_Audio_Endpoints",
+    # v1.2 dictation triggers: OpenInputDesktop (a key-up lost to UAC / the lock screen).
+    "Win32_System_StationsAndDesktops",
 ] }
 
 # Release build for the NSIS installer (W2-D, ARCHITECTURE §16). Speed over size:

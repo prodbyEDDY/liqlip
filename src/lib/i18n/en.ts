@@ -1215,6 +1215,21 @@ export const en = {
   // <<< dictation settings UI
 
   // >>> dictation overlay: dictation.*
+  "dictation.polishing": "Claude is tidying up the text…",
+  "dictation.notice.polishFailed": "Claude didn't answer — inserted as dictated",
+  "dictation.notice.polishTimeout": "Claude took too long — inserted as dictated",
+  "dictation.notice.copied": "Text copied — press Ctrl+V",
+  "dictation.error.noModel": "Download a speech model in Settings",
+  "dictation.error.modelLoading": "The model is loading — try again in a moment",
+  "dictation.error.modelFailed": "The model didn't start — pick another one",
+  "dictation.error.noMic": "No microphone found",
+  "dictation.error.micDenied": "Allow microphone access in Windows Settings",
+  "dictation.error.micLost": "The microphone was disconnected",
+  "dictation.error.tooShort": "Too short — speak a little longer",
+  "dictation.error.noSpeech": "Didn't hear any speech",
+  "dictation.error.insertFailed": "Couldn't insert the text",
+  "dictation.error.elevated": "Administrator window — press Ctrl+V to paste",
+  "dictation.error.failed": "Something went wrong — try again",
   // <<< dictation overlay
 
   // >>> shelf round v1.2: picker.v12.*
