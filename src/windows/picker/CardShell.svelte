@@ -1,10 +1,14 @@
 <script lang="ts">
-  // The card surface (W2-E): ONE squircle tile (r16 = panel radius − panel padding) holding
-  // the preview on top and the 32 px meta row (app icon · title · ♥ · format badge) at the
-  // bottom — no box-in-a-box, no ring. States are tone + lift: hover → card-hover; current
-  // (keyboard cursor, what Enter acts on) → lifted card with ink title and an inverted badge;
-  // multi-selected → wash + ✓. Corner marks (digit, ✓) are 24 px circles inset 4 px and the
-  // badge sits 7 px from the bottom-right corner — all concentric with the card.
+  // The card surface: ONE squircle tile (r16 = panel radius − panel padding) — the content on
+  // top, untouched, and a 32 px meta row at the bottom that carries everything else: the source
+  // (app icon · name, or the title given with F2), ♥ and one quiet fact the content doesn't show
+  // (a file's format, how many files). Nothing ever lies over the content: the digits of a held
+  // Ctrl and the ✓ of a selection stand in the place of the app icon, the hover tools
+  // (`CardActions`) in the place of the fact.
+  // States are tone + lift: hover → card-hover; current (keyboard cursor, what Enter acts on) →
+  // lifted card whose meta row is an ink capsule, like the active pill — it reads over a picture
+  // or a colour as well as over text; multi-selected → wash + ✓. The capsule is inset 4 px:
+  // concentric with the card (12 + 4 = 16).
   // It is a listbox `option`: focus stays in the search field (combobox) and the current card
   // is announced through `aria-activedescendant`. Interactive extras (hover tools, the rename
   // field) are rendered by `Card.svelte` as siblings, not inside the option.
@@ -22,17 +26,18 @@
     label: string;
     tooltip: string;
     appIcon: string | null;
-    /** Glyph when there is no app icon (snippets: a document). */
+    /** Glyph when there is no app icon (snippets: a document, screenshots: a camera). */
     fallbackIcon?: IconName;
-    badge: string;
-    /** A kind mark in the meta row before ♥ (a screenshot's camera, SPEC §9.6), with its name. */
-    mark?: { icon: IconName; label: string } | null;
+    /** What the content doesn't show: a file's format, how many files. */
+    fact?: string | null;
     favorite?: boolean;
     /** Keyboard cursor (what Enter acts on). */
     current?: boolean;
     /** Member of the multi-selection (✓). */
     checked?: boolean;
     hovered?: boolean;
+    /** The hover tools lie over the end of the meta row: keep it free. */
+    tools?: boolean;
     dragging?: boolean;
     /** Digit 1…9 while Ctrl is held. */
     digit?: number | null;
@@ -44,8 +49,6 @@
     onpointerdown?: (e: PointerEvent) => void;
     onclick?: (e: MouseEvent) => void;
     oncontextmenu?: (e: MouseEvent) => void;
-    onpointerenter?: () => void;
-    onpointerleave?: () => void;
   }
   let {
     id,
@@ -55,12 +58,12 @@
     tooltip,
     appIcon,
     fallbackIcon = "appWindow",
-    badge,
-    mark = null,
+    fact = null,
     favorite = false,
     current = false,
     checked = false,
     hovered = false,
+    tools = false,
     dragging = false,
     digit = null,
     dropSide = null,
@@ -69,8 +72,6 @@
     onpointerdown,
     onclick,
     oncontextmenu,
-    onpointerenter,
-    onpointerleave,
   }: Props = $props();
 
   let iconFailed = $state(false);
@@ -98,35 +99,31 @@
   {onpointerdown}
   {onclick}
   {oncontextmenu}
-  {onpointerenter}
-  {onpointerleave}
   onmousedown={(e) => e.preventDefault()}
 >
   <div class="card__preview">
     {@render children()}
   </div>
-  <div class="meta" title={tooltip}>
+  <div class="meta" class:meta--tools={tools} title={tooltip}>
     <span class="meta__app">
-      {#if appIcon && !iconFailed}
+      {#if digit}
+        <span class="meta__mark meta__mark--digit" aria-hidden="true">{digit}</span>
+      {:else if checked}
+        <span class="meta__mark" aria-hidden="true"><Ico name="check" size={13} /></span>
+      {:else if appIcon && !iconFailed}
         <img class="meta__appimg" src={appIcon} alt="" loading="lazy" decoding="async" draggable="false" onerror={() => (iconFailed = true)} />
       {:else}
         <Ico name={fallbackIcon} size={14} />
       {/if}
     </span>
     <span class="meta__title" class:meta__title--hidden={renaming}><Hl text={title} {terms} /></span>
-    {#if mark}
-      <span class="meta__mark" title={mark.label}><Ico name={mark.icon} size={12} /></span>
+    {#if !tools}
+      {#if favorite}
+        <span class="meta__fav" title={t("picker.card.favorite")}><Ico name="heart" size={12} /></span>
+      {/if}
+      {#if fact}<span class="meta__fact">{fact}</span>{/if}
     {/if}
-    {#if favorite}
-      <span class="meta__fav" title={t("picker.card.favorite")}><Ico name="heart" size={12} /></span>
-    {/if}
-    <span class="meta__badge">{badge}</span>
   </div>
-  {#if digit}
-    <span class="card__mark card__mark--digit" aria-hidden="true">{digit}</span>
-  {:else if checked}
-    <span class="card__mark" aria-hidden="true"><Ico name="check" size={13} /></span>
-  {/if}
   {#if dropSide}
     <span class="card__drop card__drop--{dropSide}" aria-hidden="true"></span>
   {/if}
@@ -153,8 +150,8 @@
   .card.is-checked {
     background: color-mix(in srgb, var(--color-ink) 9%, var(--color-card));
   }
-  /* Keyboard cursor = the selection state of the grid: lifted (shadow; the tile moves up
-     2 px in Grid.svelte), brighter face, ink title, inverted badge. No ring. */
+  /* Keyboard cursor: lifted (shadow; the tile moves up 2 px in Grid.svelte), a brighter face and
+     the ink capsule of the meta row. No ring. */
   .card.is-current {
     background: var(--color-card-lift);
     box-shadow: var(--shadow-lift);
@@ -177,37 +174,33 @@
     overflow: hidden;
   }
 
-  /* Corner mark (Ctrl digit or ✓): a 24 px ink circle inset 4 px → concentric (12 + 4 = 16). */
-  .card__mark {
-    position: absolute;
-    top: var(--pad-card);
-    left: var(--pad-card);
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: calc(2 * var(--r-card-in));
-    height: calc(2 * var(--r-card-in));
-    border-radius: 999px;
-    background: var(--color-ink);
-    color: var(--color-paper);
-    box-shadow: var(--shadow-on-lift);
-  }
-  .card__mark--digit {
-    font-family: var(--font-mono);
-    font-size: var(--text-secondary);
-    font-weight: 600;
-    line-height: 1;
-  }
-
   .meta {
+    position: relative;
     display: flex;
     flex: 0 0 32px; /* = layout.ts CARD_FOOTER */
     align-items: center;
     gap: 6px;
     min-width: 0;
-    padding: 0 7px 0 9px;
-    color: var(--color-ink-2);
+    padding: 0 12px 0 8px; /* the icon's centre is the capsule's end centre (4 + 12 = 16) */
+    color: var(--color-ink-3);
     font-size: var(--text-secondary);
+  }
+  /* The end of the row belongs to the tools (3 × 28 px, `CardActions`). */
+  .meta--tools {
+    padding-right: calc(var(--pad-card) + var(--tools-w, 84px) + 4px);
+  }
+  .meta > * {
+    position: relative;
+  }
+  .is-current .meta {
+    color: color-mix(in srgb, var(--color-paper) 66%, transparent);
+  }
+  .is-current .meta::before {
+    position: absolute;
+    inset: var(--pad-card);
+    border-radius: 999px;
+    background: var(--color-ink);
+    content: "";
   }
   .meta__app {
     display: flex;
@@ -216,62 +209,74 @@
     justify-content: center;
     width: 16px;
     height: 16px;
-    color: var(--color-ink-3);
   }
   .meta__appimg {
     width: 100%;
     height: 100%;
     object-fit: contain;
   }
+  /* A Ctrl digit or ✓: a 20 px ink circle in the icon's place, 6 px from the card's corner (10 + 6 =
+     16). On the current card (already ink) it is the inverse, 18 px — inset 3 px in the capsule. */
+  .meta__mark {
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 20px;
+    border-radius: 999px;
+    background: var(--color-ink);
+    color: var(--color-paper);
+  }
+  .is-current .meta__mark {
+    width: 18px;
+    height: 18px;
+    background: var(--color-paper);
+    color: var(--color-ink);
+  }
+  .meta__mark--digit {
+    font-family: var(--font-mono);
+    font-size: var(--text-secondary);
+    font-weight: 600;
+    line-height: 1;
+  }
   .meta__title {
     flex: 1 1 auto;
     min-width: 0;
     overflow: hidden;
+    color: var(--color-ink-2);
     text-overflow: ellipsis;
     white-space: nowrap;
   }
   .is-current .meta__title {
-    color: var(--color-ink);
+    color: var(--color-paper);
     font-weight: 500;
+  }
+  .meta__title :global(.hl) {
+    color: inherit;
+  }
+  .is-current .meta__title :global(.hl) {
+    background: color-mix(in srgb, var(--color-paper) 26%, transparent);
   }
   .meta__title--hidden {
     visibility: hidden;
-  }
-  .meta__mark {
-    display: inline-flex;
-    flex: 0 0 auto;
-    color: var(--color-ink-3);
-  }
-  .is-current .meta__mark {
-    color: var(--color-ink-2);
   }
   .meta__fav {
     display: inline-flex;
     flex: 0 0 auto;
     color: var(--color-ink);
   }
+  .is-current .meta__fav {
+    color: var(--color-paper);
+  }
   .meta__fav :global(path) {
     fill: currentColor;
   }
-  /* Format badge: 18 px capsule, 7 px from the card's bottom-right corner (9 + 7 = 16). */
-  .meta__badge {
-    display: inline-flex;
+  .meta__fact {
     flex: 0 0 auto;
-    align-items: center;
-    height: 18px;
-    margin-left: auto;
-    padding: 0 6px;
-    border-radius: 999px;
-    background: var(--color-track);
-    color: var(--color-ink-2);
     font-size: var(--text-meta);
-    font-weight: 650;
-    letter-spacing: 0.02em;
-    line-height: 1;
-  }
-  .is-current .meta__badge {
-    background: var(--color-ink);
-    color: var(--color-paper);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
   }
   .card__drop {
     position: absolute;

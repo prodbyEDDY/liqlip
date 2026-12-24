@@ -19,9 +19,9 @@
   import { overlays } from "./overlays.svelte";
   import { drag } from "./drag.svelte";
   import { clickPastes, copySnippet, pasteSnippet, runAction } from "./actions.svelte";
-  import { autoTitle, baseName, entryFormat } from "./preview";
+  import { baseName, entryFormat, fileFormat, pictureSize } from "./preview";
   import { clickIntent } from "./keymap";
-  import { colorValue, linkHost, relativeTime } from "./format";
+  import { colorValue, linkHost, pluralCategory, relativeTime } from "./format";
 
   interface Props {
     clip?: Clip;
@@ -33,15 +33,16 @@
   const id = $derived(clip?.id ?? snippet?.id ?? 0);
   const app = $derived(clip?.appId != null ? shelf.apps.get(clip.appId) : undefined);
   const kindLabel = $derived(clip ? t(`common.kind.${clip.kind}` as TranslationKey) : t("picker.pill.snippets"));
-  const title = $derived(
-    snippet ? snippet.name : (clip!.title ?? autoTitle(clip!, app?.name ?? null) ?? kindLabel),
-  );
-  // The meta row names the source; a link's host + path is already the preview itself, so its
-  // meta shows the app it was copied from (a user-set title still wins).
-  const metaTitle = $derived(clip && clip.kind === "link" && !clip.title ? (app?.name ?? kindLabel) : title);
-  const badge = $derived(clip ? entryFormat(clip) : "SNIP");
-  // A screenshot reads like an image with a camera in the meta row (SPEC §9.6).
-  const mark = $derived(clip?.kind === "screenshot" ? { icon: "camera" as const, label: kindLabel } : null);
+  // The meta row names where the record came from — the content itself is above it; a picture says
+  // its size there (its app is the icon). A title given with F2 wins.
+  const source = $derived((clip && pictureSize(clip)) ?? app?.name ?? kindLabel);
+  const title = $derived(snippet ? snippet.name : (clip!.title ?? source));
+  const screenshot = $derived(clip?.kind === "screenshot");
+  const fact = $derived.by(() => {
+    if (clip?.kind !== "file") return null;
+    const n = clip.fileCount ?? 1;
+    return n > 1 ? t(`picker.ql.files.${pluralCategory(n, getLocale())}` as TranslationKey, { n }) : fileFormat(clip);
+  });
   const tooltip = $derived.by(() => {
     if (!clip) return snippet!.name;
     const parts = [app?.name ?? kindLabel, relativeTime(clip.copiedAt, Date.now(), getLocale())];
@@ -52,11 +53,12 @@
 
   const current = $derived(selection.current === id);
   const checked = $derived(selection.ids.has(id));
-  const hovered = $derived(shelf.hoveredId === id);
+  /** Only a moving pointer hovers: a card that merely opened under a resting one stays quiet. */
+  const hovered = $derived(shelf.hoveredId === id && shelf.pointing);
   const dragging = $derived(drag.active && drag.ids.includes(id));
   const dropSide = $derived(drag.before?.edgeOf === id ? drag.before.side : null);
   const renaming = $derived(shelf.renamingId === id);
-  const showActions = $derived((hovered || current) && !drag.active && !renaming && shelf.open);
+  const showActions = $derived(hovered && !drag.active && !renaming && shelf.open);
 
   function onpointerdown(e: PointerEvent) {
     drag.arm();
@@ -134,18 +136,18 @@
 
 <CardShell
   {id}
-  title={metaTitle}
+  {title}
   terms={shelf.terms}
   {label}
   {tooltip}
-  appIcon={app?.iconUrl ?? null}
-  fallbackIcon={snippet ? "document" : "appWindow"}
-  {badge}
-  {mark}
+  appIcon={screenshot ? null : (app?.iconUrl ?? null)}
+  fallbackIcon={snippet ? "document" : screenshot ? "camera" : "appWindow"}
+  {fact}
   favorite={clip?.favorite ?? false}
   {current}
   {checked}
   {hovered}
+  tools={showActions}
   {dragging}
   {digit}
   {dropSide}
@@ -153,10 +155,6 @@
   {onpointerdown}
   {onclick}
   {oncontextmenu}
-  onpointerenter={() => (shelf.hoveredId = id)}
-  onpointerleave={() => {
-    if (shelf.hoveredId === id) shelf.hoveredId = null;
-  }}
 >
   {#if snippet}
     <TextCard text={snippet.body} terms={shelf.terms} />
@@ -170,7 +168,7 @@
     {:else if clip.kind === "contact"}
       <ContactCard value={clip.preview} email={(clip.meta.contact ?? (clip.preview.includes("@") ? "email" : "phone")) === "email"} terms={shelf.terms} />
     {:else if clip.kind === "file"}
-      <FileCard name={baseName(clip.preview)} format={badge} more={Math.max(0, (clip.fileCount ?? 1) - 1)} dir={clip.meta.dir} terms={shelf.terms} />
+      <FileCard name={baseName(clip.preview)} format={entryFormat(clip)} dir={clip.meta.dir} terms={shelf.terms} />
     {:else if clip.kind === "code"}
       <CodeCard text={clip.preview} terms={shelf.terms} />
     {:else}
@@ -183,6 +181,7 @@
   <CardActions
     favorite={clip?.favorite ?? false}
     canFavorite={!!clip}
+    inverse={current}
     {oncopy}
     onfavorite={clip ? () => void runAction("toggleFavorite", [id]) : undefined}
     {onmore}
@@ -196,7 +195,7 @@
     type="text"
     maxlength="200"
     value={clip.title ?? ""}
-    placeholder={autoTitle(clip, app?.name ?? null) ?? kindLabel}
+    placeholder={source}
     aria-label={t("picker.card.renameLabel")}
     onkeydown={onRenameKey}
     onblur={(e) => {

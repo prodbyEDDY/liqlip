@@ -113,11 +113,11 @@
 | 80 | шелф | LayerHeader `.head__close` | наведение, нажатие | десятки/день | `background-color 150 out-soft, color 150 out-soft` | 3 | `tr-control` |
 | 81 | шелф | LayerItem `.item__switch` | наведение, нажатие | десятки/день | `background-color 150 out-soft` | 3 | `tr-control` |
 | 82 | шелф | LayerItem `.item__knob` | переключение в меню | иногда | `transform 200 240` | 5 | `transform move ease-in-out` |
-| 83 | шелф | LayerSurface `.scrim--dim` | открытие листа, диалога | десятки/день | `fade-in 200 out-soft` | 1 · 4 | `opacity modal ease-out` |
+| 83 | шелф | LayerSurface `.scrim--dim` | открытие диалога | десятки/день | `fade-in 200 out-soft` | 1 · 4 | `opacity modal ease-out` |
 | 84 | шелф | LayerSurface `.layer--placed` | ⋯, ПКМ, Ctrl+K | сотни/день | `layer-in 200 out-soft` | 1 · 4 · 6 · 7 | `.layer`: из точки нажатия, 160 мс; с клавиатуры — сразу |
 | 85 | шелф | LayerSurface `.layer--dock-end.layer--placed, .layer--dock-start.layer--placed` | «Очередь» | десятки/день | `layer-up` | 1 · 6 | из своего угла |
-| 86 | шелф | LayerSurface `.layer--sheet` | просмотр | сотни/день | `sheet-in` | 1 · 4 | keyframes → переход; Space — сразу |
-| 87 | шелф | LayerSurface `.layer--sheet` | просмотр | сотни/день | `250` | 1 | `--dur-modal` |
+| 86 | шелф | LayerSurface `.layer--sheet` | просмотр | сотни/день | `sheet-in` | 1 · 4 | keyframes → переход; лист встаёт на место панели — только `opacity`; Space — сразу |
+| 87 | шелф | LayerSurface `.layer--sheet` | просмотр | сотни/день | `250` | 1 | `--dur-pop` |
 | 88 | шелф | LayerSurface `.layer--sheet` | просмотр | сотни/день | `liquid` | 4 | `--ease-out` |
 | 89 | шелф | LayerSurface `.layer--dialog` | подтверждение | иногда | `dialog-in` | 1 · 7 | keyframes → переход |
 | 90 | шелф | LayerSurface `.layer--dialog` | подтверждение | иногда | `250` | 4 | `--dur-modal` |

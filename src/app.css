@@ -160,10 +160,11 @@
   --pad-popover: 8px;
   --r-popover-in: max(4px, calc(var(--r-popover) - var(--pad-popover))); /* 16 */
 
-  /* Sheet (Quick Look style): inset from the panel so it stays concentric with it. */
-  --inset-sheet: 4px;
-  --r-sheet: max(4px, calc(var(--r-panel) - var(--inset-sheet))); /* 24 */
-  --pad-sheet: 8px;
+  /* Sheet (Quick Look, the snippet editor): takes the panel's place edge to edge, on the panel's own
+     padding — the shelf changes its content instead of growing a second frame inside the first. */
+  --inset-sheet: 0px;
+  --r-sheet: max(4px, calc(var(--r-panel) - var(--inset-sheet))); /* 28 */
+  --pad-sheet: var(--pad-panel); /* 12 */
   --r-sheet-in: max(4px, calc(var(--r-sheet) - var(--pad-sheet))); /* 16 */
 
   /* Centered dialogs: buttons sit 12 px from the corners. */

@@ -55,7 +55,7 @@ import { overlays } from "./overlays.svelte";
 import { toasts } from "./toasts.svelte";
 import { view } from "./view.svelte";
 import { buildPills, cyclePill, folderIdOf, folderPillId, pillFilter, type Pill, type PillId } from "./pills";
-import { extractChips, mergeFilters, parseQuery, type ParsedQuery, type QueryContext } from "./query";
+import { extractChips, filterForWord, mergeFilters, parseQuery, type ParsedQuery, type SuggestContext, type Suggestion } from "./query";
 import { setInput } from "$lib/motion/input";
 import { searchTerms } from "./highlight";
 import { swapLayout } from "./layoutSwap";
@@ -127,6 +127,9 @@ class Shelf {
   renamingId = $state<number | null>(null);
   /** Card under the pointer (its hover actions are rendered). */
   hoveredId = $state<number | null>(null);
+  /** The mouse is what the user is acting with: it moved since the last key (`Picker.svelte`). A
+   *  shelf that opens under a resting pointer belongs to the keyboard — no hover, keyboard hints. */
+  pointing = $state(false);
   /** Folder pill being renamed inline (double click / context menu). */
   renamingFolder = $state<number | null>(null);
   /** Time from `picker:open` to the first cards in the DOM (ms), for the report / diagnostics. */
@@ -153,7 +156,7 @@ class Shelf {
   );
   pills: Pill[] = $derived(buildPills(this.counts, this.folders));
   activePill: Pill | null = $derived(this.pills.find((p) => p.id === this.pill) ?? null);
-  queryCtx: QueryContext = $derived({ apps: [...this.apps.values()], folders: this.folders, now: this.clock });
+  queryCtx: SuggestContext = $derived({ apps: [...this.apps.values()], folders: this.folders, now: this.clock });
   parsed: ParsedQuery = $derived(parseQuery([...this.chips, this.query].join(" "), this.queryCtx));
   source: FeedSource = $derived.by(() => {
     const p = this.parsed;
@@ -168,7 +171,24 @@ class Shelf {
   terms: string[] = $derived(searchTerms(this.parsed.text));
   /** No text and no chips in the search. */
   searchEmpty = $derived(this.draft.trim() === "" && this.chips.length === 0);
+  /** The last word typed names a filter ("telegram", "вчера"): offered next to the search (Tab), and
+   *  on "Nothing found" (Enter). */
+  offeredFilter: Suggestion | null = $derived.by(() => {
+    const word = /\S+$/.exec(this.draft)?.[0];
+    if (!word || this.parsed.snippets || this.pill === "snippets") return null;
+    const f = filterForWord(word, this.queryCtx);
+    // "Links" on the Images pill: together they can show nothing.
+    return f && mergeFilters(pillFilter(this.pill), parseQuery(f.insert, this.queryCtx).filter) ? f : null;
+  });
   paused = $derived(this.capture.pausedUntil !== null);
+  /** Nothing was ever copied, filed or saved: the shelf shows how to start, not filters over nothing. */
+  untouched = $derived(
+    this.pill === "all" &&
+      this.searchEmpty &&
+      this.folders.length === 0 &&
+      // The counters may answer after the first page: an empty page says the same.
+      (this.counts ? this.counts.all === 0 && this.counts.snippets === 0 : feed.status === "ready" && feed.mode === "clips" && feed.count === 0),
+  );
 
   // ── lifecycle ──
 
@@ -275,6 +295,7 @@ class Shelf {
       selection.focus(feed.idAt(0), false);
     }
     selection.userMoved = false;
+    this.pointing = p.mode === "hover";
     this.open = true;
     this.rendered = true;
     this.#lastKey = this.sourceKey;
@@ -591,6 +612,15 @@ class Shelf {
     this.chips = [...this.chips, insert];
     this.draft = rest;
     return rest;
+  }
+
+  /** Take the offered filter: the word becomes its chip. */
+  takeOfferedFilter(): void {
+    const f = this.offeredFilter;
+    if (!f) return;
+    clearTimeout(this.#searchTimer);
+    this.acceptToken(f.insert, this.draft.length - (/\S+$/.exec(this.draft)?.[0].length ?? 0), this.draft.length);
+    this.query = this.draft;
   }
 
   removeChip(index: number): void {

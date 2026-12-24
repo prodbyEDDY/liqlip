@@ -248,7 +248,7 @@ function pictureItems(): MenuNode[] {
 }
 
 /** "Take a screenshot" (SPEC §9.1: the shelf hides, the capture overlay opens). Not about a
- *  record: it ends every record menu and is the whole menu when there is no record. */
+ *  record: it ends a single record's menu and is the whole menu when there is no record. */
 function captureItem(input: MenuInput): MenuNode {
   const node: MenuNode = { id: "shotCapture", cmd: "shotCapture", label: "picker.shot.menu.capture", icon: "camera" };
   const keys = menuKeys(input.shotHotkey ?? "");
@@ -381,7 +381,7 @@ function multiMenu(clips: readonly MenuClip[], input: MenuInput): MenuNode[] {
       },
     ],
     [
-      { id: "copyAll", cmd: "copyAll", arg: input.separator, label: "picker.menu.copyAll", icon: "copy", keys: "Ctrl ↵", chord: C.ctrlEnter, hint: sepKey(input.separator) },
+      { id: "copyAll", cmd: "copyAll", arg: input.separator, label: "picker.menu.copyAll", icon: "copy", keys: "Ctrl ↵", chord: C.ctrlEnter },
       mergeable && { id: "merge", cmd: "merge", label: "picker.menu.merge", icon: "plus" },
     ],
     [
@@ -396,7 +396,6 @@ function multiMenu(clips: readonly MenuClip[], input: MenuInput): MenuNode[] {
       folderMenu(clips, input.folders),
     ],
     stackItems(),
-    [captureItem(input)],
     [{ id: "delete", cmd: "delete", label: "picker.menu.deleteMany", vars: { n: clips.length }, icon: "trash", keys: "Del", chord: C.del, danger: true }],
   );
 }

@@ -7,6 +7,7 @@
   // lone `:`), then the values of the chosen one. The list is built like a layer menu. The input is the combobox that
   // owns keyboard focus; the current card is its `aria-activedescendant`.
   import Ico from "$lib/components/Ico.svelte";
+  import Kbd from "$lib/components/Kbd.svelte";
   import { settingsOpen } from "$lib/ipc/commands";
   import { errorMessage } from "$lib/ipc/errors";
   import { t, type TranslationKey } from "$lib/i18n/index.svelte";
@@ -149,10 +150,27 @@
         return;
       }
     }
+    if (e.key === "Tab" && !e.shiftKey && !e.ctrlKey && !e.altKey && offered) {
+      e.preventDefault();
+      e.stopPropagation();
+      takeOffered();
+      return;
+    }
     if (e.key === "Backspace" && input && input.selectionStart === 0 && input.selectionEnd === 0 && shelf.chips.length) {
       e.preventDefault();
       shelf.removeChip(shelf.chips.length - 1);
     }
+  }
+
+  /** An edge panel: the offer takes the place of the filter button instead of the typed text. */
+  const narrow = $derived(shelf.layout.width < 600);
+  /** "telegram" → the filter "App: Telegram", offered while the list of values is closed. */
+  const offered = $derived(open ? null : shelf.offeredFilter);
+  function takeOffered() {
+    shelf.takeOfferedFilter();
+    if (input) input.value = shelf.draft;
+    shelf.focusSearch(false);
+    syncCaret();
   }
 
   async function openSettings() {
@@ -262,10 +280,17 @@
   </div>
 
   <div class="hdr">
+    {#if offered}
+      <button type="button" class="offer" class:offer--narrow={narrow} title={t("picker.v12.offer.title")} onmousedown={(e) => e.preventDefault()} onclick={takeOffered}>
+        <Kbd size="sm">Tab</Kbd>
+        {#if !narrow}<span class="chip__key">{t(`picker.suggest.key.${offered.key}` as TranslationKey)}</span>{/if}
+        <span class="chip__value">{suggestionLabel(offered)}</span>
+      </button>
+    {/if}
     {#if !shelf.searchEmpty}
       <button
         type="button"
-        class="hdrbtn hdrbtn--ghost"
+        class="hdrbtn"
         title={t("picker.search.clear")}
         aria-label={t("picker.search.clear")}
         onmousedown={(e) => e.preventDefault()}
@@ -277,18 +302,20 @@
         <Ico name="x" size={14} />
       </button>
     {/if}
-    <button
-      type="button"
-      class="hdrbtn hdrbtn--ghost"
-      class:hdrbtn--on={browsing}
-      title={t("picker.v12.filters")}
-      aria-label={t("picker.v12.filters.label")}
-      aria-expanded={browsing}
-      onmousedown={(e) => e.preventDefault()}
-      onclick={() => void toggleFilters()}
-    >
-      <Ico name="sliders" size={16} />
-    </button>
+    {#if !(offered && narrow)}
+      <button
+        type="button"
+        class="hdrbtn"
+        class:hdrbtn--on={browsing}
+        title={t("picker.v12.filters")}
+        aria-label={t("picker.v12.filters.label")}
+        aria-expanded={browsing}
+        onmousedown={(e) => e.preventDefault()}
+        onclick={() => void toggleFilters()}
+      >
+        <Ico name="sliders" size={16} />
+      </button>
+    {/if}
     <!-- Capsules use a plain 999px radius — never the squircle utility. -->
     <button type="button" class="hdrbtn" title={t("picker.settings")} aria-label={t("picker.settings")} onclick={() => void openSettings()}>
       <Ico name="settings" size={16} />
@@ -336,7 +363,6 @@
               {/if}
             </span>
             <span class="suggest__label">{suggestionLabel(s)}</span>
-            <span class="suggest__token">{s.insert}</span>
           </li>
         {/each}
       {/if}
@@ -439,6 +465,35 @@
     outline-offset: 0;
   }
 
+  /* The offered filter: the chip it will become, with its key. */
+  .offer {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    min-width: 0;
+    max-width: 260px;
+    height: var(--h-sm);
+    margin-right: 4px;
+    padding: 0 10px 0 2px;
+    border: 0;
+    border-radius: 999px;
+    background: var(--color-track);
+    font: inherit;
+    font-size: var(--text-secondary);
+    white-space: nowrap;
+    transition: var(--tr-control);
+  }
+  .offer--narrow {
+    max-width: 150px;
+  }
+  .offer :global(.kbd) {
+    margin-right: 2px;
+    background: var(--color-raised);
+  }
+  .offer:hover {
+    background: var(--color-hover);
+  }
+
   .hdr {
     display: flex;
     flex: 0 0 auto;
@@ -448,6 +503,7 @@
   /* 32 px circles; the settings one sits in the panel's corner (12 + 16 = 28). */
   .hdrbtn {
     display: inline-flex;
+    flex: 0 0 auto;
     align-items: center;
     justify-content: center;
     width: var(--h-md);
@@ -455,24 +511,18 @@
     padding: 0;
     border: 0;
     border-radius: 999px;
-    background: var(--color-track);
-    color: var(--color-ink-2);
-    transition: var(--tr-control);
-  }
-  .hdrbtn--ghost {
     background: transparent;
     color: var(--color-ink-3);
+    transition: var(--tr-control);
   }
   .hdrbtn:hover {
-    background: var(--color-hover);
+    background: var(--color-track);
     color: var(--color-ink);
   }
-  .hdrbtn--on {
+  .hdrbtn--on,
+  .hdrbtn--on:hover {
     background: var(--color-selected);
     color: var(--color-ink);
-  }
-  .hdrbtn--ghost:hover {
-    background: var(--color-track);
   }
   .hdrbtn:active {
     --press: 0.95;

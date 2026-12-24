@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { importTs } from "./helpers/bundle.mjs";
 
-const { parseQuery, mergeFilters, extractChips, suggest, serializeToken, wordAt, dateBounds, chipToken, completeToken } = await importTs(
+const { parseQuery, mergeFilters, extractChips, suggest, serializeToken, wordAt, dateBounds, chipToken, completeToken, filterForWord } = await importTs(
   "src/windows/picker/query.ts",
 );
 
@@ -163,4 +163,23 @@ test("filter keys in Russian — no layout switch needed", () => {
 test("a lone colon opens the list of filters and searches nothing", () => {
   assert.equal(p("отчёт :").text, "отчёт");
   assert.equal(p(": отчёт").text, ": отчёт");
+});
+
+test("a plain word that names a filter offers it", () => {
+  const f = (w) => filterForWord(w, ctx)?.insert ?? null;
+  assert.equal(f("telegram"), "app:telegram");
+  assert.equal(f("tele"), "app:telegram", "four letters of the name");
+  assert.equal(f("телеграм"), "app:telegram", "spelled in Cyrillic");
+  assert.equal(f("chrome"), "app:chrome", "any word of the name");
+  assert.equal(f("Проводник"), "app:explorer");
+  assert.equal(f("вчера"), "date:yesterday");
+  assert.equal(f("ссыл"), "type:link");
+  assert.equal(f("код"), "type:code", "a short word matches whole");
+  assert.equal(f("избранное"), "is:fav");
+  assert.equal(f("работа"), "in:Работа");
+  assert.equal(f("my"), null, "too short for a prefix");
+  assert.equal(f("про"), null);
+  assert.equal(f("проект"), null, "an ordinary word");
+  assert.equal(f("-telegram"), null, "an exclusion");
+  assert.equal(f("app:tele"), null, "already a token");
 });

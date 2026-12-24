@@ -265,10 +265,9 @@
   </div>
 
   {#snippet footer()}
-    <LayerFooter hints={[["Ctrl S", t("common.save")], ["Esc", t("common.cancel")]]}>
+    <LayerFooter hints={[["Esc", t("common.cancel")]]}>
       {#snippet actions()}
-        <Button variant="ghost" size="sm" onclick={cancel}>{t("common.cancel")}</Button>
-        <Button variant="primary" size="sm" icon="check" loading={saving} disabled={loading || !!loadError} onclick={() => void save()}>{t("common.save")}</Button>
+        <Button variant="primary" size="sm" icon="check" loading={saving} disabled={loading || !!loadError} onclick={() => void save()}>{t("common.save")}<span class="key">Ctrl S</span></Button>
       {/snippet}
     </LayerFooter>
   {/snippet}
@@ -279,14 +278,16 @@
     container-type: inline-size;
     flex: 1 1 auto;
     min-height: 0;
-    margin-top: 6px;
+    margin: 10px -4px 0;
+    padding: 0 4px;
     overflow-y: auto;
   }
   .form {
     display: grid;
     grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
     gap: 16px;
-    padding: 2px 4px 4px;
+    min-height: 100%;
+    padding-bottom: 4px;
   }
   @container (max-width: 560px) {
     .form {
@@ -296,16 +297,29 @@
   .col {
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 14px;
     min-width: 0;
+  }
+  .col--preview {
+    gap: 8px;
   }
   .field {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 8px;
   }
+  /* The text takes the height the sheet has. */
   .field--grow {
     flex: 1 1 auto;
+  }
+  .field--grow > :global(.body) {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+  }
+  .field--grow > :global(.body > .area) {
+    flex: 1 1 auto;
+    max-height: none;
   }
   .field__label {
     color: var(--color-ink);
@@ -417,8 +431,9 @@
     opacity: 0.45;
   }
   .preview {
+    flex: 0 1 auto;
     min-height: 72px;
-    max-height: 260px;
+    max-height: 380px;
     padding: 10px 14px;
     overflow: auto;
     border-radius: var(--r-field);

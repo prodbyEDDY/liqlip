@@ -96,6 +96,8 @@ class Keyboard {
     if (NEEDS_FEED.has(cmd.type) && shelf.stale && !(await shelf.settle())) return;
     // Nothing found, the other keyboard layout offered: Enter takes the offer.
     if (cmd.type === "paste" && feed.count === 0 && shelf.otherLayout !== null) return shelf.useOtherLayout();
+    // …or the word names a filter ("telegram"): Enter shows what it filters.
+    if (cmd.type === "paste" && feed.count === 0 && shelf.offeredFilter) return shelf.takeOfferedFilter();
     const ids = shelf.targets();
     const snippet = feed.mode === "snippets" && selection.current !== null ? feed.snippet(selection.current) : undefined;
     switch (cmd.type) {

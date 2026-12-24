@@ -1,6 +1,7 @@
 <script lang="ts">
-  // A link at a glance: the site's monogram (no favicon fetch — nothing leaves the machine),
-  // the domain large, the path quieter under it (two lines max).
+  // A link at a glance: the site large, the rest of the address quieter under it. The reading line
+  // starts where a text card's does; no icon — nothing leaves the machine for a favicon, and a
+  // made-up letter would only repeat the domain.
   import Hl from "../Hl.svelte";
 
   interface Props {
@@ -24,62 +25,45 @@
       return rest;
     }
   });
-  const letter = $derived((domain.split(".").at(-2) ?? domain).charAt(0).toUpperCase() || "#");
+  /** Wrap after a separator, not in the middle of a word (left alone while matches are marked: a
+   *  match may run across a slash). */
+  const wrapped = $derived(terms.length ? path : path.replace(/[/?&=]/g, "$&\u200b"));
 </script>
 
 <div class="body">
-  <span class="mono squircle" aria-hidden="true">{letter}</span>
-  <span class="text">
-    <span class="domain"><Hl text={domain} {terms} /></span>
-    {#if path}<span class="path"><Hl text={path} {terms} /></span>{/if}
-  </span>
+  <span class="domain"><Hl text={domain} {terms} /></span>
+  {#if path}<span class="path"><Hl text={wrapped} {terms} /></span>{/if}
 </div>
 
 <style>
   .body {
     display: flex;
     flex-direction: column;
-    justify-content: space-between;
+    gap: 3px;
     width: 100%;
     height: 100%;
-    padding: 12px;
-  }
-  .mono {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 32px;
-    height: 32px;
-    border-radius: var(--radius-sm);
-    background: var(--color-track);
-    color: var(--color-ink);
-    font-size: 15px;
-    font-weight: 700;
-  }
-  .text {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    min-width: 0;
+    padding: 11px 12px 0;
   }
   .domain {
+    flex: 0 0 auto;
     overflow: hidden;
     color: var(--color-ink);
-    font-size: var(--text-panel);
+    font-size: 15px;
     font-weight: 600;
-    line-height: 1.3;
+    line-height: 1.4;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
   .path {
     display: -webkit-box;
+    flex: 0 1 auto;
     overflow: hidden;
     color: var(--color-ink-3);
     font-size: var(--text-secondary);
-    line-height: 1.4;
+    line-height: 1.45;
     overflow-wrap: anywhere;
     -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
+    -webkit-line-clamp: 4;
+    line-clamp: 4;
   }
 </style>

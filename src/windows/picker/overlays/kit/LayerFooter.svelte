@@ -1,6 +1,6 @@
 <script lang="ts">
-  // Footer row of a layer: keyboard hints on the left (same Kbd size everywhere), actions on
-  // the right. Buttons are 32 px capsules — concentric in the layer's bottom corners.
+  // Footer row of a layer: keyboard hints on the left (what has no button here), actions on
+  // the right — a button names its own key (`<span class="key">`), so nothing is said twice. Buttons are 32 px capsules — concentric in the layer's bottom corners.
   import type { Snippet } from "svelte";
   import Kbd from "$lib/components/Kbd.svelte";
 
@@ -42,7 +42,7 @@
     gap: 12px 14px;
     min-width: 0;
     height: var(--h-xs);
-    padding-left: 6px;
+    padding-left: var(--layer-foot-x, 6px);
     overflow: hidden;
     color: var(--color-ink-2);
     font-size: var(--text-secondary);
@@ -53,6 +53,14 @@
     flex: 0 0 auto;
     align-items: center;
     gap: 6px;
+  }
+  /* A button's key, inside the button. */
+  .foot__actions :global(.key) {
+    margin-left: 7px;
+    font-family: var(--font-mono);
+    font-size: var(--text-meta);
+    font-weight: 500;
+    opacity: 0.62;
   }
   .foot__actions {
     display: flex;

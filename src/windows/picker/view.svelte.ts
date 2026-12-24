@@ -9,6 +9,9 @@ import { geometry, onScreen, scrollFor, type Geometry } from "./layout";
 const PAD_X = 12;
 /** Vertical padding of the scroller (4 px top for the hover lift + 8 px bottom for shadows). */
 const PAD_Y = 12;
+/** The scroller's edge fades (`--fade` in Grid.svelte): a card under the cursor stays out of them. */
+const FADE_X = 28;
+const FADE_Y = 16;
 
 class GridView {
   el = $state<HTMLElement | null>(null);
@@ -40,11 +43,13 @@ class GridView {
   reveal(index: number): void {
     const el = this.el;
     if (!el || index < 0) return;
-    const next = scrollFor(this.geometry, index, this.offset - this.lead, this.extent) + (this.horizontal ? this.lead : 0);
+    const inset = this.horizontal ? FADE_X : FADE_Y;
+    const next = scrollFor(this.geometry, index, this.offset - this.lead, this.extent, inset) + (this.horizontal ? this.lead : 0);
     if (Math.abs(next - this.offset) < 1) return;
     if (this.horizontal) el.scrollLeft = next;
     else el.scrollTop = next;
-    this.offset = next;
+    // As far as the content goes: the last card has nothing after it to make room for.
+    this.offset = this.horizontal ? el.scrollLeft : el.scrollTop;
   }
 
   scrollToStart(): void {

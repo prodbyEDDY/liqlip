@@ -109,11 +109,12 @@ export function onScreen(g: Geometry, offset: number, extent: number, limit = 9)
   return out;
 }
 
-/** Scroll offset that brings tile `index` fully into view (unchanged if it already is). */
-export function scrollFor(g: Geometry, index: number, offset: number, extent: number): number {
+/** Scroll offset that brings tile `index` fully into view (unchanged if it already is) — `inset`
+ *  px clear of both edges, where the scroller fades. */
+export function scrollFor(g: Geometry, index: number, offset: number, extent: number, inset = 0): number {
   const t = tileRect(g, index);
-  const start = g.horizontal ? t.x : t.y;
-  const end = start + (g.horizontal ? t.width : t.height);
+  const start = (g.horizontal ? t.x : t.y) - inset;
+  const end = start + (g.horizontal ? t.width : t.height) + 2 * inset;
   if (start < offset) return Math.max(0, start);
   if (end > offset + extent) return Math.max(0, end - extent);
   return offset;

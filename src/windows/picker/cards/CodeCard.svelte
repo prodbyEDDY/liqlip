@@ -31,7 +31,7 @@
     height: 100%;
     padding: 11px 12px 0;
     overflow: hidden;
-    mask-image: linear-gradient(to bottom, #000 calc(100% - 22px), transparent calc(100% - 2px));
+    mask-image: linear-gradient(to bottom, #000 calc(100% - 14px), transparent 100%);
   }
   .code {
     margin: 0;

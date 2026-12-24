@@ -1,6 +1,7 @@
 <script lang="ts">
   // Empty / error states of the grid (SPEC §3.13): load error + "Try again"; no results +
-  // "Clear search" / "Search all types"; first run (teaches the hotkey and three keys); and a
+  // the filter the word names / the other keyboard layout / "Clear search" / "Search all types"; first
+  // run (the three steps: copy, open, paste); and a
   // dedicated text for every pill. Each state has a small icon composition (the kind's icon
   // with two quieter neighbours) instead of a lone glyph floating in the middle. A button
   // that changes the feed hands the keyboard back to the search (it unmounts with the state).
@@ -16,6 +17,9 @@
   import { shelf } from "./shelf.svelte";
   import { folderIdOf } from "./pills";
   import { captureScreen } from "./actions.svelte";
+  import { keyLabel } from "./keyNames";
+  import { offerIcon, offerLabel } from "./offer";
+  import { menuKeys } from "./overlays/menuModel";
 
   const PILL_EMPTY: Record<string, { icon: IconName; key: string; around: [IconName, IconName] }> = {
     text: { icon: "text", key: "text", around: ["document", "at"] },
@@ -50,6 +54,8 @@
   /** The region-screenshot chord the Screenshots pill teaches (SPEC §9.6); "" — unset. */
   const shotHotkey = $derived(comboLabel(shelf.settings?.hotkeys.shotRegion ?? "PrtSc"));
 
+  /** A pill or a chip narrows the search (else: only the words). */
+  const narrowed = $derived(shelf.pill !== "all" || shelf.chips.length > 0 || shelf.parsed.exclude.length > 0);
   /** Run a button's action, then give the keyboard back to the search field. */
   function andSearch(run: () => void) {
     run();
@@ -63,12 +69,15 @@
       <Button variant="secondary" size="sm" icon="refresh" onclick={() => andSearch(() => shelf.retry())}>{t("common.retry")}</Button>
     </EmptyState>
   {:else if kind === "noResults"}
-    <EmptyState icon="search" companions={["text", "image"]} title={t("picker.noResults.title")} desc={t("picker.noResults.desc")} compact={shelf.horizontal}>
+    <EmptyState icon="search" companions={["text", "image"]} title={t("picker.noResults.title")} desc={t(narrowed ? "picker.noResults.desc" : "picker.v12.noResults.where")} compact={shelf.horizontal}>
       {#if shelf.otherLayout !== null}
         <!-- "ghbdtn" → "привет": Enter takes it too -->
         <Button variant="primary" size="sm" icon="keyboard" title={t("picker.v12.otherLayout.title")} onclick={() => andSearch(() => shelf.useOtherLayout())}>
           {t("picker.v12.otherLayout", { text: shelf.otherLayout })}
         </Button>
+      {:else if shelf.offeredFilter}
+        <!-- "telegram" is not in any text, but it is an app: Enter takes it too -->
+        <Button variant="primary" size="sm" icon={offerIcon(shelf.offeredFilter)} onclick={() => andSearch(() => shelf.takeOfferedFilter())}>{offerLabel(shelf.offeredFilter)}</Button>
       {/if}
       {#if !shelf.searchEmpty}
         <Button variant="secondary" size="sm" icon="x" onclick={() => andSearch(() => shelf.clearSearch())}>{t("picker.noResults.clear")}</Button>
@@ -82,15 +91,17 @@
       icon="clipboard"
       companions={["text", "image"]}
       title={t("picker.empty.title")}
-      desc={hotkey ? t("picker.empty.desc", { hotkey }) : t("picker.empty.descNoHotkey")}
+      desc={hotkey ? undefined : t("picker.empty.descNoHotkey")}
       compact={shelf.horizontal}
     >
-      {#if !shelf.horizontal}
-        <ul class="hints">
-          <li><Kbd>↵</Kbd><span>{t("picker.empty.hint.paste")}</span></li>
-          <li><Kbd>Aa</Kbd><span>{t("picker.empty.hint.search")}</span></li>
-          <li><Kbd>Ctrl D</Kbd><span>{t("picker.empty.hint.favorite")}</span></li>
-        </ul>
+      {#if hotkey}
+        <ol class="steps" class:steps--row={shelf.horizontal}>
+          <li><Kbd>Ctrl C</Kbd><span>{t("picker.v12.start.copy")}</span></li>
+          <li><Kbd>{keyLabel(menuKeys(hotkey))}</Kbd><span>{t("picker.v12.start.open")}</span></li>
+          <li><Kbd>Enter</Kbd><span>{t("picker.v12.start.paste")}</span></li>
+        </ol>
+      {:else}
+        <Button variant="secondary" size="sm" icon="keyboard" onclick={() => void settingsOpen("hotkeys").catch(() => {})}>{t("picker.shot.empty.assign")}</Button>
       {/if}
     </EmptyState>
   {:else if shelf.pill === "screenshot"}
@@ -136,24 +147,40 @@
   .empty-wrap--strip {
     padding: 0 var(--pad-panel);
   }
-  .hints {
+  /* The three steps: keys in a column, right-aligned to one line, what they do beside them. */
+  .steps {
     display: grid;
     grid-template-columns: auto auto;
     gap: 8px 12px;
     align-items: center;
-    margin: 6px 0 0;
+    margin: 4px 0 0;
     padding: 0;
     list-style: none;
   }
-  .hints li {
+  .steps li {
     display: contents;
     color: var(--color-ink-2);
-    font-size: var(--text-secondary);
+    font-size: var(--text-row);
   }
-  .hints li > :global(.kbd) {
+  .steps li > :global(.kbd) {
     justify-self: end;
   }
-  .hints li > span {
+  .steps li > span {
     text-align: left;
+  }
+  /* A strip has the width, not the height: the steps read as one line. */
+  .steps--row {
+    display: flex;
+    gap: 6px 20px;
+    white-space: nowrap;
+  }
+  .steps--row li {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: var(--text-secondary);
+  }
+  .empty-wrap--strip :global(.empty) {
+    max-width: none;
   }
 </style>

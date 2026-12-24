@@ -191,8 +191,10 @@
     gap: 6px;
     min-width: 0;
   }
+  /* Room for descenders: `overflow` cuts at the line box ("Recording" lost its tail at 1). */
   .msg__text {
     min-width: 0;
+    line-height: 1.4;
     overflow: hidden;
     text-overflow: ellipsis;
   }

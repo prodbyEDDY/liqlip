@@ -1,11 +1,11 @@
 // Card display helpers (W1-E): format badges and file families (ported from Liquid Tools
-// tests/libraryPreview.test.mjs), auto titles, colour re-validation, sizes, highlighting.
+// tests/libraryPreview.test.mjs), what the meta row says, short texts and spreadsheet cells, colour re-validation, sizes, highlighting.
 import assert from "node:assert/strict";
 import test from "node:test";
 import { importTs } from "./helpers/bundle.mjs";
 
 const m = await importTs("src/windows/picker/preview.ts", "src/windows/picker/format.ts", "src/windows/picker/highlight.ts");
-const { entryFormat, fileIcon, autoTitle, baseName, pathTail, colorValue, formatSize, hostPath, linkHost, pluralCategory, searchTerms, segments } = m;
+const { entryFormat, fileFormat, pictureSize, isShortText, tableRows, fileIcon, baseName, pathTail, colorValue, formatSize, hostPath, linkHost, pluralCategory, searchTerms, segments } = m;
 
 const clip = (over) => ({ kind: "text", preview: "", meta: {}, formats: ["text"], width: null, height: null, ...over });
 
@@ -36,12 +36,31 @@ test("contact, colour, link, code, image badges", () => {
   assert.equal(entryFormat(clip({})), "TXT");
 });
 
-test("auto title: app for text-like, host+path for links, dimensions for images", () => {
-  assert.equal(autoTitle(clip({}), "Telegram"), "Telegram");
-  assert.equal(autoTitle(clip({}), null), null);
-  assert.equal(autoTitle(clip({ kind: "link", preview: "https://www.github.com/tauri-apps/" }), "Chrome"), "github.com/tauri-apps");
-  assert.equal(autoTitle(clip({ kind: "image", width: 1920, height: 1080 }), "Figma"), "1920 × 1080");
+test("meta row: a file's format, a picture's size, nothing for what speaks for itself", () => {
+  assert.equal(fileFormat(clip({ kind: "file", meta: { ext: "pdf" } })), "PDF");
+  assert.equal(fileFormat(clip({ kind: "file", preview: "C:\\Projects\\design" })), null, "a folder has no format");
+  assert.equal(pictureSize(clip({ kind: "image", width: 1920, height: 1080 })), "1920 × 1080");
+  assert.equal(pictureSize(clip({ kind: "screenshot", width: 800, height: 600 })), "800 × 600");
+  assert.equal(pictureSize(clip({ kind: "image" })), null, "unknown size");
+  assert.equal(pictureSize(clip({ width: 10, height: 10 })), null, "text");
   assert.equal(baseName("C:\\Users\\me\\Report Q3.pdf"), "Report Q3.pdf");
+});
+
+test("a few words are shown larger", () => {
+  assert.equal(isShortText("спасибо!"), true);
+  assert.equal(isShortText("Best regards,\nAlex"), true);
+  assert.equal(isShortText("a\nb\nc\nd"), false, "four lines");
+  assert.equal(isShortText("x".repeat(49)), false);
+});
+
+test("spreadsheet cells become rows; other text with tabs does not", () => {
+  assert.deepEqual(tableRows("Name\tQty\nTea\t2\nMilk\t6"), [["Name", "Qty"], ["Tea", "2"], ["Milk", "6"]]);
+  assert.deepEqual(tableRows("a\t\tc\r\n1\t2\t3"), [["a", "", "c"], ["1", "2", "3"]], "an empty cell keeps its place");
+  assert.deepEqual(tableRows("a\tb\n1\t2\n3"), [["a", "b"], ["1", "2"], ["3"]], "the preview may cut the last row");
+  assert.equal(tableRows("one\trow"), null);
+  assert.equal(tableRows("if x:\n\treturn 1"), null, "indentation");
+  assert.equal(tableRows("no tabs\nat all"), null);
+  assert.equal(tableRows(Array.from({ length: 20 }, (_, i) => `${i}\tx`).join("\n")).length, 8);
 });
 
 test("colour value is re-validated before reaching CSS", () => {

@@ -1,20 +1,26 @@
 <script lang="ts">
-  // Hint row (SPEC §3.1): "↵ Paste into <icon> <app>" for the real target (no target →
-  // "↵ Copy"; elevated → "↵ Copy · administrator window"), ⇧↵ plain text, Space preview,
-  // Ctrl K actions; on the right the pause indicator (click → resume) and "Stack N" (click →
-  // the stack popover, again → closes it; also a drop target for dragged cards; shown at 0
-  // while "Collect new copies" is on, with a pulsing dot). A 32 px row with 4 px side
-  // padding: its 24 px keycaps / status capsules sit 16 px from the panel's bottom corners —
-  // concentric (12 + 16 = 28). Labels shorten on narrow strips (container queries). Hidden
-  // when `settings.picker.hints` is off.
+  // Hint row (SPEC §3.1): what happens next, for the hand that is on the shelf. Keyboard (as it
+  // opens): "Enter Paste into <icon> <app>" for the real target (no target → "Enter Copy"; elevated →
+  // "Copy · administrator window"), Ctrl K actions, Space preview, Shift Enter plain text. The mouse
+  // moves: "Click Paste into …", "Right-click Actions", "Ctrl-click Select several" (`shelf.pointing`).
+  // Several cards selected: how many go where, the actions, how to let go of them. The hints are in
+  // order of importance; the ones that don't fit are left out whole.
+  // On the right "Stack N" (click → the stack popover, again → closes it; also a drop target for
+  // dragged cards; shown at 0 while "Collect new copies" is on, with a dot). A 32 px row with 4 px side padding: its 24 px keycaps / status capsules sit
+  // 16 px from the panel's bottom corners — concentric (12 + 16 = 28). Hidden when
+  // `settings.picker.hints` is off.
   import Ico from "$lib/components/Ico.svelte";
   import Kbd from "$lib/components/Kbd.svelte";
-  import { t } from "$lib/i18n/index.svelte";
+  import { getLocale, t, type TranslationKey } from "$lib/i18n/index.svelte";
   import { shelf } from "./shelf.svelte";
   import { selection } from "./selection.svelte";
   import { overlays } from "./overlays.svelte";
   import { drag } from "./drag.svelte";
   import { feed } from "./feed.svelte";
+  import { clickPastes } from "./actions.svelte";
+  import { pluralCategory } from "./format";
+  import { keyLabel } from "./keyNames";
+  import { offerLabel } from "./offer";
 
   let iconFailed = $state(false);
   $effect(() => {
@@ -29,20 +35,31 @@
   /** The grid is known to be empty (nothing found, first run, an error). */
   const nothing = $derived(!feed.pending && (feed.status === "error" || (feed.status === "ready" && feed.count === 0)));
   const selected = $derived(selection.ids.size);
+  const many = $derived(selected > 1);
+  /** The mouse is in the hand (and no selection waits for Enter): say what its buttons do. */
+  const mouse = $derived(shelf.pointing && !many);
+  /** What the main key / a click does: paste into the target, or only copy. */
+  const pastes = $derived(!!target && !target.elevated && (!mouse || clickPastes()));
+  const count = $derived(many ? t(`picker.count.items.${pluralCategory(selected, getLocale())}` as TranslationKey, { n: selected }) : "");
 </script>
 
 <footer class="footer">
   <div class="hints">
-    {#if nothing}
-      <!-- No record to act on: the paste / preview hints would promise what the keys don't do. -->
+    {#if drag.active}
+      <!-- The one moment to say where a card can go. -->
+      <span class="hint hint--main"><span class="hint__label hint__subtext">{t("picker.v12.hint.drop")}</span></span>
+    {:else if nothing}
+      <!-- No record to act on: only what Enter would really do. -->
       {#if shelf.otherLayout !== null}
-        <span class="hint hint--main"><Kbd>↵</Kbd><span class="hint__label hint__subtext">{t("picker.v12.otherLayout", { text: shelf.otherLayout })}</span></span>
+        <span class="hint hint--main"><Kbd>Enter</Kbd><span class="hint__label hint__subtext">{t("picker.v12.otherLayout", { text: shelf.otherLayout })}</span></span>
+      {:else if shelf.offeredFilter && !shelf.searchEmpty}
+        <span class="hint hint--main"><Kbd>Enter</Kbd><span class="hint__label hint__subtext">{offerLabel(shelf.offeredFilter)}</span></span>
       {/if}
     {:else}
       <span class="hint hint--main">
-        <Kbd>↵</Kbd>
-        {#if target && !target.elevated}
-          <span class="hint__label">{t("picker.hint.pasteInto")}</span>
+        <Kbd>{mouse ? t("picker.v12.mouse.click") : "Enter"}</Kbd>
+        {#if pastes && target}
+          <span class="hint__label">{many ? t("picker.v12.hint.pasteMany", { count }) : t("picker.hint.pasteInto")}</span>
           <span class="target" title={target.title}>
             {#if target.iconUrl && !iconFailed}
               <img src={target.iconUrl} alt="" onerror={() => (iconFailed = true)} />
@@ -51,35 +68,39 @@
             {/if}
             <span class="target__name">{target.name}</span>
           </span>
-        {:else if target?.elevated}
-          <span class="hint__label">{t("picker.hint.copy")}</span>
-          <span class="hint__sub" title={`${t("picker.hint.elevated")} · ${target.title}`}
-            ><Ico name="shield" size={13} /><span class="hint__subtext">{t("picker.hint.elevated")}</span></span
-          >
         {:else}
-          <span class="hint__label">{t("picker.hint.copy")}</span>
+          <span class="hint__label">{many ? t("picker.v12.hint.copyMany", { count }) : t("picker.hint.copy")}</span>
+          {#if target?.elevated}
+            <span class="hint__sub" title={`${t("picker.hint.elevated")} · ${target.title}`}
+              ><Ico name="shield" size={13} /><span class="hint__subtext">{t("picker.hint.elevated")}</span></span
+            >
+          {/if}
         {/if}
       </span>
+      {#if mouse}
+        <span class="hint hint--actions"><Kbd>{t("picker.v12.mouse.right")}</Kbd><span class="hint__label">{t("picker.hint.actions")}</span></span>
+        {#if !clickPastes()}
+          <span class="hint hint--second"><Kbd>{t("picker.v12.mouse.double")}</Kbd><span class="hint__label">{t("picker.preview.paste")}</span></span>
+        {/if}
+        {#if feed.mode === "clips"}
+          <span class="hint hint--second"><Kbd>{t("picker.v12.mouse.ctrl")}</Kbd><span class="hint__label">{t("picker.v12.hint.selectMany")}</span></span>
+        {/if}
+      {:else}
+        <span class="hint hint--actions"><Kbd>Ctrl K</Kbd><span class="hint__label">{t("picker.hint.actions")}</span></span>
+        {#if many}
+          <span class="hint hint--second"><Kbd>Esc</Kbd><span class="hint__label">{t("picker.v12.hint.deselect")}</span></span>
+        {:else}
+          <!-- While something is typed Space is a space: the preview is on Ctrl+Y. -->
+          <span class="hint hint--second"><Kbd>{shelf.draft ? "Ctrl Y" : keyLabel("Space")}</Kbd><span class="hint__label">{t("picker.hint.preview")}</span></span>
+          {#if feed.mode === "clips"}
+            <span class="hint hint--second"><Kbd>{keyLabel("⇧ ↵")}</Kbd><span class="hint__label">{t("picker.hint.plain")}</span></span>
+          {/if}
+        {/if}
+      {/if}
     {/if}
-    {#if selected > 1}
-      <span class="hint hint--selected">{t("picker.hint.selected", { n: selected })}</span>
-    {/if}
-    {#if feed.mode === "clips" && !nothing}
-      <span class="hint hint--plain"><Kbd>⇧↵</Kbd><span class="hint__label">{t("picker.hint.plain")}</span></span>
-    {/if}
-    {#if !nothing}
-      <span class="hint hint--preview"><Kbd>Space</Kbd><span class="hint__label">{t("picker.hint.preview")}</span></span>
-    {/if}
-    <span class="hint hint--actions"><Kbd>Ctrl K</Kbd><span class="hint__label">{t("picker.hint.actions")}</span></span>
   </div>
 
   <div class="status">
-    {#if shelf.paused}
-      <button type="button" class="status__btn" title={t("picker.hint.resumeTitle")} onclick={() => void shelf.resume()}>
-        <Ico name="pause" size={12} />
-        <span class="status__label">{t("picker.hint.paused")}</span>
-      </button>
-    {/if}
     {#if stackCount > 0 || drag.active || collecting}
       <button
         type="button"
@@ -109,7 +130,6 @@
     flex: 0 0 auto;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
     height: var(--h-md);
     margin-top: 4px;
     padding: 0 4px;
@@ -126,7 +146,7 @@
     flex: 1 1 auto;
     flex-wrap: wrap;
     align-items: center;
-    gap: 8px 16px;
+    gap: 8px 14px;
     min-width: 0;
     height: var(--h-md);
     padding-block: calc((var(--h-md) - var(--h-sm)) / 2);
@@ -159,10 +179,6 @@
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  .hint--selected {
-    color: var(--color-ink);
-    font-weight: 600;
-  }
   .target {
     display: inline-flex;
     align-items: center;
@@ -190,6 +206,9 @@
     flex: 0 0 auto;
     align-items: center;
     gap: 6px;
+  }
+  .status:has(button) {
+    margin-left: 12px;
   }
   .status__btn {
     display: inline-flex;
@@ -226,20 +245,24 @@
     color: var(--color-paper);
   }
 
-  /* Narrow panels / strips: drop the labels of the secondary hints, then the hints. */
+  /* An edge panel: the main hint and the way to everything else, in full — bare keycaps without
+     their words would teach nothing. */
   @container (max-width: 600px) {
-    .hint--plain .hint__label,
-    .hint--preview .hint__label,
-    .hint--actions .hint__label {
+    .hint--second,
+    .hints:has(~ .status > button) .hint--actions {
       display: none;
     }
     .hints {
       column-gap: 10px;
     }
+    .hint {
+      gap: 6px;
+    }
+    .hints :global(.kbd) {
+      padding: 0 6px;
+    }
   }
   @container (max-width: 330px) {
-    .hint--plain,
-    .hint--preview,
     .hint--actions,
     .status__label {
       display: none;

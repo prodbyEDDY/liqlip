@@ -3,11 +3,10 @@
 // re-deriving from strings). Pure — node-tested (tests/pickerFormat).
 import type { Clip } from "$lib/ipc/types";
 import type { IconName } from "$lib/icons";
-import { hostPath } from "./format";
 
 type BadgeClip = Pick<Clip, "kind" | "preview" | "meta" | "formats">;
 
-/** Format badge of the meta row: `TXT · URL · CODE · HEX · RGB · PNG · PDF · ZIP · EMAIL · TEL …`. */
+/** Short format name of a record (a file's in the meta row, any in Quick Look): `TXT · URL · CODE · HEX · RGB · PNG · PDF · ZIP · EMAIL · TEL …`. */
 export function entryFormat(c: BadgeClip): string {
   switch (c.kind) {
     case "file": {
@@ -70,20 +69,33 @@ export function pathTail(dir: string | null | undefined, keep = 2): string {
   return `…${sep}${parts.slice(-keep).join(sep)}`;
 }
 
+/** A file's format for the end of its meta row (the name may be cut); a folder has none → `null`. */
+export function fileFormat(c: BadgeClip): string | null {
+  const format = entryFormat(c);
+  return format === "FILE" ? null : format;
+}
+
+/** A picture's size ("1920 × 1080") — the title of its card; other kinds → `null`. */
+export function pictureSize(c: Pick<Clip, "kind" | "width" | "height">): string | null {
+  return (c.kind === "image" || c.kind === "screenshot") && c.width && c.height ? `${c.width} × ${c.height}` : null;
+}
+
+/** A few words (an address, a code, "thanks!"): the card shows them larger. */
+export function isShortText(text: string): boolean {
+  return text.length <= 48 && (text.match(/\n/g)?.length ?? 0) <= 2;
+}
+
 /**
- * Title of the meta row when the user hasn't renamed the record: the source app for
- * text-like records (the preview already shows the content — Liquid Tools did the same for
- * text/code), host+path for links, dimensions for images. `null` → the caller shows the kind
- * label.
+ * Cells copied from a spreadsheet — at least two rows, every row with the same number of tabs — as
+ * rows of cells for the card (the first `limit` rows); anything else → `null`.
  */
-export function autoTitle(c: Pick<Clip, "kind" | "preview" | "meta" | "width" | "height">, appName: string | null): string | null {
-  switch (c.kind) {
-    case "link":
-      return hostPath(c.meta.url ?? c.preview) || null;
-    case "image":
-    case "screenshot":
-      return c.width && c.height ? `${c.width} × ${c.height}` : appName;
-    default:
-      return appName;
-  }
+export function tableRows(text: string, limit = 8): string[][] | null {
+  if (!text.includes("\t")) return null;
+  // The stored preview is cut at a fixed length: its last row may be incomplete.
+  const lines = text.split(/\r?\n/).filter((l) => l.trim());
+  if (lines.length < 2) return null;
+  const rows = lines.map((l) => l.split("\t").map((c) => c.trim()));
+  const columns = rows[0].length;
+  if (columns < 2 || !rows.slice(0, -1).every((r) => r.length === columns) || rows[rows.length - 1].length > columns) return null;
+  return rows.slice(0, limit);
 }

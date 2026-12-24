@@ -1,8 +1,7 @@
 <script lang="ts">
-  // Email or phone: the kind's symbol and the value large. An address splits at "@" (name on
-  // the first line, the domain quieter below) so it never breaks mid-word; a phone number
-  // stays on one line.
-  import Ico from "$lib/components/Ico.svelte";
+  // Email or phone: the value itself, large, on the same reading line as text and links. An address
+  // splits at "@" (name on the first line, the domain quieter below) so it never breaks mid-word; a
+  // phone number stays on one line.
   import Hl from "../Hl.svelte";
 
   interface Props {
@@ -17,14 +16,11 @@
 </script>
 
 <div class="body">
-  <span class="symbol" aria-hidden="true"><Ico name={email ? "mail" : "phone"} size={16} /></span>
   {#if at > 0}
-    <span class="value">
-      <span class="value__main"><Hl text={clean.slice(0, at)} {terms} /></span>
-      <span class="value__sub"><Hl text={clean.slice(at)} {terms} /></span>
-    </span>
+    <span class="main"><Hl text={clean.slice(0, at)} {terms} /></span>
+    <span class="sub"><Hl text={clean.slice(at)} {terms} /></span>
   {:else}
-    <span class="value"><span class="value__main value__main--one"><Hl text={clean} {terms} /></span></span>
+    <span class="main main--phone"><Hl text={clean} {terms} /></span>
   {/if}
 </div>
 
@@ -32,44 +28,29 @@
   .body {
     display: flex;
     flex-direction: column;
-    justify-content: space-between;
+    gap: 1px;
     width: 100%;
     height: 100%;
-    padding: 12px;
+    padding: 11px 12px 0;
   }
-  .symbol {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 32px;
-    height: 32px;
-    border-radius: 999px;
-    background: var(--color-track);
-    color: var(--color-ink);
-  }
-  .value {
-    display: flex;
-    flex-direction: column;
-    min-width: 0;
-  }
-  .value__main,
-  .value__sub {
+  .main,
+  .sub {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .value__main {
+  .main {
     color: var(--color-ink);
-    font-size: var(--text-panel);
+    font-size: 15px;
     font-weight: 600;
-    line-height: 1.3;
+    line-height: 1.4;
   }
-  .value__main--one {
+  .main--phone {
     font-variant-numeric: tabular-nums;
   }
-  .value__sub {
+  .sub {
     color: var(--color-ink-3);
-    font-size: var(--text-secondary);
-    line-height: 1.4;
+    font-size: var(--text-row);
+    line-height: 1.45;
   }
 </style>

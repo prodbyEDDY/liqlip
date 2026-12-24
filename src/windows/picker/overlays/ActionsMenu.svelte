@@ -26,6 +26,7 @@
   import { buildMenu, chordNode, searchMenu, type MenuNode } from "./menuModel";
   import { SEPARATOR_TEXT, separatorPref } from "./separator.svelte";
   import { focusOnce } from "./focus";
+  import { keyLabel } from "../keyNames";
   import {
     confirmDeleteRecent,
     confirmSnippetDelete,
@@ -423,8 +424,8 @@
   let inputEl = $state<HTMLInputElement | null>(null);
   let listEl = $state<HTMLDivElement | null>(null);
   let areaEl = $state<HTMLDivElement | null>(null);
-  /** The menu keeps the height it opened with: levels and filtering scroll inside it instead
-   *  of resizing an anchored surface. */
+  /** The menu never grows past the height it opened with (its place on the panel is chosen for it): a
+   *  longer level scrolls, a shorter one ends where its rows end. A transform's result fills it. */
   let fixedHeight = $state<number | null>(null);
   let fadeTop = $state(false);
   let fadeBottom = $state(false);
@@ -459,7 +460,7 @@
   const previewUnchanged = $derived(resultText !== null && fullText !== null && resultText === fullText);
 </script>
 
-<LayerSurface variant="menu" role="dialog" anchor={layer.ctx.anchor ?? null} label={menuLabel} width={300} onclose={close}>
+<LayerSurface variant="menu" role="dialog" anchor={layer.ctx.anchor ?? null} label={menuLabel} width={344} onclose={close}>
   {#snippet header()}
     <div class="search" class:search--nested={path.length > 0 || naming}>
       {#if path.length > 0 || naming}
@@ -491,13 +492,13 @@
     </div>
   {/snippet}
 
-  <div class="area" bind:this={areaEl} style:height={fixedHeight !== null ? `${fixedHeight}px` : undefined} style:flex={fixedHeight !== null ? "none" : undefined}>
+  <div class="area" bind:this={areaEl} style:height={fixedHeight !== null && previewId !== null ? `${fixedHeight}px` : undefined} style:max-height={fixedHeight !== null ? `${fixedHeight}px` : undefined} style:flex={fixedHeight !== null ? "none" : undefined}>
     {#if naming}
       <div class="list">
         <LayerItem
           label={query.trim() ? t("picker.menu.folderCreate", { name: query.trim() }) : t("picker.menu.folderType")}
           icon="folderPlus"
-          keys={query.trim() ? "↵" : undefined}
+          keys={query.trim() ? "Enter" : undefined}
           disabled={!query.trim() || creating}
           active={!!query.trim()}
           onclick={() => void createFolder()}
@@ -525,7 +526,7 @@
             id="{uid}-r{i}"
             label={labelOf(row.node)}
             icon={row.node.icon}
-            keys={row.node.keys}
+            keys={row.node.keys && keyLabel(row.node.keys)}
             hint={row.hint}
             danger={row.node.danger}
             disabled={rowDisabled(row)}
@@ -624,7 +625,7 @@
   }
   .search__crumb {
     flex: 0 1 auto;
-    max-width: 55%;
+    max-width: 65%;
     overflow: hidden;
     color: var(--color-ink);
     font-size: var(--text-secondary);
@@ -763,16 +764,10 @@
     justify-content: space-between;
     gap: 8px;
     color: var(--color-ink-3);
-    font-size: var(--text-meta);
-    font-weight: 600;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
+    font-size: var(--text-secondary);
   }
   .preview__meta {
-    font-family: var(--font-mono);
-    font-weight: 500;
-    letter-spacing: 0;
-    text-transform: none;
+    font-variant-numeric: tabular-nums;
   }
   .preview__text {
     flex: 1 1 auto;
