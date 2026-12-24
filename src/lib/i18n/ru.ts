@@ -1207,4 +1207,21 @@ export const ru: Record<TranslationKey, string> = {
   "onboarding.shot.try": "Попробовать — {keys}",
   "onboarding.shot.tryNoKeys": "Попробовать",
   "onboarding.shot.unavailable": "Скриншоты в этой сборке пока недоступны.",
+
+  // >>> dictation settings UI: settings.section.dictation*, settings.dict.*
+  "settings.section.dictation": "Диктовка",
+  "settings.section.dictation.desc": "Говорите вместо того, чтобы печатать. Распознавание работает на этом компьютере.",
+  // <<< dictation settings UI
+
+  // >>> dictation overlay: dictation.*
+  // <<< dictation overlay
+
+  // >>> shelf round v1.2: picker.v12.*
+  // <<< shelf round v1.2
+
+  // >>> screenshot capture round v1.2: capture.v12.*
+  // <<< screenshot capture round v1.2
+
+  // >>> screenshot editor round v1.2: editor.v12.*
+  // <<< screenshot editor round v1.2
 };

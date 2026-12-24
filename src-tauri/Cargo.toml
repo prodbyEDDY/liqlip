@@ -49,6 +49,18 @@ xxhash-rust = { version = "0.8", features = ["xxh3"] }
 zip = { version = "9.8", default-features = false, features = ["deflate-flate2"] }
 flate2 = { version = "1.1", default-features = false, features = ["rust_backend"] }
 
+# ── Dictation (v1.2, docs/dictation.md) ──
+# Speech models: sherpa-onnx (offline + streaming recognisers, VAD). `shared`: its DLLs carry a
+# static CRT and sit next to the exe.
+sherpa-onnx = { version = "=2.0.4", default-features = false, features = ["shared"] }
+# DirectML path for NeMo / GigaAM models: ONNX Runtime loaded from resources by full path.
+ort = { version = "=2.0.0-rc.13", default-features = false, features = ["std", "load-dynamic", "directml", "api-24"] }
+# Microphone (WASAPI).
+cpal = "0.17.3"
+# Model downloads and the optional Anthropic call (Schannel TLS).
+reqwest = { version = "0.13", default-features = false, features = ["native-tls", "blocking", "json"] }
+sha2 = "0.10"
+
 [target.'cfg(windows)'.dependencies]
 # The #[implement] macro (drag-out COM objects, W1-C) emits paths to `windows_core`,
 # so it must be a direct dependency of the same minor as `windows`.
@@ -124,6 +136,10 @@ windows = { version = "0.62", features = [
     "Win32_System_SystemInformation",
     # W8-A: PlaySoundW (winmm) — the shutter click from memory (screenshot/sound.rs).
     "Win32_Media_Audio",
+    # v1.2 dictation: DPAPI for the API key;
+    # default-device and endpoint-volume (mute while listening).
+    "Win32_Security_Cryptography",
+    "Win32_Media_Audio_Endpoints",
 ] }
 
 # Release build for the NSIS installer (W2-D, ARCHITECTURE §16). Speed over size:

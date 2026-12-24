@@ -641,6 +641,9 @@ pub struct Settings {
     /// W5 (additive; a settings.json without it gets the defaults)
     #[serde(default)]
     pub screenshot: ScreenshotSettings,
+    /// v1.2 (additive; a settings.json without it gets the defaults)
+    #[serde(default)]
+    pub dictation: DictationSettings,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -1204,6 +1207,354 @@ pub struct ShotAdded {
     /// device name of the monitor the shot was taken on (QAO corner)
     pub monitor: String,
     pub error: Option<ShotAddedError>,
+}
+
+// ── §9.11 Dictation (v1.2, docs/dictation.md) ───────────────────────────────
+// Audio, models and recognition are local; only the optional polish step uses the network.
+
+/// `auto`: a short press toggles, a long press is push-to-talk.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TriggerMode {
+    #[default]
+    Auto,
+    Hold,
+    Toggle,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DictationDevice {
+    #[default]
+    Auto,
+    Gpu,
+    Cpu,
+}
+
+/// `preview`: words appear in the overlay, inserted at the end; `type`: committed words are typed into the app while speaking.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DictationLive {
+    Off,
+    #[default]
+    Preview,
+    Type,
+}
+
+/// How the text reaches the app: clipboard paste or synthesized Unicode input.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DictationInsert {
+    #[default]
+    Auto,
+    Paste,
+    Type,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DictationOverlayPosition {
+    #[default]
+    Bottom,
+    Top,
+    Hidden,
+}
+
+/// What Claude does with the text (`custom` = only `prompt`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PolishPreset {
+    #[default]
+    Clean,
+    Formal,
+    Message,
+    Notes,
+    Translate,
+    Custom,
+}
+
+/// One way to start dictation; several may be bound at once.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DictationTrigger {
+    /// `"RAlt"`, `"Ctrl + Alt + LShift"`, `"Mouse4"`, `"MouseMiddle"`, `"F13"`
+    pub input: String,
+    pub mode: TriggerMode,
+}
+
+/// Whole-word, case-insensitive replacement applied last.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Replacement {
+    pub from: String,
+    pub to: String,
+}
+
+/// Optional cloud post-processing through the Anthropic API (the key lives outside settings, DPAPI).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct PolishSettings {
+    pub enabled: bool,
+    pub preset: PolishPreset,
+    /// extra instructions (all presets) — `""`
+    pub prompt: String,
+    /// target language of `translate`, BCP-47 — `"en"`
+    pub translate_to: String,
+    /// Anthropic model id — `"claude-haiku-5-5"`
+    pub model: String,
+    /// the raw text is inserted after this — 8
+    pub timeout_sec: u32,
+    /// shorter dictations skip the cloud — 4
+    pub min_words: u32,
+}
+
+/// `settings.dictation` (v1.2, additive).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct DictationSettings {
+    /// false: no hooks, no microphone, no model in memory
+    pub enabled: bool,
+    pub triggers: Vec<DictationTrigger>,
+    /// catalog id of the active model; `""` = not chosen
+    pub model: String,
+    /// `"auto"` or a language code (only models that accept one)
+    pub language: String,
+    pub live: DictationLive,
+    pub device: DictationDevice,
+    /// CPU threads, 0 = auto
+    pub threads: u32,
+    /// minutes idle before the model leaves memory; 0 = right away, -1 = never
+    pub unload_after_min: i32,
+    /// load the model at app start
+    pub preload: bool,
+    /// device id from `dictation_mics`; `""` = system default
+    pub mic: String,
+    pub punctuation: bool,
+    pub capitalization: bool,
+    /// drop "um", "э-э" and the like
+    pub remove_fillers: bool,
+    /// "new line", "новый абзац" become line breaks
+    pub voice_commands: bool,
+    pub trailing_space: bool,
+    pub insert: DictationInsert,
+    /// put the previous clipboard back after a paste
+    pub restore_clipboard: bool,
+    /// keep dictated text in the shelf
+    pub history: bool,
+    pub sounds: bool,
+    /// mute the system output while listening
+    pub mute_audio: bool,
+    /// toggle mode stops after this much silence; 0 = never
+    pub silence_stop_sec: u32,
+    /// hard limit of one recording
+    pub max_minutes: u32,
+    pub overlay: DictationOverlayPosition,
+    pub replacements: Vec<Replacement>,
+    /// names and terms: recognizer hotwords where supported, and hints for Claude
+    pub vocabulary: Vec<String>,
+    pub polish: PolishSettings,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DictationPhase {
+    #[default]
+    Idle,
+    Starting,
+    Listening,
+    Transcribing,
+    Polishing,
+    Inserting,
+    Error,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DictationErrorCode {
+    NoModel,
+    ModelLoading,
+    ModelFailed,
+    NoMic,
+    MicDenied,
+    MicLost,
+    TooShort,
+    NoSpeech,
+    InsertFailed,
+    Elevated,
+    Failed,
+}
+
+/// `dictation:state` payload and `dictation_state` result.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DictationState {
+    pub phase: DictationPhase,
+    /// grows by one per dictation
+    pub session: u32,
+    pub error: Option<DictationErrorCode>,
+    /// the app the text goes to
+    pub target: Option<TargetInfo>,
+    pub trigger_mode: TriggerMode,
+    /// ms, set while listening
+    pub started_at: Option<i64>,
+    /// non-fatal: `"polish_failed"`, `"polish_timeout"`, `"copied"`
+    pub notice: Option<String>,
+}
+
+/// `dictation:partial` — live text.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DictationPartial {
+    pub session: u32,
+    /// will not change any more
+    pub committed: String,
+    pub tentative: String,
+}
+
+/// `dictation:level`, about 30 times a second.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DictationLevel {
+    pub session: u32,
+    /// RMS 0..1
+    pub level: f32,
+}
+
+/// Result of "try it" in settings (nothing is inserted).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DictationResult {
+    pub text: String,
+    pub raw_text: String,
+    pub audio_ms: i64,
+    pub recognition_ms: i64,
+    /// 0 = not used
+    pub polish_ms: i64,
+    pub error: Option<DictationErrorCode>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MicInfo {
+    pub id: String,
+    pub name: String,
+    pub is_default: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SttModelState {
+    None,
+    Downloading,
+    Paused,
+    Verifying,
+    Ready,
+    Error,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SttFamily {
+    Parakeet,
+    Gigaam,
+    Whisper,
+    Nemotron,
+    Canary,
+    Sensevoice,
+    Moonshine,
+    Zipformer,
+    Fastconformer,
+    Qwen,
+    Cohere,
+    Other,
+}
+
+/// One catalog entry with its state on disk.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SttModel {
+    pub id: String,
+    pub name: String,
+    pub family: SttFamily,
+    /// ISO 639-1 codes; the main ones first
+    pub languages: Vec<String>,
+    pub language_count: u32,
+    pub size_bytes: i64,
+    /// true streaming (words while speaking)
+    pub streaming: bool,
+    pub punctuation: bool,
+    /// can run on the video card
+    pub gpu: bool,
+    pub recommended: bool,
+    /// 1..5
+    pub accuracy: u32,
+    /// 1..5
+    pub speed: u32,
+    pub license: String,
+    pub source_url: String,
+    pub note_en: String,
+    pub note_ru: String,
+    pub state: SttModelState,
+    pub received_bytes: i64,
+    pub bytes_per_sec: i64,
+    /// `disk_full`, `network`, `checksum`, `http_<n>`, `io`
+    pub error: Option<String>,
+    /// files come from an installed Liquid Tools
+    pub reused: bool,
+}
+
+/// `dictation:model` — at most 5 per second per model.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SttModelProgress {
+    pub id: String,
+    pub state: SttModelState,
+    pub received_bytes: i64,
+    pub size_bytes: i64,
+    pub bytes_per_sec: i64,
+    pub error: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SttEngineState {
+    #[default]
+    Unloaded,
+    Loading,
+    Ready,
+    Error,
+}
+
+/// `dictation:engine` payload and `dictation_engine_status` result.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SttEngineStatus {
+    pub state: SttEngineState,
+    pub model: Option<String>,
+    /// where it really runs (`gpu` / `cpu`)
+    pub device: Option<DictationDevice>,
+    pub gpu_name: Option<String>,
+    /// GPU was asked for, CPU is used
+    pub gpu_fallback: bool,
+    pub load_ms: i64,
+    pub error: Option<String>,
+}
+
+/// `dictation:trigger_captured`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TriggerCaptured {
+    /// `""` = cancelled
+    pub input: String,
+}
+
+/// The key itself never leaves Rust.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ApiKeyStatus {
+    pub present: bool,
+    /// last 4 characters, `""` when absent
+    pub hint: String,
 }
 
 #[cfg(test)]

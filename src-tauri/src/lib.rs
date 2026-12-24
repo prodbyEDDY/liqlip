@@ -6,6 +6,7 @@
 mod autostart;
 mod capture;
 mod content;
+mod dictation;
 mod events;
 mod fsx;
 mod hotkeys;
@@ -130,6 +131,9 @@ pub fn run() {
                 logx::warn("hotkeys", &format!("start: {} {:?}", e.field, e.code));
             }
 
+            // 7a. Dictation (v1.2): after the windows (its overlay) and the store exist.
+            dictation::init(&handle);
+
             // 8. Tray.
             tray::build(&handle)?;
 
@@ -250,6 +254,30 @@ pub fn run() {
             screenshot::shots_pending,
             screenshot::shot_status,
             screenshot::open_windows_settings,
+            // dictation (v1.2)
+            dictation::session::dictation_state,
+            dictation::session::dictation_toggle,
+            dictation::session::dictation_cancel,
+            dictation::session::dictation_repeat_last,
+            dictation::session::dictation_try_start,
+            dictation::session::dictation_try_stop,
+            dictation::audio::dictation_mics,
+            dictation::audio::dictation_mic_test,
+            dictation::engine::models::dictation_models,
+            dictation::engine::models::dictation_model_download,
+            dictation::engine::models::dictation_model_pause,
+            dictation::engine::models::dictation_model_cancel,
+            dictation::engine::models::dictation_model_delete,
+            dictation::engine::models::dictation_models_folder,
+            dictation::engine::dictation_engine_status,
+            dictation::engine::dictation_engine_load,
+            dictation::engine::dictation_engine_unload,
+            dictation::triggers::dictation_trigger_record,
+            dictation::polish::dictation_key_status,
+            dictation::polish::dictation_key_set,
+            dictation::polish::dictation_key_clear,
+            dictation::polish::dictation_key_test,
+            dictation::polish::dictation_polish_test,
         ])
         .build(tauri::generate_context!())
         .expect("error while building Liqlip");
@@ -258,6 +286,7 @@ pub fn run() {
         if let RunEvent::Exit = event {
             // W1-B: RemoveClipboardFormatListener + stop the capture threads.
             capture::stop();
+            dictation::stop(app);
             if let Some(win) = app.get_webview_window(events::SETTINGS) {
                 // The process ends after this callback: give the write a moment, never hang.
                 save_settings_bounds(&win, Some(EXIT_SAVE_WAIT));
@@ -376,6 +405,11 @@ fn build_windows(app: &AppHandle, current: &model::Settings) -> tauri::Result<()
             });
         }
         Err(e) => logx::warn("screenshot", &format!("capture window: {e}")),
+    }
+
+    // Dictation overlay (v1.2): a failure costs the overlay, never the clipboard manager.
+    if let Err(e) = dictation::overlay::build(app) {
+        logx::warn("dictation", &format!("overlay window: {e}"));
     }
 
     // Alt+F4 / the close button never destroys a pre-created window (a Liquid Tools bug

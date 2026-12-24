@@ -76,5 +76,46 @@
     "afterCapture": "overlay",
     "corner": "left",
     "timeout": 10
+  },
+  "dictation": {
+    "enabled": false,
+    "triggers": [
+      {
+        "input": "RAlt",
+        "mode": "auto"
+      }
+    ],
+    "model": "",
+    "language": "auto",
+    "live": "preview",
+    "device": "auto",
+    "threads": 0,
+    "unloadAfterMin": 10,
+    "preload": false,
+    "mic": "",
+    "punctuation": true,
+    "capitalization": true,
+    "removeFillers": false,
+    "voiceCommands": false,
+    "trailingSpace": true,
+    "insert": "auto",
+    "restoreClipboard": true,
+    "history": true,
+    "sounds": true,
+    "muteAudio": false,
+    "silenceStopSec": 0,
+    "maxMinutes": 10,
+    "overlay": "bottom",
+    "replacements": [],
+    "vocabulary": [],
+    "polish": {
+      "enabled": false,
+      "preset": "clean",
+      "prompt": "",
+      "translateTo": "en",
+      "model": "claude-haiku-5-5",
+      "timeoutSec": 8,
+      "minWords": 4
+    }
   }
 }

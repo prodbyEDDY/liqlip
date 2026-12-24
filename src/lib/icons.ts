@@ -4,6 +4,10 @@
 // Add an icon: drop `<name>.svelte` into ./heroicons/ (same header + svg shape), add the
 // import + key below, then `pnpm build` (the only gate that resolves these imports).
 import type { Component } from "svelte";
+import _mic from "./heroicons/microphone.svelte";
+import _cpu from "./heroicons/cpu-chip.svelte";
+import _stop from "./heroicons/stop.svelte";
+import _speaker from "./heroicons/speaker-wave.svelte";
 import _search from "./heroicons/magnifying-glass.svelte";
 import _copy from "./heroicons/document-duplicate.svelte";
 import _paste from "./heroicons/clipboard-document.svelte";
@@ -162,5 +166,9 @@ export const ICONS = {
   ocr: _ocr,
   camera: _camera,
   pin: _pin,
+  mic: _mic,
+  cpu: _cpu,
+  stop: _stop,
+  speaker: _speaker,
 } satisfies Record<string, Component>;
 export type IconName = keyof typeof ICONS;

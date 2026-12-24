@@ -11,9 +11,10 @@
 #![allow(dead_code)] // W1-B, W1-C, W1-D, W2
 
 use crate::model::{
-    CaptureStatus, ClipsChanged, HotkeysCaptured, HudShow, ImportProgress, OcrProgress,
+    CaptureStatus, ClipsChanged, DictationLevel, DictationPartial, DictationState, HotkeysCaptured, HudShow, ImportProgress, OcrProgress,
     PickerClose, PickerLayout, PickerOpen, ResolvedTheme, Settings, SettingsNavigate, ShotAdded,
     ShotEditorPayload, ShotEnd, ShotSession, Stack,
+    SttEngineStatus, SttModelProgress, TriggerCaptured,
 };
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, EventTarget};
@@ -29,6 +30,9 @@ pub const CAPTURE: &str = "capture";
 pub const SHOTS: &str = "shots";
 pub const EDITOR: &str = "editor";
 pub const PIN_PREFIX: &str = "pin-";
+
+/// Dictation overlay (v1.2): pre-created hidden.
+pub const DICTATION: &str = "dictation";
 
 pub const CLIPS_CHANGED: &str = "clips:changed";
 pub const PICKER_OPEN: &str = "picker:open";
@@ -47,6 +51,12 @@ pub const SHOT_SESSION: &str = "shot:session";
 pub const SHOT_END: &str = "shot:end";
 pub const SHOT_ADDED: &str = "shot:added";
 pub const SHOT_EDITOR: &str = "shot:editor";
+pub const DICTATION_STATE: &str = "dictation:state";
+pub const DICTATION_LEVEL: &str = "dictation:level";
+pub const DICTATION_PARTIAL: &str = "dictation:partial";
+pub const DICTATION_MODEL: &str = "dictation:model";
+pub const DICTATION_ENGINE: &str = "dictation:engine";
+pub const DICTATION_TRIGGER_CAPTURED: &str = "dictation:trigger_captured";
 
 fn log_err(event: &str, r: tauri::Result<()>) {
     if let Err(e) = r {
@@ -177,4 +187,34 @@ pub fn shot_added(app: &AppHandle, payload: &ShotAdded) {
 /// screenshot → editor: show another record in the open editor window.
 pub fn shot_editor(app: &AppHandle, payload: &ShotEditorPayload) {
     to(app, EDITOR, SHOT_EDITOR, payload);
+}
+
+/// dictation → the overlay, settings
+pub fn dictation_state(app: &AppHandle, payload: &DictationState) {
+    to_many(app, &[DICTATION, SETTINGS], DICTATION_STATE, payload);
+}
+
+/// dictation → the overlay, settings
+pub fn dictation_level(app: &AppHandle, payload: &DictationLevel) {
+    to_many(app, &[DICTATION, SETTINGS], DICTATION_LEVEL, payload);
+}
+
+/// dictation → the overlay, settings
+pub fn dictation_partial(app: &AppHandle, payload: &DictationPartial) {
+    to_many(app, &[DICTATION, SETTINGS], DICTATION_PARTIAL, payload);
+}
+
+/// dictation → settings
+pub fn dictation_model(app: &AppHandle, payload: &SttModelProgress) {
+    to(app, SETTINGS, DICTATION_MODEL, payload);
+}
+
+/// dictation → settings
+pub fn dictation_engine(app: &AppHandle, payload: &SttEngineStatus) {
+    to(app, SETTINGS, DICTATION_ENGINE, payload);
+}
+
+/// dictation → settings
+pub fn dictation_trigger_captured(app: &AppHandle, payload: &TriggerCaptured) {
+    to(app, SETTINGS, DICTATION_TRIGGER_CAPTURED, payload);
 }

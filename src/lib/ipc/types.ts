@@ -307,6 +307,8 @@ export interface Settings {
   window: WindowSettings;
   /** W5 (additive; older settings.json files get the defaults) */
   screenshot: ScreenshotSettings;
+  /** v1.2 (additive; older settings.json files get the defaults) */
+  dictation: DictationSettings;
 }
 
 export interface SettingsError {
@@ -672,4 +674,212 @@ export interface AnnotDoc {
   crop: Rect | null;
   /** order inside a layer = z-order */
   objects: AnnotObject[];
+}
+
+// ── §9.11 Dictation (v1.2, docs/dictation.md) ───────────────────────────────
+// Audio, models and recognition are local; only the optional polish step uses the network.
+
+/** `auto`: a short press toggles, a long press is push-to-talk. */
+export type TriggerMode = "auto" | "hold" | "toggle";
+export type DictationDevice = "auto" | "gpu" | "cpu";
+/** `preview`: words appear in the overlay, inserted at the end; `type`: committed words are typed into the app while speaking. */
+export type DictationLive = "off" | "preview" | "type";
+/** How the text reaches the app: clipboard paste or synthesized Unicode input. */
+export type DictationInsert = "auto" | "paste" | "type";
+export type DictationOverlayPosition = "bottom" | "top" | "hidden";
+/** What Claude does with the text (`custom` = only `prompt`). */
+export type PolishPreset = "clean" | "formal" | "message" | "notes" | "translate" | "custom";
+
+/** One way to start dictation; several may be bound at once. */
+export interface DictationTrigger {
+  /** `"RAlt"`, `"Ctrl + Alt + LShift"`, `"Mouse4"`, `"MouseMiddle"`, `"F13"` */
+  input: string;
+  mode: TriggerMode;
+}
+
+/** Whole-word, case-insensitive replacement applied last. */
+export interface Replacement {
+  from: string;
+  to: string;
+}
+
+/** Optional cloud post-processing through the Anthropic API (the key lives outside settings, DPAPI). */
+export interface PolishSettings {
+  enabled: boolean;
+  preset: PolishPreset;
+  /** extra instructions (all presets) — `""` */
+  prompt: string;
+  /** target language of `translate`, BCP-47 — `"en"` */
+  translateTo: string;
+  /** Anthropic model id — `"claude-haiku-5-5"` */
+  model: string;
+  /** the raw text is inserted after this — 8 */
+  timeoutSec: number;
+  /** shorter dictations skip the cloud — 4 */
+  minWords: number;
+}
+
+/** `settings.dictation` (v1.2, additive). */
+export interface DictationSettings {
+  /** false: no hooks, no microphone, no model in memory */
+  enabled: boolean;
+  triggers: DictationTrigger[];
+  /** catalog id of the active model; `""` = not chosen */
+  model: string;
+  /** `"auto"` or a language code (only models that accept one) */
+  language: string;
+  live: DictationLive;
+  device: DictationDevice;
+  /** CPU threads, 0 = auto */
+  threads: number;
+  /** minutes idle before the model leaves memory; 0 = right away, -1 = never */
+  unloadAfterMin: number;
+  /** load the model at app start */
+  preload: boolean;
+  /** device id from `dictation_mics`; `""` = system default */
+  mic: string;
+  punctuation: boolean;
+  capitalization: boolean;
+  /** drop "um", "э-э" and the like */
+  removeFillers: boolean;
+  /** "new line", "новый абзац" become line breaks */
+  voiceCommands: boolean;
+  trailingSpace: boolean;
+  insert: DictationInsert;
+  /** put the previous clipboard back after a paste */
+  restoreClipboard: boolean;
+  /** keep dictated text in the shelf */
+  history: boolean;
+  sounds: boolean;
+  /** mute the system output while listening */
+  muteAudio: boolean;
+  /** toggle mode stops after this much silence; 0 = never */
+  silenceStopSec: number;
+  /** hard limit of one recording */
+  maxMinutes: number;
+  overlay: DictationOverlayPosition;
+  replacements: Replacement[];
+  /** names and terms: recognizer hotwords where supported, and hints for Claude */
+  vocabulary: string[];
+  polish: PolishSettings;
+}
+export type DictationPhase = "idle" | "starting" | "listening" | "transcribing" | "polishing" | "inserting" | "error";
+export type DictationErrorCode = "no_model" | "model_loading" | "model_failed" | "no_mic" | "mic_denied" | "mic_lost" | "too_short" | "no_speech" | "insert_failed" | "elevated" | "failed";
+
+/** `dictation:state` payload and `dictation_state` result. */
+export interface DictationState {
+  phase: DictationPhase;
+  /** grows by one per dictation */
+  session: number;
+  error: DictationErrorCode | null;
+  /** the app the text goes to */
+  target: TargetInfo | null;
+  triggerMode: TriggerMode;
+  /** ms, set while listening */
+  startedAt: number | null;
+  /** non-fatal: `"polish_failed"`, `"polish_timeout"`, `"copied"` */
+  notice: string | null;
+}
+
+/** `dictation:partial` — live text. */
+export interface DictationPartial {
+  session: number;
+  /** will not change any more */
+  committed: string;
+  tentative: string;
+}
+
+/** `dictation:level`, about 30 times a second. */
+export interface DictationLevel {
+  session: number;
+  /** RMS 0..1 */
+  level: number;
+}
+
+/** Result of "try it" in settings (nothing is inserted). */
+export interface DictationResult {
+  text: string;
+  rawText: string;
+  audioMs: number;
+  recognitionMs: number;
+  /** 0 = not used */
+  polishMs: number;
+  error: DictationErrorCode | null;
+}
+
+export interface MicInfo {
+  id: string;
+  name: string;
+  isDefault: boolean;
+}
+export type SttModelState = "none" | "downloading" | "paused" | "verifying" | "ready" | "error";
+export type SttFamily = "parakeet" | "gigaam" | "whisper" | "nemotron" | "canary" | "sensevoice" | "moonshine" | "zipformer" | "fastconformer" | "qwen" | "cohere" | "other";
+
+/** One catalog entry with its state on disk. */
+export interface SttModel {
+  id: string;
+  name: string;
+  family: SttFamily;
+  /** ISO 639-1 codes; the main ones first */
+  languages: string[];
+  languageCount: number;
+  sizeBytes: number;
+  /** true streaming (words while speaking) */
+  streaming: boolean;
+  punctuation: boolean;
+  /** can run on the video card */
+  gpu: boolean;
+  recommended: boolean;
+  /** 1..5 */
+  accuracy: number;
+  /** 1..5 */
+  speed: number;
+  license: string;
+  sourceUrl: string;
+  noteEn: string;
+  noteRu: string;
+  state: SttModelState;
+  receivedBytes: number;
+  bytesPerSec: number;
+  /** `disk_full`, `network`, `checksum`, `http_<n>`, `io` */
+  error: string | null;
+  /** files come from an installed Liquid Tools */
+  reused: boolean;
+}
+
+/** `dictation:model` — at most 5 per second per model. */
+export interface SttModelProgress {
+  id: string;
+  state: SttModelState;
+  receivedBytes: number;
+  sizeBytes: number;
+  bytesPerSec: number;
+  error: string | null;
+}
+export type SttEngineState = "unloaded" | "loading" | "ready" | "error";
+
+/** `dictation:engine` payload and `dictation_engine_status` result. */
+export interface SttEngineStatus {
+  state: SttEngineState;
+  model: string | null;
+  /** where it really runs (`gpu` / `cpu`) */
+  device: DictationDevice | null;
+  gpuName: string | null;
+  /** GPU was asked for, CPU is used */
+  gpuFallback: boolean;
+  loadMs: number;
+  error: string | null;
+}
+
+/** `dictation:trigger_captured`. */
+export interface TriggerCaptured {
+  /** `""` = cancelled */
+  input: string;
+}
+
+/** The key itself never leaves Rust. */
+export interface ApiKeyStatus {
+  present: boolean;
+  /** last 4 characters, `""` when absent */
+  hint: string;
 }

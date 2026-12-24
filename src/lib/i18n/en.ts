@@ -1208,6 +1208,23 @@ export const en = {
   "onboarding.shot.try": "Try it — {keys}",
   "onboarding.shot.tryNoKeys": "Try it",
   "onboarding.shot.unavailable": "Screenshots aren't available in this build yet.",
+
+  // >>> dictation settings UI: settings.section.dictation*, settings.dict.*
+  "settings.section.dictation": "Dictation",
+  "settings.section.dictation.desc": "Speak instead of typing. Recognition runs on this computer.",
+  // <<< dictation settings UI
+
+  // >>> dictation overlay: dictation.*
+  // <<< dictation overlay
+
+  // >>> shelf round v1.2: picker.v12.*
+  // <<< shelf round v1.2
+
+  // >>> screenshot capture round v1.2: capture.v12.*
+  // <<< screenshot capture round v1.2
+
+  // >>> screenshot editor round v1.2: editor.v12.*
+  // <<< screenshot editor round v1.2
 } as const;
 
 export type TranslationKey = keyof typeof en;

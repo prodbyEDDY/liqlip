@@ -6,6 +6,8 @@
 //! reported back in the same `SettingsResult`.
 
 use crate::model::{
+    DictationDevice, DictationInsert, DictationLive, DictationOverlayPosition, DictationSettings,
+    DictationTrigger, PolishPreset, PolishSettings, TriggerMode,
     AppMeta, Bounds, ClickAction, GeneralSettings, HotkeySettings, Language, MergeSeparator,
     OcrSettings, PathKind, PerKind, PickerSettings, Position, PrivacySettings, RememberSearch,
     Retention, ScreenshotSettings, Settings, SettingsError, SettingsErrorCode, SettingsResult,
@@ -81,6 +83,7 @@ impl Default for Settings {
             ocr: OcrSettings { enabled: true, language: "auto".into() },
             window: WindowSettings { settings_bounds: None },
             screenshot: ScreenshotSettings::default(),
+            dictation: DictationSettings::default(),
         }
     }
 }
@@ -102,6 +105,54 @@ impl Default for ScreenshotSettings {
             after_capture: ShotAfterCapture::Overlay,
             corner: ShotCorner::Left,
             timeout: 10,
+        }
+    }
+}
+
+impl Default for PolishSettings {
+    fn default() -> Self {
+        PolishSettings {
+            enabled: false,
+            preset: PolishPreset::Clean,
+            prompt: String::new(),
+            translate_to: "en".into(),
+            model: "claude-haiku-5-5".into(),
+            timeout_sec: 8,
+            min_words: 4,
+        }
+    }
+}
+
+impl Default for DictationSettings {
+    /// v1.2 defaults (docs/dictation.md).
+    fn default() -> Self {
+        DictationSettings {
+            enabled: false,
+            triggers: vec![DictationTrigger { input: "RAlt".into(), mode: TriggerMode::Auto }],
+            model: String::new(),
+            language: "auto".into(),
+            live: DictationLive::Preview,
+            device: DictationDevice::Auto,
+            threads: 0,
+            unload_after_min: 10,
+            preload: false,
+            mic: String::new(),
+            punctuation: true,
+            capitalization: true,
+            remove_fillers: false,
+            voice_commands: false,
+            trailing_space: true,
+            insert: DictationInsert::Auto,
+            restore_clipboard: true,
+            history: true,
+            sounds: true,
+            mute_audio: false,
+            silence_stop_sec: 0,
+            max_minutes: 10,
+            overlay: DictationOverlayPosition::Bottom,
+            replacements: Vec::new(),
+            vocabulary: Vec::new(),
+            polish: PolishSettings::default(),
         }
     }
 }
@@ -499,6 +550,7 @@ pub(crate) fn validate(prev: &Settings, mut next: Settings) -> (Settings, Vec<Se
     }
 
     validate_screenshot(&prev.screenshot, &mut next.screenshot, &mut errors);
+    validate_dictation(&prev.dictation, &mut next.dictation, &mut errors);
 
     if let Some(b) = next.window.settings_bounds {
         let ok = (100..=100_000).contains(&b.w)
@@ -538,6 +590,68 @@ fn validate_screenshot(prev: &ScreenshotSettings, next: &mut ScreenshotSettings,
     if next.timeout > 3600 {
         next.timeout = prev.timeout;
         invalid(errors, "screenshot.timeout");
+    }
+}
+
+/// `dictation.*` (v1.2). The trigger grammar itself belongs to `dictation::triggers`.
+fn validate_dictation(prev: &DictationSettings, next: &mut DictationSettings, errors: &mut Vec<SettingsError>) {
+    for t in &mut next.triggers {
+        t.input = t.input.trim().to_string();
+    }
+    if next.triggers.len() > 8
+        || next.triggers.iter().any(|t| bad_name(&t.input, 64))
+        || has_case_insensitive_dupes(next.triggers.iter().map(|t| t.input.as_str()))
+    {
+        next.triggers = prev.triggers.clone();
+        invalid(errors, "dictation.triggers");
+    }
+    let lang_ok = |s: &str| (2..=35).contains(&s.len()) && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '-');
+    if !lang_ok(&next.language) {
+        next.language = prev.language.clone();
+        invalid(errors, "dictation.language");
+    }
+    if next.threads > 64 {
+        next.threads = prev.threads;
+        invalid(errors, "dictation.threads");
+    }
+    if !(-1..=1440).contains(&next.unload_after_min) {
+        next.unload_after_min = prev.unload_after_min;
+        invalid(errors, "dictation.unloadAfterMin");
+    }
+    if next.silence_stop_sec > 60 {
+        next.silence_stop_sec = prev.silence_stop_sec;
+        invalid(errors, "dictation.silenceStopSec");
+    }
+    if !(1..=60).contains(&next.max_minutes) {
+        next.max_minutes = prev.max_minutes;
+        invalid(errors, "dictation.maxMinutes");
+    }
+    if next.replacements.len() > 1000
+        || next.replacements.iter().any(|r| bad_name(r.from.trim(), 200) || r.to.chars().count() > 2000)
+    {
+        next.replacements = prev.replacements.clone();
+        invalid(errors, "dictation.replacements");
+    }
+    if next.vocabulary.len() > 1000 || next.vocabulary.iter().any(|w| bad_name(w.trim(), 100)) {
+        next.vocabulary = prev.vocabulary.clone();
+        invalid(errors, "dictation.vocabulary");
+    }
+    let p = &mut next.polish;
+    if !(2..=60).contains(&p.timeout_sec) {
+        p.timeout_sec = prev.polish.timeout_sec;
+        invalid(errors, "dictation.polish.timeoutSec");
+    }
+    if p.prompt.chars().count() > 4000 {
+        p.prompt = prev.polish.prompt.clone();
+        invalid(errors, "dictation.polish.prompt");
+    }
+    if !lang_ok(&p.translate_to) {
+        p.translate_to = prev.polish.translate_to.clone();
+        invalid(errors, "dictation.polish.translateTo");
+    }
+    if bad_name(&p.model, 100) {
+        p.model = prev.polish.model.clone();
+        invalid(errors, "dictation.polish.model");
     }
 }
 

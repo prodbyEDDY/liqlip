@@ -9,6 +9,7 @@ import { clipsHandlers, startLive, type Args } from "./clips";
 import { settingsHandlers } from "./settings";
 import { shotsHandlers } from "./shots";
 import { systemHandlers } from "./system";
+import { dictationHandlers } from "./dictation";
 import { delay, fail } from "./bus";
 
 const handlers: Record<string, (args: Args) => unknown> = {
@@ -16,6 +17,7 @@ const handlers: Record<string, (args: Args) => unknown> = {
   ...settingsHandlers,
   ...systemHandlers,
   ...shotsHandlers,
+  ...dictationHandlers,
 };
 
 /** Command names the mock implements. */

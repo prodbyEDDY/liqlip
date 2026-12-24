@@ -4,8 +4,8 @@ Windows clipboard manager extracted from Liquid Tools into its own app: keyboard
 (`Alt + V`), full-text search with filter tokens, Quick Look, actions menu, multi-select,
 text transforms, folders, favorites, snippets, paste stack, OCR on images, privacy by default.
 Since v1.1 (W5–W8): **screenshots** CleanShot/ShareX-class — `PrtSc` → window or region →
-annotate in place → Enter; shots live in the same feed (SPEC §9, ARCHITECTURE §18). **No dictation,
-no studio/mockups.** Same liquid monochrome look as the Liquid Tools shelf.
+annotate in place → Enter; shots live in the same feed (SPEC §9, ARCHITECTURE §18). Since v1.2: **local dictation**
+(docs/dictation.md) — recognition on this PC only. **No studio/mockups.** Same liquid monochrome look as the Liquid Tools shelf.
 
 Lives in the workspace `C:\Coding\My Projects\LiquidTools\` next to `liquid-tools-app` (the
 source we port from — **read-only for this project**). The workspace root is not a git repo.
@@ -42,7 +42,7 @@ Repo: `github.com/prodbyEDDY/liqlip` (open source, [MIT](LICENSE)), branch `main
 
 ## Stack
 Tauri 2 (Rust) · Svelte 5 (runes) · Vite MPA (one HTML entry per window: `picker`, `settings`,
-`hud`, `capture`, `shots`, `editor`, `pin`) · Tailwind v4 · TypeScript · Heroicons via local `src/lib/heroicons/` + `<Ico>` · Inter +
+`hud`, `capture`, `shots`, `editor`, `pin`, `dictation`) · Tailwind v4 · TypeScript · Heroicons via local `src/lib/heroicons/` + `<Ico>` · Inter +
 JetBrains Mono (`@fontsource-variable/*`). Rust: `rusqlite` (bundled, FTS5), `windows` 0.62
 (Win32/WinRT), `image` (png), `serde`, `parking_lot`, `base64`, `tokio` (sync). Input is
 `SendInput` directly (no `enigo`). Plugins: `single-instance`, `autostart`, `dialog`, `opener`.
@@ -136,5 +136,6 @@ Liquid Tools after the W1 design review) and the audit [`docs/design-audit.md`](
 | Screenshots (native) | `src-tauri/src/screenshot/` · `store/shots.rs` | ARCHITECTURE §18 |
 | Annotation editor | `src/lib/editor/` · `src/windows/editor/` | SPEC §9.3, ARCHITECTURE §18.6 |
 | Capture overlay / QAO / pins | `src/windows/capture/` · `src/windows/shots/` · `src/windows/pin/` | ARCHITECTURE §18.7–18.8 |
+| Dictation | `src-tauri/src/dictation/` · `src/windows/dictation/` · `src/windows/settings/dictation/` | docs/dictation.md |
 | Design tokens | `src/app.css` | `docs/design-system.md` |
 | Tests | `tests/*.test.mjs` | ARCHITECTURE §12 |

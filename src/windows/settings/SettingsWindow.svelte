@@ -30,6 +30,7 @@
   import Privacy from "./sections/Privacy.svelte";
   import Snippets from "./sections/Snippets.svelte";
   import Screenshot from "./sections/Screenshot.svelte";
+  import Dictation from "./dictation/Dictation.svelte";
   import Ocr from "./sections/Ocr.svelte";
   import Import from "./sections/Import.svelte";
   import About from "./sections/About.svelte";
@@ -178,6 +179,8 @@
                 <Snippets />
               {:else if section === "screenshot"}
                 <Screenshot {goTo} />
+              {:else if section === "dictation"}
+                <Dictation />
               {:else if section === "ocr"}
                 <Ocr />
               {:else if section === "import"}

@@ -12,6 +12,8 @@ export const SECTIONS = [
   { key: "snippets", icon: "document" },
   // SPEC §4 / §9.7 (v1.1, W6-F): between Snippets and Text recognition.
   { key: "screenshot", icon: "camera" },
+  // v1.2: dictation (docs/dictation.md).
+  { key: "dictation", icon: "mic" },
   { key: "ocr", icon: "ocr" },
   { key: "import", icon: "download" },
   { key: "about", icon: "info" },

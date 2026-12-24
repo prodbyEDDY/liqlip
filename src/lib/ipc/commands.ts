@@ -52,6 +52,12 @@ import type {
   TextPasteRequest,
   UndoResult,
   WindowsSettingsPage,
+  ApiKeyStatus,
+  DictationResult,
+  DictationState,
+  MicInfo,
+  SttEngineStatus,
+  SttModel,
 } from "./types";
 
 export { frameBody, type Pixels } from "./frame";
@@ -448,3 +454,97 @@ export const shotStatus = (): Promise<ShotStatus> =>
 /** `open_windows_settings` — Open a Windows Settings page (`keyboard` — the PrtSc switch). */
 export const openWindowsSettings = (page: WindowsSettingsPage): Promise<void> =>
   call<void>("open_windows_settings", { page });
+
+// ── dictation (v1.2, docs/dictation.md) ─────────────────────────────
+
+/** `dictation_state` — Current phase (the overlay and settings ask on load). */
+export const dictationState = (): Promise<DictationState> =>
+  call<DictationState>("dictation_state");
+
+/** `dictation_toggle` — Start / stop, as a toggle trigger does. */
+export const dictationToggle = (): Promise<void> =>
+  call<void>("dictation_toggle");
+
+/** `dictation_cancel` — Drop the current dictation. */
+export const dictationCancel = (): Promise<void> =>
+  call<void>("dictation_cancel");
+
+/** `dictation_repeat_last` — Insert the last dictated text again. */
+export const dictationRepeatLast = (): Promise<void> =>
+  call<void>("dictation_repeat_last");
+
+/** `dictation_try_start` — "Try it": record without inserting. */
+export const dictationTryStart = (): Promise<void> =>
+  call<void>("dictation_try_start");
+
+/** `dictation_try_stop` — Finish "try it" and return the text. */
+export const dictationTryStop = (): Promise<DictationResult> =>
+  call<DictationResult>("dictation_try_stop");
+
+/** `dictation_mics` — Input devices. */
+export const dictationMics = (): Promise<MicInfo[]> =>
+  call<MicInfo[]>("dictation_mics");
+
+/** `dictation_mic_test` — Level meter in settings (`dictation:level`, session 0). */
+export const dictationMicTest = (on: boolean): Promise<void> =>
+  call<void>("dictation_mic_test", { on });
+
+/** `dictation_models` — The catalog with the state on disk. */
+export const dictationModels = (): Promise<SttModel[]> =>
+  call<SttModel[]>("dictation_models");
+
+/** `dictation_model_download` — Start or resume a download. */
+export const dictationModelDownload = (id: string): Promise<void> =>
+  call<void>("dictation_model_download", { id });
+
+/** `dictation_model_pause` — Pause, keeping partial files. */
+export const dictationModelPause = (id: string): Promise<void> =>
+  call<void>("dictation_model_pause", { id });
+
+/** `dictation_model_cancel` — Stop and delete partial files. */
+export const dictationModelCancel = (id: string): Promise<void> =>
+  call<void>("dictation_model_cancel", { id });
+
+/** `dictation_model_delete` — Delete a downloaded model. */
+export const dictationModelDelete = (id: string): Promise<void> =>
+  call<void>("dictation_model_delete", { id });
+
+/** `dictation_models_folder` — Open the models folder. */
+export const dictationModelsFolder = (): Promise<void> =>
+  call<void>("dictation_models_folder");
+
+/** `dictation_engine_status` — What is loaded and where it runs. */
+export const dictationEngineStatus = (): Promise<SttEngineStatus> =>
+  call<SttEngineStatus>("dictation_engine_status");
+
+/** `dictation_engine_load` — Load the active model now. */
+export const dictationEngineLoad = (): Promise<SttEngineStatus> =>
+  call<SttEngineStatus>("dictation_engine_load");
+
+/** `dictation_engine_unload` — Free the memory. */
+export const dictationEngineUnload = (): Promise<void> =>
+  call<void>("dictation_engine_unload");
+
+/** `dictation_trigger_record` — Record a key, chord or mouse button → `dictation:trigger_captured`. */
+export const dictationTriggerRecord = (on: boolean): Promise<void> =>
+  call<void>("dictation_trigger_record", { on });
+
+/** `dictation_key_status` — Is an Anthropic key saved. */
+export const dictationKeyStatus = (): Promise<ApiKeyStatus> =>
+  call<ApiKeyStatus>("dictation_key_status");
+
+/** `dictation_key_set` — Save the key (DPAPI). */
+export const dictationKeySet = (key: string): Promise<ApiKeyStatus> =>
+  call<ApiKeyStatus>("dictation_key_set", { key });
+
+/** `dictation_key_clear` — Delete the key. */
+export const dictationKeyClear = (): Promise<void> =>
+  call<void>("dictation_key_clear");
+
+/** `dictation_key_test` — Check the key with Anthropic (`invalid: key`, `failed: network`, …). */
+export const dictationKeyTest = (): Promise<void> =>
+  call<void>("dictation_key_test");
+
+/** `dictation_polish_test` — Run the polish step on a sample. */
+export const dictationPolishTest = (text: string): Promise<string> =>
+  call<string>("dictation_polish_test", { text });

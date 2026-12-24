@@ -21,6 +21,12 @@ import type {
   ShotEnd,
   ShotSession,
   Stack,
+  DictationLevel,
+  DictationPartial,
+  DictationState,
+  SttEngineStatus,
+  SttModelProgress,
+  TriggerCaptured,
 } from "./types";
 
 export type Unlisten = () => void;
@@ -44,6 +50,12 @@ export const EVENTS = {
   shotEnd: "shot:end",
   shotAdded: "shot:added",
   shotEditor: "shot:editor",
+  dictationState: "dictation:state",
+  dictationLevel: "dictation:level",
+  dictationPartial: "dictation:partial",
+  dictationModel: "dictation:model",
+  dictationEngine: "dictation:engine",
+  dictationTriggerCaptured: "dictation:trigger_captured",
 } as const;
 
 export type EventName = (typeof EVENTS)[keyof typeof EVENTS];
@@ -91,3 +103,11 @@ export const onShotEnd = (cb: (p: ShotEnd) => void) => on(EVENTS.shotEnd, cb);
 export const onShotAdded = (cb: (p: ShotAdded) => void) => on(EVENTS.shotAdded, cb);
 /** screenshot → editor: show another record in the open editor */
 export const onShotEditor = (cb: (p: ShotEditorPayload) => void) => on(EVENTS.shotEditor, cb);
+
+// Dictation (v1.2): state, level and partial go to the overlay and settings, the rest to settings
+export const onDictationState = (cb: (p: DictationState) => void) => on(EVENTS.dictationState, cb);
+export const onDictationLevel = (cb: (p: DictationLevel) => void) => on(EVENTS.dictationLevel, cb);
+export const onDictationPartial = (cb: (p: DictationPartial) => void) => on(EVENTS.dictationPartial, cb);
+export const onDictationModel = (cb: (p: SttModelProgress) => void) => on(EVENTS.dictationModel, cb);
+export const onDictationEngine = (cb: (p: SttEngineStatus) => void) => on(EVENTS.dictationEngine, cb);
+export const onDictationTriggerCaptured = (cb: (p: TriggerCaptured) => void) => on(EVENTS.dictationTriggerCaptured, cb);

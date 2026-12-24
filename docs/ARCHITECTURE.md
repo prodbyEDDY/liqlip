@@ -1509,6 +1509,29 @@ export interface ImportReport { imported: number; skipped: number; folders: numb
 | `shots_pending` | → `ShotAdded[]` (страница QAO подписалась: `shot:added`, пришедшие раньше; дальше — событием) — INT-5 | screenshot · qao |
 | `shot_status` | → `ShotStatus` | screenshot · status (W6-B) |
 | `open_windows_settings` | `page: WindowsSettingsPage` → `()` (`keyboard` = `ms-settings:easeofaccess-keyboard`) | screenshot · status (W6-B) |
+| `dictation_state` | → `DictationState` — Current phase (the overlay and settings ask on load) | dictation · session (v1.2) |
+| `dictation_toggle` | → `()` — Start / stop, as a toggle trigger does | dictation · session (v1.2) |
+| `dictation_cancel` | → `()` — Drop the current dictation | dictation · session (v1.2) |
+| `dictation_repeat_last` | → `()` — Insert the last dictated text again | dictation · session (v1.2) |
+| `dictation_try_start` | → `()` — "Try it": record without inserting | dictation · session (v1.2) |
+| `dictation_try_stop` | → `DictationResult` — Finish "try it" and return the text | dictation · session (v1.2) |
+| `dictation_mics` | → `MicInfo[]` — Input devices | dictation · audio (v1.2) |
+| `dictation_mic_test` | `on: boolean` → `()` — Level meter in settings (`dictation:level`, session 0) | dictation · audio (v1.2) |
+| `dictation_models` | → `SttModel[]` — The catalog with the state on disk | dictation · engine (v1.2) |
+| `dictation_model_download` | `id: string` → `()` — Start or resume a download | dictation · engine (v1.2) |
+| `dictation_model_pause` | `id: string` → `()` — Pause, keeping partial files | dictation · engine (v1.2) |
+| `dictation_model_cancel` | `id: string` → `()` — Stop and delete partial files | dictation · engine (v1.2) |
+| `dictation_model_delete` | `id: string` → `()` — Delete a downloaded model | dictation · engine (v1.2) |
+| `dictation_models_folder` | → `()` — Open the models folder | dictation · engine (v1.2) |
+| `dictation_engine_status` | → `SttEngineStatus` — What is loaded and where it runs | dictation · engine (v1.2) |
+| `dictation_engine_load` | → `SttEngineStatus` — Load the active model now | dictation · engine (v1.2) |
+| `dictation_engine_unload` | → `()` — Free the memory | dictation · engine (v1.2) |
+| `dictation_trigger_record` | `on: boolean` → `()` — Record a key, chord or mouse button → `dictation:trigger_captured` | dictation · triggers (v1.2) |
+| `dictation_key_status` | → `ApiKeyStatus` — Is an Anthropic key saved | dictation · polish (v1.2) |
+| `dictation_key_set` | `key: string` → `ApiKeyStatus` — Save the key (DPAPI) | dictation · polish (v1.2) |
+| `dictation_key_clear` | → `()` — Delete the key | dictation · polish (v1.2) |
+| `dictation_key_test` | → `()` — Check the key with Anthropic (`invalid: key`, `failed: network`, …) | dictation · polish (v1.2) |
+| `dictation_polish_test` | `text: string` → `string` — Run the polish step on a sample | dictation · polish (v1.2) |
 
 Ошибки команд — `Result<T, String>` с машинным кодом в начале строки (`"not_found: …"`,
 `"busy: …"`, `"invalid: …"`, `"failed: …"` — сбой ОС/плагина, добавлен в W0; заглушки —
@@ -1536,6 +1559,12 @@ export interface ImportReport { imported: number; skipped: number; folders: numb
 | `shot:end` | `ShotEnd { sessionId }` | screenshot → capture, shots — W5 |
 | `shot:added` | `ShotAdded { clip: Clip\|null; savedPath; tempPath; monitor; error: 'save_failed'\|null }` | screenshot → shots — W5 (до первого `shots_pending` страницы — копится в Rust, INT-5) |
 | `shot:editor` | `ShotEditorPayload` | screenshot → editor — W5 |
+| `dictation:state` | `DictationState` | dictation → dictation (оверлей), settings — v1.2 |
+| `dictation:level` | `DictationLevel` | dictation → dictation (оверлей), settings — v1.2 |
+| `dictation:partial` | `DictationPartial` | dictation → dictation (оверлей), settings — v1.2 |
+| `dictation:model` | `SttModelProgress` | dictation → settings — v1.2 |
+| `dictation:engine` | `SttEngineStatus` | dictation → settings — v1.2 |
+| `dictation:trigger_captured` | `TriggerCaptured` | dictation → settings — v1.2 |
 
 **Фронт отличает свои изменения от чужих по `origin`:** плашка «Новые записи» — только для
 `origin: 'capture'`.

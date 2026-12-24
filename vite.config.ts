@@ -53,6 +53,8 @@ export default defineConfig({
         shots: resolve(root, "shots.html"),
         editor: resolve(root, "editor.html"),
         pin: resolve(root, "pin.html"),
+        // Dictation overlay (v1.2), pre-created.
+        dictation: resolve(root, "dictation.html"),
       },
     },
   },
