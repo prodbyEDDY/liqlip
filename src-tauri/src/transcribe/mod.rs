@@ -21,7 +21,17 @@ use crate::{events, i18n_native, logx, picker, settings};
 use cut::Cutter;
 use media::Media;
 
+#[cfg(windows)]
 pub use drop::accept_drops;
+#[cfg(target_os = "macos")]
+pub use media::Blocks;
+
+#[cfg(target_os = "macos")]
+use crate::mac::media::Awake;
+
+/// Elsewhere the page asks for them itself: [`transcribe_drop`].
+#[cfg(not(windows))]
+pub fn accept_drops(_: &AppHandle, _: &tauri::WebviewWindow) {}
 
 struct Job {
     path: PathBuf,
@@ -86,7 +96,7 @@ fn start(app: &AppHandle) {
 }
 
 fn work(app: &AppHandle) {
-    stay_awake(true);
+    let _awake = Awake::new();
     loop {
         let next = {
             let mut q = QUEUE.lock();
@@ -113,7 +123,6 @@ fn work(app: &AppHandle) {
             picker::hud::show(app, HudKind::TranscriptReady, None);
         }
     }
-    stay_awake(false);
 }
 
 /// Changes a job and tells the window; `false` = the user has removed it.
@@ -200,12 +209,38 @@ fn window_visible(app: &AppHandle) -> bool {
     app.get_webview_window(events::SETTINGS).is_some_and(|w| w.is_visible().unwrap_or(false) && !w.is_minimized().unwrap_or(false))
 }
 
-/// The computer does not fall asleep in the middle of a long file (the display may).
+/// While it lives, the computer does not fall asleep (the display may).
 /// https://learn.microsoft.com/windows/win32/api/winbase/nf-winbase-setthreadexecutionstate
-fn stay_awake(on: bool) {
-    use windows::Win32::System::Power::{SetThreadExecutionState, ES_CONTINUOUS, ES_SYSTEM_REQUIRED};
-    // SAFETY: a plain call; the state belongs to this thread and ends with it.
-    unsafe { SetThreadExecutionState(if on { ES_CONTINUOUS | ES_SYSTEM_REQUIRED } else { ES_CONTINUOUS }) };
+#[cfg(windows)]
+struct Awake;
+
+#[cfg(windows)]
+impl Awake {
+    fn new() -> Awake {
+        use windows::Win32::System::Power::{SetThreadExecutionState, ES_CONTINUOUS, ES_SYSTEM_REQUIRED};
+        // SAFETY: a plain call; the state belongs to this thread and ends with it.
+        unsafe { SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED) };
+        Awake
+    }
+}
+
+#[cfg(windows)]
+impl Drop for Awake {
+    fn drop(&mut self) {
+        use windows::Win32::System::Power::{SetThreadExecutionState, ES_CONTINUOUS};
+        // SAFETY: see `new`.
+        unsafe { SetThreadExecutionState(ES_CONTINUOUS) };
+    }
+}
+
+#[cfg(not(native))]
+struct Awake;
+
+#[cfg(not(native))]
+impl Awake {
+    fn new() -> Awake {
+        Awake
+    }
 }
 
 // ── Commands (ARCHITECTURE §9.6) ────────────────────────────────────────────
@@ -236,6 +271,17 @@ pub async fn transcribe_pick(app: AppHandle) -> Result<(), String> {
     });
     let picked = rx.await.map_err(|_| "failed: dialog closed".to_string())?.unwrap_or_default();
     add(&app, picked.into_iter().filter_map(|f| f.into_path().ok()).collect());
+    Ok(())
+}
+
+/// macOS: files were dropped on the page, which cannot see where they are. On Windows the page
+/// hands them over itself (`drop.rs`).
+#[tauri::command]
+pub async fn transcribe_drop(app: AppHandle) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    add(&app, crate::mac::media::dropped());
+    #[cfg(not(target_os = "macos"))]
+    let _ = app;
     Ok(())
 }
 

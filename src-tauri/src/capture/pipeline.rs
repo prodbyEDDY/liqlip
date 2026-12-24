@@ -226,10 +226,10 @@ pub fn default_app_name(exe: &str) -> String {
     without_exe(exe.rsplit(['\\', '/']).next().unwrap_or(exe)).to_string()
 }
 
-/// `Notepad.exe` → `Notepad` (some programs describe themselves by their file name).
+/// `Notepad.exe` → `Notepad`, `Notes.app` → `Notes` (some programs describe themselves by their file name).
 pub fn without_exe(name: &str) -> &str {
     match name.len().checked_sub(4) {
-        Some(i) if i > 0 && name.is_char_boundary(i) && name[i..].eq_ignore_ascii_case(".exe") => &name[..i],
+        Some(i) if i > 0 && name.is_char_boundary(i) && [".exe", ".app"].iter().any(|e| name[i..].eq_ignore_ascii_case(e)) => &name[..i],
         _ => name,
     }
 }
@@ -683,11 +683,14 @@ mod tests {
 
     #[test]
     fn file_record() {
+        // Paths are read the way of the system the test runs on.
+        let dir = if cfg!(windows) { "C:\\Docs\\" } else { "/Docs/" };
+        let (doc, folder) = (format!("{dir}Report.PDF"), format!("{dir}folder"));
         let raw = RawSnapshot {
             markers_checked: true,
             owner: owner("C:\\Windows\\explorer.exe"),
             files: Some(RawFiles {
-                paths: vec!["C:\\Docs\\Report.PDF".into(), "C:\\Docs\\folder".into()],
+                paths: vec![doc.clone(), folder.clone()],
                 total: 2,
                 drop_effect: 5,
             }),
@@ -698,8 +701,9 @@ mod tests {
         assert_eq!(c.preview, "Report.PDF");
         assert_eq!(c.meta.ext.as_deref(), Some("pdf"));
         assert_eq!(c.file_count, Some(2));
-        assert_eq!(c.text.as_deref(), Some("C:\\Docs\\Report.PDF\nC:\\Docs\\folder"));
-        assert_eq!(c.size, "C:\\Docs\\Report.PDF\nC:\\Docs\\folder".len() as i64, "own bytes only");
+        let text = format!("{doc}\n{folder}");
+        assert_eq!(c.text.as_deref(), Some(text.as_str()));
+        assert_eq!(c.size, text.len() as i64, "own bytes only");
         assert_eq!(c.files.as_ref().unwrap().drop_effect, 5);
         assert_eq!(
             c.hash,

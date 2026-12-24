@@ -11,6 +11,7 @@
   // shows "unavailable".
   // Browser preview on the mock: /pin.html?clip=<id> — the picture is scaled inside the page.
   import { onMount, tick } from "svelte";
+  import { keycap } from "$lib/platform";
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import { isBrowserShortcut } from "$lib/browserKeys";
   import Ico from "$lib/components/Ico.svelte";
@@ -403,7 +404,7 @@
             <LayerItem
               label={t(item.label)}
               icon={item.icon}
-              keys={item.keys}
+              keys={item.keys && keycap(item.keys)}
               active={active === i}
               onpointermove={() => (active = i)}
               onclick={() => void run(item.cmd)}

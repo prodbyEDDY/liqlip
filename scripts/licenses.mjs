@@ -5,7 +5,7 @@
 //
 // Run it after any dependency change (Cargo.lock / pnpm-lock.yaml). It lists only what
 // ships in the installer:
-//   • Rust — `cargo metadata` for the Windows target, walking NORMAL dependencies from the
+//   • Rust — `cargo metadata` for every target (Windows, macOS), walking NORMAL dependencies from the
 //     `liqlip` crate (build/dev dependencies and proc-macro crates run at compile time only
 //     and are skipped, with everything reached only through them). `cargo metadata` unifies
 //     features, so a few crates only `tauri-build` needs may still be listed — harmless;
@@ -25,7 +25,8 @@ import { dirname, join, resolve } from "node:path";
 
 const root = resolve(import.meta.dirname, "..");
 const OUT = join(root, "public", "licenses", "THIRD-PARTY.txt");
-const TARGET = "x86_64-pc-windows-msvc";
+/** What we build installers for; the notices cover all of them. */
+const TARGETS = ["x86_64-pc-windows-msvc", "aarch64-apple-darwin", "x86_64-apple-darwin"];
 
 /** Dev dependencies whose generated output ships: Tailwind's preflight is copied into the CSS. */
 const EMITTED_BY_BUILD = ["tailwindcss"];
@@ -80,9 +81,9 @@ function pickFiles(expr, files) {
 
 // ── Rust ──────────────────────────────────────────────────────────────────────
 
-function rustPackages() {
+function rustPackages(target) {
   const meta = JSON.parse(
-    run("cargo", ["metadata", "--format-version", "1", "--locked", "--offline", "--filter-platform", TARGET, "--manifest-path", join(root, "src-tauri", "Cargo.toml")]),
+    run("cargo", ["metadata", "--format-version", "1", "--locked", "--offline", "--filter-platform", target, "--manifest-path", join(root, "src-tauri", "Cargo.toml")]),
   );
   const pkgs = new Map(meta.packages.map((p) => [p.id, p]));
   const nodes = new Map(meta.resolve.nodes.map((n) => [n.id, n]));
@@ -135,7 +136,7 @@ const normalize = (s) => s.replace(/\r\n?/g, "\n").replace(/[ \t]+\n/g, "\n").tr
 
 function main() {
   const native = NATIVE.map((n) => ({ ...n, eco: "native", dir: join(root, "public", "licenses", "native"), files: [n.file] }));
-  const all = [...native, ...rustPackages(), ...npmPackages()].sort(
+  const all = [...native, ...TARGETS.flatMap(rustPackages), ...npmPackages()].sort(
     (a, b) => a.eco.localeCompare(b.eco) || a.name.localeCompare(b.name) || a.version.localeCompare(b.version, undefined, { numeric: true }),
   );
   const unique = all.filter((p, i) => i === 0 || p.eco !== all[i - 1].eco || p.name !== all[i - 1].name || p.version !== all[i - 1].version);

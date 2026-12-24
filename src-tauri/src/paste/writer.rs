@@ -37,6 +37,9 @@ pub enum Fmt {
     Registered(&'static str),
     /// A format id as the clipboard reported it (`keep.rs` puts a saved clipboard back).
     Id(u32),
+    /// A type of a pasteboard item (a Mac keeps several items, each with its own types).
+    #[cfg(target_os = "macos")]
+    Uti { item: usize, uti: String },
 }
 
 /// One encoded format. `required`: the write fails if this one could not be placed (the
@@ -89,9 +92,9 @@ pub fn utf16z(text: &str) -> Vec<u8> {
     out
 }
 
-/// File paths as one text block (CRLF — the Windows text convention).
+/// File paths as one text block (CRLF — the Windows text convention; a plain newline on a Mac).
 pub fn paths_text(paths: &[String]) -> String {
-    paths.join("\r\n")
+    paths.join(if cfg!(target_os = "macos") { "\n" } else { "\r\n" })
 }
 
 /// A little-endian DWORD (`Preferred DropEffect`).
@@ -255,9 +258,15 @@ fn with_fragment(html: &str) -> (String, usize, usize) {
 /// (learn.microsoft.com/windows/win32/dataxchg/html-clipboard-format). `Version:0.9` — every
 /// reader accepts it.
 pub fn cf_html(html: &str) -> Vec<u8> {
+    cf_html_from(html, None)
+}
+
+/// [`cf_html`] with the page the fragment came from (`SourceURL`).
+pub fn cf_html_from(html: &str, source: Option<&str>) -> Vec<u8> {
+    let source = source.map(|u| format!("SourceURL:{u}\r\n")).unwrap_or_default();
     let (doc, frag_start, frag_end) = with_fragment(html);
     let header = |sh: usize, eh: usize, sf: usize, ef: usize| {
-        format!("Version:0.9\r\nStartHTML:{sh:010}\r\nEndHTML:{eh:010}\r\nStartFragment:{sf:010}\r\nEndFragment:{ef:010}\r\n")
+        format!("Version:0.9\r\nStartHTML:{sh:010}\r\nEndHTML:{eh:010}\r\nStartFragment:{sf:010}\r\nEndFragment:{ef:010}\r\n{source}")
     };
     let base = header(0, 0, 0, 0).len();
     let head = header(base, base + doc.len(), base + frag_start, base + frag_end);
@@ -332,24 +341,24 @@ pub const OPEN_BACKOFF_MS: [u64; 11] = [0, 5, 10, 20, 30, 40, 50, 60, 80, 100, 1
 
 /// Write `entries` in ONE clipboard transaction and mark it as our own write. Blocking
 /// (up to ≈ 0.5 s of retries) — call from a worker / `spawn_blocking`.
-#[cfg(windows)]
+#[cfg(native)]
 pub fn write(entries: &[Entry]) -> Result<(), WriteError> {
     win::write(entries, &|| true).map(|_| ())
 }
 
 /// [`write`], but only if `still` holds once the clipboard is open and nobody can change it any
 /// more. `Ok(false)` = left as it was. No entries = an empty clipboard.
-#[cfg(windows)]
+#[cfg(native)]
 pub fn write_if(entries: &[Entry], still: &dyn Fn() -> bool) -> Result<bool, WriteError> {
     win::write(entries, still)
 }
 
-#[cfg(not(windows))]
+#[cfg(not(native))]
 pub fn write_if(_entries: &[Entry], _still: &dyn Fn() -> bool) -> Result<bool, WriteError> {
     Err(WriteError::Failed("clipboard writing is Windows-only".into()))
 }
 
-#[cfg(not(windows))]
+#[cfg(not(native))]
 pub fn write(_entries: &[Entry]) -> Result<(), WriteError> {
     Err(WriteError::Failed("clipboard writing is Windows-only".into()))
 }
@@ -361,6 +370,9 @@ pub fn start_owner() {
         let _ = win::owner_hwnd();
     }
 }
+
+#[cfg(target_os = "macos")]
+use crate::mac::pasteboard as win;
 
 #[cfg(windows)]
 mod win {
@@ -697,7 +709,7 @@ mod tests {
         assert_eq!(f[0].fmt, Fmt::HDrop);
         assert!(f[0].required);
         assert_eq!(f[1].bytes, vec![1, 0, 0, 0], "Preferred DropEffect = COPY");
-        assert_eq!(f[2].bytes, utf16z("C:\\x\r\nC:\\y"), "text fallback with the paths");
+        assert_eq!(f[2].bytes, utf16z(if cfg!(windows) { "C:\\x\r\nC:\\y" } else { "C:\\x\nC:\\y" }), "text fallback with the paths");
     }
 
     #[test]

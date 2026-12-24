@@ -508,7 +508,25 @@ mod native {
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+mod native {
+    use super::Screen;
+    use crate::mac::shell;
+    pub use crate::mac::shell::{active_monitor, is_visible, window_rect as rect};
+    pub use crate::mac::window::takes_clicks;
+
+    /// Never in the way of the mouse, on top of everything.
+    pub fn enforce_styles(h: isize) {
+        shell::apply_toolwindow(h);
+        shell::set_click_through(h, true);
+    }
+
+    pub fn screen(monitor: isize) -> Option<Screen> {
+        shell::screen(monitor).map(|(work, full, scale)| Screen { work, full, bars: (0, 0), dpi: (scale * 96.0).round() as u32 })
+    }
+}
+
+#[cfg(not(native))]
 mod native {
     use super::{PxRect, Screen};
     pub fn is_visible(_: isize) -> bool {

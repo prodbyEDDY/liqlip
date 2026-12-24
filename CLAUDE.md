@@ -5,7 +5,8 @@ Windows clipboard manager extracted from Liquid Tools into its own app: keyboard
 text transforms, folders, favorites, snippets, paste stack, OCR on images, privacy by default.
 Since v1.1 (W5–W8): **screenshots** CleanShot/ShareX-class — `PrtSc` → window or region →
 annotate in place → Enter; shots live in the same feed (SPEC §9, ARCHITECTURE §18). Since v1.2: **local dictation**
-(docs/dictation.md) — recognition on this PC only. **No studio/mockups.** Same liquid monochrome look as the Liquid Tools shelf.
+(docs/dictation.md) — recognition on this PC only. **macOS** port: `src-tauri/src/mac/` (docs/macos.md);
+Windows stays the main platform. **No studio/mockups.** Same liquid monochrome look as the Liquid Tools shelf.
 
 Lives in the workspace `C:\Coding\My Projects\LiquidTools\` next to `liquid-tools-app` (the
 source we port from — **read-only for this project**). The workspace root is not a git repo.
@@ -140,6 +141,7 @@ Liquid Tools after the W1 design review) and the audit [`docs/design-audit.md`](
 | Capture overlay / QAO / pins | `src/windows/capture/` · `src/windows/shots/` · `src/windows/pin/` | ARCHITECTURE §18.7–18.8 |
 | Dictation | `src-tauri/src/dictation/` · `src/windows/dictation/` · `src/windows/settings/dictation/` | docs/dictation.md |
 | Transcribing files | `src-tauri/src/transcribe/` · `src/windows/settings/transcribe/` | docs/transcribe.md |
+| macOS | `src-tauri/src/mac/` · `src/lib/platform.ts` · `src/lib/i18n/mac.ts` · `tauri.macos.conf.json` | docs/macos.md |
 | Design tokens | `src/app.css` | `docs/design-system.md` |
 | Website (EN + RU, SEO, llms.txt) | `site/` | `site/README.md` |
 | Tests | `tests/*.test.mjs` | ARCHITECTURE §12 |

@@ -200,12 +200,12 @@ pub fn run(app: &AppHandle, job: Job<'_>) -> RunResult {
             }
             Step::WaitKeys => {
                 let keys = input::trigger_keys(&job.wait_keys);
-                #[cfg(windows)]
+                #[cfg(native)]
                 if let Some(m) = miss_after_wait(input::wait_released(&keys, KEYS_TIMEOUT)) {
                     crate::logx::warn("paste", "trigger key still held; focus stays, input skipped");
                     miss = Some(m);
                 }
-                #[cfg(not(windows))]
+                #[cfg(not(native))]
                 let _ = keys;
             }
             Step::BeginHandoff => focus::set_handoff(true),
@@ -281,15 +281,19 @@ fn hud_keys(kind: HudKind, has_target: bool, chord: PasteChord) -> Option<String
 }
 
 fn hud(app: &AppHandle, kind: HudKind, job: &Job<'_>) {
+    #[cfg(target_os = "macos")]
+    if matches!(kind, HudKind::Elevated) {
+        crate::mac::app::ask_for_trust_once();
+    }
     crate::picker::hud::show(app, kind, hud_keys(kind, job.target.is_some(), job.chord));
 }
 
 fn bring_to_front(hwnd: isize) -> bool {
-    #[cfg(windows)]
+    #[cfg(native)]
     {
         focus::bring_to_front(hwnd, FOCUS_TIMEOUT)
     }
-    #[cfg(not(windows))]
+    #[cfg(not(native))]
     {
         let _ = hwnd;
         false
@@ -298,7 +302,7 @@ fn bring_to_front(hwnd: isize) -> bool {
 
 /// Foreground re-check → release held modifiers → chord → restore them, one SendInput batch.
 pub(super) fn inject(hwnd: isize, chord: PasteChord) -> Result<(), Miss> {
-    #[cfg(windows)]
+    #[cfg(native)]
     {
         if focus::foreground() != hwnd {
             return Err(Miss::FocusLost);
@@ -320,7 +324,7 @@ pub(super) fn inject(hwnd: isize, chord: PasteChord) -> Result<(), Miss> {
         crate::logx::warn("paste", "SendInput inserted nothing (UIPI?)");
         Err(Miss::Blocked)
     }
-    #[cfg(not(windows))]
+    #[cfg(not(native))]
     {
         let _ = (hwnd, chord);
         Err(Miss::FocusLost)
@@ -336,7 +340,7 @@ pub(super) fn after_paste(hwnd: isize, after: AfterPaste) {
         AfterPaste::Enter => input::taps(input::VK_RETURN, 1),
     };
     std::thread::sleep(AFTER_DELAY);
-    #[cfg(windows)]
+    #[cfg(native)]
     {
         if focus::foreground() != hwnd {
             crate::logx::warn("paste", "target lost focus before the after-paste keys");
@@ -345,7 +349,7 @@ pub(super) fn after_paste(hwnd: isize, after: AfterPaste) {
         let layout = input::foreground_layout(hwnd);
         input::send(&input::wrapped(&input::held_modifiers(), &keys), layout);
     }
-    #[cfg(not(windows))]
+    #[cfg(not(native))]
     let _ = (hwnd, keys);
 }
 
@@ -460,6 +464,7 @@ mod tests {
     }
 
     /// FIX-07: the HUD names the chord of the target app, not always Ctrl+V.
+    #[cfg(not(target_os = "macos"))]
     #[test]
     fn hud_names_the_chord_of_the_target() {
         assert_eq!(hud_keys(HudKind::Copied, true, PasteChord::ShiftInsert).as_deref(), Some("Shift+Insert"));

@@ -65,6 +65,7 @@ pub fn main() {
 /// Windows runs processes without a window on the efficient cores at a low clock when it likes
 /// to; somebody is waiting for this one.
 /// https://learn.microsoft.com/windows/win32/api/processthreadsapi/nf-processthreadsapi-setprocessinformation
+#[cfg(windows)]
 fn full_speed() {
     use windows::Win32::System::Threading::*;
     let state = PROCESS_POWER_THROTTLING_STATE {
@@ -76,6 +77,10 @@ fn full_speed() {
     // SAFETY: `state` lives through the call and `size` is its size. A failure changes nothing.
     let _ = unsafe { SetProcessInformation(GetCurrentProcess(), ProcessPowerThrottling, (&raw const state).cast(), size) };
 }
+
+/// A process that serves a visible app is not slowed down on a Mac.
+#[cfg(not(windows))]
+fn full_speed() {}
 
 /// Streams the host gave up on: known at once, while the queue may hold minutes of audio.
 type Dropped = Arc<Mutex<HashSet<u32>>>;

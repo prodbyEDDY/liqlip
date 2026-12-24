@@ -63,7 +63,7 @@ pub(crate) fn replace(
 }
 
 fn erase_back(hwnd: isize, n: u32) -> bool {
-    #[cfg(windows)]
+    #[cfg(native)]
     {
         if focus::foreground() != hwnd {
             return false;
@@ -71,7 +71,7 @@ fn erase_back(hwnd: isize, n: u32) -> bool {
         let keys = input::wrapped(&input::held_modifiers(), &input::taps(input::VK_BACK, n));
         input::send(&keys, input::foreground_layout(hwnd)) == keys.len()
     }
-    #[cfg(not(windows))]
+    #[cfg(not(native))]
     {
         let _ = (hwnd, n);
         false
@@ -82,9 +82,9 @@ fn erase_back(hwnd: isize, n: u32) -> bool {
 /// clipboard keeps its formatting. Without text (a picture, files) — an ordinary paste. Blocking.
 pub(crate) fn paste_plain(app: &AppHandle) -> Result<PasteOutcome, String> {
     let _serial = flow::serial();
-    #[cfg(windows)]
+    #[cfg(native)]
     let target = focus::target_for(app, focus::foreground());
-    #[cfg(not(windows))]
+    #[cfg(not(native))]
     let target = focus::target_for(app, 0);
     let Some(target) = target else {
         return Ok(PasteOutcome { result: PasteResult::Failed, reason: Some(PasteReason::NoTarget) });
@@ -96,7 +96,7 @@ pub(crate) fn paste_plain(app: &AppHandle) -> Result<PasteOutcome, String> {
             None => Ok(PasteOutcome { result: PasteResult::Failed, reason: Some(PasteReason::Elevated) }),
         };
     }
-    #[cfg(windows)]
+    #[cfg(native)]
     {
         let hotkey = crate::settings::get(app).hotkeys.paste_plain;
         let mut keys: Vec<u16> = crate::hotkeys::main_vk(&hotkey).into_iter().collect();
@@ -106,7 +106,7 @@ pub(crate) fn paste_plain(app: &AppHandle) -> Result<PasteOutcome, String> {
             return Ok(PasteOutcome { result: PasteResult::Failed, reason: Some(PasteReason::FocusLost) });
         }
     }
-    #[cfg(not(windows))]
+    #[cfg(not(native))]
     let _ = KEYS_WAIT;
     match text.filter(|t| !t.is_empty()) {
         Some(t) => {

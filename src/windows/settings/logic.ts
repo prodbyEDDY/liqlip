@@ -2,6 +2,7 @@
 // tests/settingsLogic.test.mjs. Components turn the returned i18n keys into text.
 import type { CaptureStatus, HotkeySettings, Retention, SettingsError } from "$lib/ipc/types";
 import type { TranslationKey } from "$lib/i18n/en";
+import { globalKeycap, isMac } from "$lib/platform";
 
 // ── dotted paths ─────────────────────────────────────────────────────────────
 
@@ -199,8 +200,9 @@ export const HOTKEY_DEFAULTS: Readonly<HotkeySettings> = {
   pauseToggle: "",
   ignoreNext: "",
   // W5 (ARCHITECTURE §18.10): screenshot slots — shown and validated by W6-F.
-  shotRegion: "PrtSc",
-  shotScreen: "Ctrl + PrtSc",
+  // A Mac has no PrtSc; its own screenshots are ⌘⇧3 and ⌘⇧4.
+  shotRegion: isMac ? "Alt + Shift + 4" : "PrtSc",
+  shotScreen: isMac ? "Alt + Shift + 3" : "Ctrl + PrtSc",
   shotWindow: "",
   shotRepeat: "",
   shotText: "",
@@ -239,11 +241,11 @@ export function comboKeys(combo: string): string[] {
     .filter(Boolean);
 }
 
-/** A chord as Windows users read it ("Super" is the Win key). */
+/** A chord as people read it on their system ("Super" is the Win key, ⌘ on a Mac). */
 export function comboLabel(combo: string): string {
   return comboKeys(combo)
-    .map((k) => (k === "Super" ? "Win" : k))
-    .join(" + ");
+    .map(globalKeycap)
+    .join(isMac ? "" : " + ");
 }
 
 /** Free alternatives offered when a chord is taken by another app (SPEC §4: "a clear error
@@ -257,8 +259,8 @@ const HOTKEY_SUGGESTIONS: Readonly<Record<HotkeyAction, readonly string[]>> = {
   // Screenshot slots (W6-F): PrtSc variants first — a global chord on a letter would take
   // that key from every app. Free variants exclude chords another Liqlip slot uses, so when
   // the Snipping Tool holds PrtSc the region slot is offered Shift + PrtSc etc.
-  shotRegion: ["Shift + PrtSc", "Ctrl + Shift + PrtSc", "Alt + Shift + S"],
-  shotScreen: ["Ctrl + Shift + PrtSc", "Shift + PrtSc", "Alt + Shift + F"],
+  shotRegion: isMac ? ["Alt + Shift + S", "Ctrl + Alt + 4"] : ["Shift + PrtSc", "Ctrl + Shift + PrtSc", "Alt + Shift + S"],
+  shotScreen: isMac ? ["Alt + Shift + F", "Ctrl + Alt + 3"] : ["Ctrl + Shift + PrtSc", "Shift + PrtSc", "Alt + Shift + F"],
   shotWindow: [],
   shotRepeat: [],
   shotText: [],

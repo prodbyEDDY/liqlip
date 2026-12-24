@@ -81,6 +81,7 @@ export function mockAdd(names: string[]): void {
 
 export const transcribeHandlers: Record<string, (args: Args) => unknown> = {
   transcribe_pick: () => mockAdd(["Созвон с командой 24 декабря.mp4", "Голосовое от Ани.ogg"]),
+  transcribe_drop: () => {},
   transcribe_list: () => {
     if (flags.error) throw fail("failed", "mock-error");
     return list;

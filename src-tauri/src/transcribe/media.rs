@@ -4,7 +4,7 @@
 //! Two readers. Symphonia (pure Rust, inside the app) takes the common containers: MP4 / MOV /
 //! M4A, MKV / WebM, MP3, AAC, FLAC, OGG, WAV, AIFF, CAF. It has no Opus, so voice messages and WebM go
 //! through `ropus` (pure Rust, too). Everything else (WMA, WMV, AVI, MPEG-TS, AMR, AC-3…) is
-//! read by Windows itself (`media_win`). No codec pack and no ffmpeg in the installer.
+//! read by the system itself (`media_win`, `mac/media.rs`): what it knows. No codec pack and no ffmpeg in the installer.
 
 use std::fs::File;
 use std::io::Read;
@@ -47,6 +47,8 @@ impl Media {
         let ours = if known(&head) { Symphonia::open(path).map(|s| Box::new(s) as Box<dyn Blocks>) } else { Err(TranscriptError::Unsupported) };
         #[cfg(windows)]
         let ours = ours.or_else(|_| super::media_win::open(path));
+        #[cfg(target_os = "macos")]
+        let ours = ours.or_else(|_| crate::mac::media::open(path));
         Ok(Media { blocks: ours?, resampler: None, mono: Vec::new(), ended: false })
     }
 

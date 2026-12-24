@@ -576,6 +576,10 @@ export const dictationPolishTest = (text: string): Promise<string> =>
 export const transcribePick = (): Promise<void> =>
   call<void>("transcribe_pick");
 
+/** `transcribe_drop` — macOS: files were dropped on the page; the native side knows which. */
+export const transcribeDrop = (): Promise<void> =>
+  call<void>("transcribe_drop");
+
 /** `transcribe_list` — Every file of this run of the app. */
 export const transcribeList = (): Promise<Transcript[]> =>
   call<Transcript[]>("transcribe_list");

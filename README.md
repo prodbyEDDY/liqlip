@@ -10,6 +10,7 @@ copy is one `Alt + V` away, every screenshot one `PrtSc` away. All of it stays o
 
 [![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-171717?style=flat-square)](LICENSE)
 [![Windows 10 / 11](https://img.shields.io/badge/Windows-10%20%7C%2011-171717?style=flat-square)](#install)
+[![macOS 14+](https://img.shields.io/badge/macOS-14%2B-171717?style=flat-square)](#macos)
 [![Tauri 2](https://img.shields.io/badge/Tauri-2-171717?style=flat-square)](https://v2.tauri.app)
 [![Svelte 5](https://img.shields.io/badge/Svelte-5-171717?style=flat-square)](https://svelte.dev)
 [![CI](https://img.shields.io/github/actions/workflow/status/prodbyEDDY/liqlip/ci.yml?branch=main&style=flat-square&label=CI&color=171717)](https://github.com/prodbyEDDY/liqlip/actions/workflows/ci.yml)
@@ -326,6 +327,13 @@ window*, *Repeat last region* and *Copy text from the screen*.
 > Bluetooth & devices → Keyboard (Accessibility → Keyboard before the August 2025 update). Liqlip never changes this
 > setting for you.
 
+**On a Mac**, `Ctrl` in these tables is `⌘`, `Alt` is `⌥` and `Shift` is `⇧`. Exceptions:
+
+| Windows | macOS |
+|---|---|
+| `PrtSc` · `Ctrl + PrtSc` | `⌥⇧4` · `⌥⇧3` (`⌘⇧3` and `⌘⇧4` stay with the system) |
+| `Ctrl + Tab` · `Ctrl + Space` | `⌃Tab` · `⌃Space` (macOS takes them with `⌘`) |
+
 **In the shelf**
 
 | Keys | Action |
@@ -445,6 +453,8 @@ Liqlip is private by default. Every protection below is on out of the box:
 
 ## Install
 
+### Windows
+
 1. Download `Liqlip_1.2.2_x64-setup.exe` from
    [Releases](https://github.com/prodbyEDDY/liqlip/releases/latest).
 2. Run it. No administrator rights are needed: it installs per user into `%LOCALAPPDATA%\Liqlip`.
@@ -460,16 +470,40 @@ Windows 10 and 11. If it's missing, the installer downloads it.
 **Uninstall:** Settings → Apps → Installed apps → Liqlip. Tick **Delete the application data**
 to also remove your history and settings.
 
+### macOS
+
+macOS 14 or later, Apple silicon or Intel. The Mac version is new and has had far less use than the
+Windows one: please report what breaks.
+
+1. Download the `.dmg` for your Mac from [Releases](https://github.com/prodbyEDDY/liqlip/releases):
+   `aarch64` for Apple silicon, `x64` for Intel. Version 1.2.2 and older have no Mac build; until the
+   next release, take it from the latest run of the
+   [macOS workflow](https://github.com/prodbyEDDY/liqlip/actions/workflows/macos.yml) (needs a GitHub account).
+2. Drag Liqlip to Applications and open it. It isn't signed with an Apple certificate, so macOS
+   blocks the first launch: go to System Settings → Privacy & Security and choose **Open Anyway**.
+3. Press `⌥V`. Liqlip lives in the menu bar and has no Dock icon.
+
+macOS asks for permissions when they are first needed, all under Privacy & Security:
+
+| Permission | What needs it |
+|---|---|
+| Accessibility | Pasting into other apps, the dictation key. Without it Liqlip copies, and you press `⌘V` |
+| Screen Recording | Screenshots |
+| Microphone | Dictation |
+
+After an update macOS may ask for them again. To update, install the new `.dmg` over the old version.
+
 ## Build from source
 
-Requirements: Windows 10 or 11, [Node.js](https://nodejs.org) 24+, [pnpm](https://pnpm.io) 12+,
-[Rust](https://rustup.rs) 1.90+ (MSVC toolchain) and the
+Requirements: Windows 10 or 11, or macOS 14+ with the Xcode command line tools; [Node.js](https://nodejs.org) 24+, [pnpm](https://pnpm.io) 12+,
+[Rust](https://rustup.rs) 1.90+ (on Windows the MSVC toolchain) and the
 [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/).
 
 ```bash
 pnpm install
 pnpm tauri dev      # run the app
 pnpm tauri build    # → src-tauri/target/release/bundle/nsis/Liqlip_<version>_x64-setup.exe
+                    #   on a Mac: bundle/dmg/Liqlip_<version>_<arch>.dmg
 ```
 
 **UI without the native app.** `pnpm dev` serves the UI at `http://localhost:1430` with an
@@ -503,6 +537,7 @@ src-tauri/src/
   picker/      shelf window state machine, docking, HUD
   hotkeys/     global hotkeys and the shortcut recorder
   ocr/         Windows.Media.Ocr background queue
+  mac/         the macOS side of all of the above
   import/      Liquid Tools import, .liqlip backups
   dictation/   microphone, speech engines and the model catalog, triggers, text rules, insertion
   transcribe/  text of audio and video files: decoding, cutting, the queue
@@ -536,6 +571,7 @@ Developer docs are in [`docs/`](docs/), written in Russian:
   screenshot pipelines, and the IPC contract.
 - [Dictation](docs/dictation.md): models, engines, triggers and insertion.
 - [Transcribing files](docs/transcribe.md): decoding, the queue and the page.
+- [macOS](docs/macos.md): the Mac layer, permissions and builds.
 - [Design system](docs/design-system.md).
 - [ROADMAP](docs/ROADMAP.md).
 
@@ -556,6 +592,14 @@ Developer docs are in [`docs/`](docs/), written in Russian:
   no cloud upload, and the mouse cursor isn't captured. An area can't span two monitors.
 - **Capture uses GDI.** On HDR displays and for DRM-protected video, parts of a shot may come
   out dark or black.
+
+**On a Mac**
+
+- **No Apple signature or notarization**, hence **Open Anyway** on the first launch and
+  permissions that may have to be given again after an update.
+- **No updates inside the app.** Install a new `.dmg` from Releases.
+- **Dictation runs on the CPU.**
+- **A shortcut that another app already uses isn't reported:** macOS gives it to both.
 
 ## Contributing
 

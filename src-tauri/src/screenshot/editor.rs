@@ -31,7 +31,7 @@
 use super::windows::{self as w, Mon, PxRect};
 use crate::i18n_native::{self, Key, Lang};
 use crate::model::{Clip, ClipDetail, Kind, ShotEditorAction, ShotEditorCommit, ShotEditorPayload};
-use crate::store::Store;
+use crate::store::{Store, LIQ_BASE};
 use crate::{events, logx, paste, picker, settings};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
@@ -517,7 +517,7 @@ fn payload_of(app: &AppHandle, d: &ClipDetail, dirty_guard: bool) -> ShotEditorP
     ShotEditorPayload {
         clip_id: id,
         name: name_of(d, lang(app)),
-        base_url: format!("http://liq.localhost/base/{id}?v={}", VERSION.fetch_add(1, Ordering::Relaxed) + 1),
+        base_url: format!("{LIQ_BASE}/base/{id}?v={}", VERSION.fetch_add(1, Ordering::Relaxed) + 1),
         width: dim("w", d.clip.width),
         height: dim("h", d.clip.height),
         doc,
@@ -601,9 +601,10 @@ mod tests {
 
     #[test]
     fn the_name_is_title_then_saved_file_then_kind_and_size() {
-        let d = detail(Kind::Screenshot, Some("  Bug report "), Some(r"C:\Pics\Liqlip 2026-11-26.png"), Some((800, 600)));
+        let saved = |name: &str| if cfg!(windows) { format!(r"C:\Pics\{name}") } else { format!("/Pics/{name}") };
+        let d = detail(Kind::Screenshot, Some("  Bug report "), Some(&saved("Liqlip 2026-11-26.png")), Some((800, 600)));
         assert_eq!(name_of(&d, Lang::En), "Bug report");
-        let d = detail(Kind::Screenshot, Some(" "), Some(r"C:\Pics\Liqlip 2026-11-26 10.15.03.png"), Some((800, 600)));
+        let d = detail(Kind::Screenshot, Some(" "), Some(&saved("Liqlip 2026-11-26 10.15.03.png")), Some((800, 600)));
         assert_eq!(name_of(&d, Lang::En), "Liqlip 2026-11-26 10.15.03");
         let d = detail(Kind::Screenshot, None, None, Some((1920, 1080)));
         assert_eq!(name_of(&d, Lang::Ru), "Снимок экрана 1920×1080");

@@ -149,7 +149,10 @@ mod imp {
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+use crate::mac::shell as imp;
+
+#[cfg(not(native))]
 mod imp {
     use super::PxRect;
     pub fn window_rect(_h: isize) -> Option<PxRect> {

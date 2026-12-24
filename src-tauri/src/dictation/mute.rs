@@ -13,7 +13,7 @@ use std::time::Duration;
 const MARKER: &str = "dictation-mute.json";
 
 /// Muting and unmuting outputs by endpoint id (a fake in tests).
-trait Outputs {
+pub(crate) trait Outputs {
     /// Ids of the default outputs that are not muted now.
     fn audible(&self) -> Vec<String>;
     fn set_mute(&self, id: &str, on: bool) -> bool;
@@ -128,11 +128,11 @@ pub fn recover(app: &tauri::AppHandle) {
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(not(native))]
 fn with_outputs(_: impl FnOnce(&NoOutputs)) {}
-#[cfg(not(windows))]
+#[cfg(not(native))]
 struct NoOutputs;
-#[cfg(not(windows))]
+#[cfg(not(native))]
 impl Outputs for NoOutputs {
     fn audible(&self) -> Vec<String> {
         Vec::new()
@@ -142,8 +142,11 @@ impl Outputs for NoOutputs {
     }
 }
 
-#[cfg(windows)]
+#[cfg(native)]
 use win::with_outputs;
+
+#[cfg(target_os = "macos")]
+use crate::mac::mute as win;
 
 #[cfg(windows)]
 mod win {

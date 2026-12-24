@@ -198,8 +198,11 @@ pub(crate) fn tile_pixels(img: &GrayImage, axis: Option<Axis>, span: Option<&Spa
     }
 }
 
-#[cfg(windows)]
+#[cfg(native)]
 pub(crate) use win::*;
+
+#[cfg(target_os = "macos")]
+use crate::mac::ocr as win;
 
 #[cfg(windows)]
 mod win {
@@ -466,7 +469,7 @@ mod win {
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(not(native))]
 mod other {
     //! Non-Windows builds compile (CI tooling) but have no recognizer.
     pub(crate) struct Apartment;
@@ -500,7 +503,7 @@ mod other {
         }
     }
 }
-#[cfg(not(windows))]
+#[cfg(not(native))]
 pub(crate) use other::*;
 
 #[cfg(test)]

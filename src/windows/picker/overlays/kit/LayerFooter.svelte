@@ -3,6 +3,7 @@
   // the right — a button names its own key (`<span class="key">`), so nothing is said twice. Buttons are 32 px capsules — concentric in the layer's bottom corners.
   import type { Snippet } from "svelte";
   import Kbd from "$lib/components/Kbd.svelte";
+  import { keycap } from "$lib/platform";
 
   interface Props {
     /** [keys, label] pairs. */
@@ -16,7 +17,7 @@
   {#if hints.length}
     <div class="foot__hints">
       {#each hints as [keys, label] (keys)}
-        <span class="foot__hint"><Kbd size="sm">{keys}</Kbd><span>{label}</span></span>
+        <span class="foot__hint"><Kbd size="sm">{keycap(keys)}</Kbd><span>{label}</span></span>
       {/each}
     </div>
   {/if}

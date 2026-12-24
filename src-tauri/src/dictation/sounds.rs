@@ -80,7 +80,9 @@ pub fn play(cue: Cue) {
             crate::logx::warn("dictation", "sound refused (no audio device?)");
         }
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "macos")]
+    crate::mac::sound::play(&wavs[cue as usize]);
+    #[cfg(not(native))]
     let _ = (wavs, cue);
 }
 

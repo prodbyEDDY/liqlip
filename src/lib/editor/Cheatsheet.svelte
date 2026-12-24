@@ -3,6 +3,7 @@
   // view and actions. A dialog over the editor (r28 / pad 12); Esc, `?` or a click outside
   // closes it (Esc through `editor.escape()`).
   import Ico from "$lib/components/Ico.svelte";
+  import { keycaps } from "$lib/platform";
   import Kbd from "$lib/components/Kbd.svelte";
   import { t } from "$lib/i18n/index.svelte";
   import { scrollFade } from "$lib/scrollFade";
@@ -49,7 +50,7 @@
             {#each g.rows.filter((r) => (r.window ? win : !r.overlay || !win)) as r (r.label)}
               <li class="cs__row">
                 <span class="cs__label">{t(r.label)}</span>
-                <span class="cs__keys">{#each r.keys as k, i (i)}<Kbd size="sm">{k}</Kbd>{/each}</span>
+                <span class="cs__keys">{#each keycaps(r.keys) as k, i (i)}<Kbd size="sm">{k}</Kbd>{/each}</span>
               </li>
             {/each}
           </ul>

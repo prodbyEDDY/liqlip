@@ -10,7 +10,7 @@
 //! come first — they were named to be found (§4.3).
 
 use super::write::{parse_meta, FilesBlob};
-use super::{db_err, placeholders, Store};
+use super::{db_err, placeholders, Store, LIQ_BASE};
 use crate::content::{content_hash, FILES_MAX};
 use crate::model::{
     AppInfo, Clip, ClipDetail, ClipFile, Counts, FeedQuery, Filter, Format, Kind, OcrState, Page, PerKind, StorageStats,
@@ -83,18 +83,18 @@ pub(crate) fn formats_for<'a>(kind: Kind, present: impl IntoIterator<Item = &'a 
 }
 
 pub(crate) fn thumb_url(id: i64, created_at: i64) -> String {
-    format!("http://liq.localhost/thumb/{id}?v={created_at}")
+    format!("{LIQ_BASE}/thumb/{id}?v={created_at}")
 }
 
 pub(crate) fn media_url(id: i64, created_at: i64) -> String {
-    format!("http://liq.localhost/media/{id}?v={created_at}")
+    format!("{LIQ_BASE}/media/{id}?v={created_at}")
 }
 
 /// `?v=` from the exe path: a recreated database restarts app ids, and the webview must
 /// not show a cached icon of another app.
 pub(crate) fn icon_url(app_id: i64, exe: &str) -> String {
     let v = &content_hash(Kind::Text, exe.as_bytes())[..8];
-    format!("http://liq.localhost/icon/{app_id}?v={v}")
+    format!("{LIQ_BASE}/icon/{app_id}?v={v}")
 }
 
 /// Map a [`CLIP_COLS`] row (starting at column 0) → the record and its manual places.
@@ -1138,7 +1138,7 @@ mod tests {
         assert!(apps[0].icon_url.is_none());
         t.set_app_icon(a.app_id.unwrap(), &super::super::testutil::png_bytes(8, 8)).unwrap();
         let url = t.apps_list().unwrap()[0].icon_url.clone().unwrap();
-        assert!(url.starts_with(&format!("http://liq.localhost/icon/{}?v=", a.app_id.unwrap())));
+        assert!(url.starts_with(&format!("{LIQ_BASE}/icon/{}?v=", a.app_id.unwrap())));
         t.add_image(16, 16, 4, true);
         let s = t.storage_stats().unwrap();
         assert_eq!(s.clips, 3);

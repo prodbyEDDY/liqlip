@@ -61,6 +61,14 @@ pub fn normalize_link(raw: &str) -> Option<OpenTarget> {
         return None;
     }
     let lower = s.to_ascii_lowercase();
+    // `file:///Users/me/a%20b.txt`, `file://localhost/…` — a POSIX path.
+    #[cfg(not(windows))]
+    if lower.starts_with("file:") {
+        let rest = s["file:".len()..].strip_prefix("//").unwrap_or(&s["file:".len()..]);
+        let path = percent_decode(rest.strip_prefix("localhost").unwrap_or(rest));
+        return path.starts_with('/').then(|| OpenTarget::Path(PathBuf::from(path)));
+    }
+    #[cfg(windows)]
     if lower.starts_with("file:") {
         let rest = s["file:".len()..].trim_start_matches('/');
         let path = percent_decode(rest).replace('/', "\\");
@@ -152,7 +160,9 @@ pub fn open_with(app: &AppHandle, p: &PastePayload) -> Result<(), String> {
             .map_err(|e| format!("failed: {e}"))?;
         rx.recv().map_err(|e| format!("failed: {e}"))?
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "macos")]
+    return crate::mac::open_with(app, &file);
+    #[cfg(not(native))]
     {
         let _ = file;
         Err("failed: Windows only".into())
@@ -205,6 +215,16 @@ mod tests {
         assert_eq!(normalize_link(""), None);
     }
 
+    #[cfg(not(windows))]
+    #[test]
+    fn file_urls_become_posix_paths() {
+        assert_eq!(normalize_link("file:///Users/me/My%20Doc.txt"), Some(OpenTarget::Path("/Users/me/My Doc.txt".into())));
+        assert_eq!(normalize_link("file://localhost/tmp/x"), Some(OpenTarget::Path("/tmp/x".into())));
+        assert_eq!(normalize_link("file:/tmp/x"), Some(OpenTarget::Path("/tmp/x".into())));
+        assert_eq!(normalize_link("file://server/share/x.pdf"), None, "a network share is not mounted by a link");
+    }
+
+    #[cfg(windows)]
     #[test]
     fn file_urls_become_paths() {
         assert_eq!(normalize_link("file:///C:/Users/Me/My%20Doc.txt"), Some(OpenTarget::Path("C:\\Users\\Me\\My Doc.txt".into())));

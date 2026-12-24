@@ -29,7 +29,14 @@ pub fn target_is_elevated(pid: u32) -> bool {
     is_elevated(win::process_rid(pid), win::own_rid())
 }
 
-#[cfg(not(windows))]
+/// The counterpart on a Mac: without the Accessibility permission macOS drops our keystrokes, also
+/// silently.
+#[cfg(target_os = "macos")]
+pub fn target_is_elevated(_pid: u32) -> bool {
+    !crate::mac::app::trusted()
+}
+
+#[cfg(not(native))]
 pub fn target_is_elevated(_pid: u32) -> bool {
     true
 }

@@ -5,6 +5,7 @@
 import type { TranslationKey } from "$lib/i18n/en";
 import type { IconName } from "$lib/icons";
 import type { Clip, ShotAdded, ShotAddedError } from "$lib/ipc/types";
+import { LIQ_BASE } from "$lib/platform";
 
 export const MAX_SHOTS = 4;
 
@@ -59,7 +60,7 @@ export function tempName(tempPath: string): string {
 }
 
 /** The preview of a card without a record. */
-export const tempUrl = (tempPath: string): string => `http://liq.localhost/temp/${encodeURIComponent(tempName(tempPath))}`;
+export const tempUrl = (tempPath: string): string => `${LIQ_BASE}/temp/${encodeURIComponent(tempName(tempPath))}`;
 
 /** One card per record: the clip id, else the temporary file (`clip: null`). */
 export function shotKey(p: Pick<ShotAdded, "clip" | "tempPath">): string | null {

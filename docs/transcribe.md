@@ -19,8 +19,8 @@
 `transcribe_pick` (диалог) или бросок на страницу → `add` → очередь `QUEUE` → поток `liqlip-transcribe`, один файл за раз:
 `Media::open` → куски звука 16 кГц моно → `cut::Cutter` → `engine::transcribe` → `clean` → `transcribe:changed`.
 
-- Поток живёт, пока в очереди есть работа, и на это время просит Windows не засыпать (`SetThreadExecutionState`; экран
-  гаснуть может).
+- Поток живёт, пока в очереди есть работа, и на это время просит систему не засыпать (`Awake`; экран гаснуть
+  может).
 - Окно настроек можно закрыть: по окончании файла HUD скажет «Файл расшифрован» (`transcript_ready`).
 - `engine::hold` не даёт выгрузить модель между кусками; `session::busy` — признак идущей диктовки.
 - Удаление текущего файла останавливает его после текущего куска.
@@ -32,6 +32,7 @@
 | Кто | Что |
 |---|---|
 | Symphonia + `ropus` | MP3, M4A/AAC, ALAC, FLAC, OGG (Vorbis, Opus), WAV (в том числе ADPCM), AIFF, CAF; звук из MP4, MOV, MKV, WebM, 3GP |
+| AVFoundation (macOS, `mac/media.rs`) | то, что умеет macOS: AC-3, AMR и другое. WMA и AVI на Mac не обещаем |
 | Media Foundation | WMA, WMV, AVI, MPEG-TS и всё, для чего в Windows есть кодек (AC-3 — не на каждой машине) |
 
 Тип определяется по содержимому, не по расширению. Берётся первая звуковая дорожка, каналы сводятся в моно, частота
@@ -47,7 +48,8 @@
 ## 5. Бросок файла (`drop.rs`, `src/lib/ipc/dropFiles.ts`)
 
 Drag-and-drop Tauri выключен (окна пользуются HTML-событиями), а страница не видит путей. Поэтому страница отдаёт объекты
-`File` через `chrome.webview.postMessageWithAdditionalObjects`, а Rust берёт у них `ICoreWebView2File.Path`. Без копий файла.
+`File` через `chrome.webview.postMessageWithAdditionalObjects`, а Rust берёт у них `ICoreWebView2File.Path`. Без копий файла. На Mac такого
+пути нет: страница зовёт `transcribe_drop`, а Rust читает пути с `NSPasteboard` перетаскивания (`mac/media.rs::dropped`).
 Если рантайм WebView2 этого не умеет, страница предлагает только кнопку (`canDropFiles`).
 
 ## 6. Страница (`src/windows/settings/transcribe/`)
@@ -67,7 +69,7 @@ Drag-and-drop Tauri выключен (окна пользуются HTML-соб�
 (на Windows и через Media Foundation).
 
 **Проверить вживую:** бросок файлов из Проводника, в том числе с кириллицей в пути; длинное видео целиком (скорость и память);
-диктовка посреди расшифровки; WMA и AVI; закрытое окно и HUD; отмена на середине; сохранение .srt.
+диктовка посреди расшифровки; WMA и AVI; закрытое окно и HUD; на Mac — бросок из Finder; отмена на середине; сохранение .srt.
 
 ## 8. Ограничения
 

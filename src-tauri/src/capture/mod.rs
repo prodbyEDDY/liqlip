@@ -18,18 +18,23 @@ mod apps;
 pub mod classify;
 pub mod commands;
 mod formats;
-#[cfg(windows)]
+#[cfg(native)]
 mod icons;
+#[cfg(windows)]
+mod icons_win;
 mod imaging;
 #[cfg(windows)]
 mod listener;
-mod pipeline;
+pub(crate) mod pipeline;
 pub(crate) mod secrets; // pub(crate): the import applies the same filter (FIX-01)
-mod snapshot;
+pub(crate) mod snapshot;
 mod state;
 mod textread;
 #[cfg(windows)]
 mod win32;
+#[cfg(target_os = "macos")]
+use crate::mac::capture::{self as win32, self as listener};
+#[cfg(windows)]
 pub(crate) use win32::app_name;
 
 /// The ignore-list rule — the import skips records of ignored apps by the same rule (FIX-16).
@@ -82,7 +87,7 @@ fn publish(app: &AppHandle, status: &CaptureStatus) {
 
 // ── Runtime (threads) ───────────────────────────────────────────────────────
 
-#[cfg(windows)]
+#[cfg(native)]
 mod runtime {
     use super::pipeline::{self, LoopDeps, LoopMsg, Sink, WorkItem};
     use super::snapshot::Timing;
@@ -270,9 +275,9 @@ mod runtime {
 /// `setup()` step 5: start the listener thread + capture loop + worker (needs `Store` and
 /// settings managed). Returns immediately.
 pub fn start(app: &AppHandle) {
-    #[cfg(windows)]
+    #[cfg(native)]
     runtime::start(app);
-    #[cfg(not(windows))]
+    #[cfg(not(native))]
     let _ = app;
 }
 
@@ -292,9 +297,9 @@ pub(crate) fn store_text(app: &AppHandle, text: &str, source: Option<crate::stor
             return Ok(None);
         }
     };
-    #[cfg(windows)]
+    #[cfg(native)]
     return runtime::store(app, clip, exe.as_deref()).map(Some);
-    #[cfg(not(windows))]
+    #[cfg(not(native))]
     {
         let _ = (clip, exe);
         Ok(None)
@@ -305,7 +310,7 @@ pub(crate) fn store_text(app: &AppHandle, text: &str, source: Option<crate::stor
 /// the loops. Safe to call more than once or without `start`.
 #[allow(dead_code)] // coordinator wires it into lib.rs (snippet in the W1-B report)
 pub fn stop() {
-    #[cfg(windows)]
+    #[cfg(native)]
     runtime::stop();
 }
 
@@ -321,9 +326,9 @@ pub fn mark_own_write(seq: u32) {
 /// to call [`mark_own_write`] without their own Win32 binding. 0 = unavailable.
 #[allow(dead_code)] // W1-C may use it
 pub fn clipboard_sequence() -> u32 {
-    #[cfg(windows)]
+    #[cfg(native)]
     return win32::sequence_number();
-    #[cfg(not(windows))]
+    #[cfg(not(native))]
     0
 }
 
@@ -334,13 +339,13 @@ pub fn clipboard_sequence() -> u32 {
 /// stored or logged). `Err("busy: …")` when the clipboard is held, the owner hangs or the
 /// read times out. Blocking (≤ ≈ 1.5 s) — call from the blocking pool.
 pub fn clipboard_text() -> Result<Option<String>, String> {
-    #[cfg(windows)]
+    #[cfg(native)]
     {
         static API: OnceLock<Arc<win32::Win32Clipboard>> = OnceLock::new();
         let api = API.get_or_init(|| Arc::new(win32::Win32Clipboard::new()));
         textread::current_text(api, &snapshot::Timing::default()).map_err(textread::TextError::to_command_error)
     }
-    #[cfg(not(windows))]
+    #[cfg(not(native))]
     Ok(None)
 }
 
@@ -428,20 +433,39 @@ pub fn set_collect(app: &AppHandle, value: bool) -> Result<CaptureStatus, String
 /// app the user copies from.
 #[allow(dead_code)] // W1-C calls it
 pub fn app_icon_data_url(exe: &str) -> Option<String> {
-    #[cfg(windows)]
+    #[cfg(native)]
     return icons::data_url_cached(exe);
-    #[cfg(not(windows))]
+    #[cfg(not(native))]
     {
         let _ = exe;
         None
     }
 }
 
+/// [`app_icon_data_url`], extracted now if it is not known yet. Blocking.
+#[cfg(target_os = "macos")]
+pub(crate) fn app_icon_blocking(exe: &str) -> Option<String> {
+    icons::data_url(exe)
+}
+
+#[cfg(target_os = "macos")]
+pub(crate) fn encode_png(w: u32, h: u32, rgba: &[u8]) -> Option<Vec<u8>> {
+    imaging::encode_png(w, h, rgba).ok()
+}
+
+/// The page inside an `HTML Format` payload (`StartHTML..EndHTML`).
+#[cfg(target_os = "macos")]
+pub(crate) fn html_document(cf_html: &[u8]) -> Option<Vec<u8>> {
+    formats::parse_cf_html(cf_html).map(|h| h.html.into_bytes())
+}
+
 /// Visible top-level apps (ignored-apps picker). Blocking.
 pub fn running_apps() -> Vec<RunningApp> {
     #[cfg(windows)]
     return apps::running();
-    #[cfg(not(windows))]
+    #[cfg(target_os = "macos")]
+    return crate::mac::app::list();
+    #[cfg(not(native))]
     Vec::new()
 }
 
@@ -454,7 +478,7 @@ mod tests {
         let mut s = Settings::default();
         let c = CaptureConfig::from(&s);
         assert!(c.respect_markers && c.secret_patterns);
-        assert_eq!(c.ignored_apps.len(), 4);
+        assert_eq!(c.ignored_apps.len(), if cfg!(target_os = "macos") { 5 } else { 4 });
         assert!(Kind::ALL.iter().all(|k| *c.types.get(*k)));
         s.privacy.respect_markers = false;
         s.storage.types.image = false;

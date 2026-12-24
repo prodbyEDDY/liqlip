@@ -29,7 +29,7 @@ use std::collections::VecDeque;
 use std::sync::atomic::{AtomicIsize, AtomicU64, Ordering};
 use std::sync::{mpsc, OnceLock};
 use std::time::{Duration, Instant};
-use tauri::{AppHandle, Manager, PhysicalPosition, PhysicalSize, WebviewWindow, WindowEvent};
+use tauri::{AppHandle, Manager, WebviewWindow, WindowEvent};
 use win::Hwnd;
 
 /// The webview's exit transition (`--dur-exit` 140 ms, only for a hover-opened shelf) and a
@@ -96,8 +96,7 @@ static SETTINGS_BUILD: Mutex<SettingsBuild> = Mutex::new(SettingsBuild { buildin
 
 fn hwnd_of(app: &AppHandle, label: &str) -> Hwnd {
     app.get_webview_window(label)
-        .and_then(|w| w.hwnd().ok())
-        .map(|h| h.0 as Hwnd)
+        .and_then(|w| crate::screenshot::windows::hwnd(&w))
         .unwrap_or(0)
 }
 
@@ -418,6 +417,20 @@ fn execute(app: &AppHandle, p: &Picker, fx: Effect) -> Option<Event> {
 }
 
 /// All monitors as Tauri reports them (physical rcMonitor / rcWork, effective scale).
+#[cfg(target_os = "macos")]
+fn monitors(_: &WebviewWindow) -> Vec<Mon> {
+    let rect = |r: crate::screenshot::windows::PxRect| Rect::new(r.x, r.y, r.w, r.h);
+    let mon = |s: crate::mac::geo::Screen| Mon {
+        primary: s.display.primary,
+        screen: rect(s.display.px),
+        work: rect(s.work),
+        scale: s.display.scale,
+        id: s.display.uuid,
+    };
+    crate::mac::geo::screens().into_iter().map(mon).collect()
+}
+
+#[cfg(not(target_os = "macos"))]
 fn monitors(w: &WebviewWindow) -> Vec<Mon> {
     let primary = w.primary_monitor().ok().flatten();
     w.available_monitors()
@@ -458,9 +471,11 @@ fn dock_now(app: &AppHandle, p: &Picker, w: &WebviewWindow) {
 /// tao handle WM_DPICHANGED during the first move (it rescales and may shift the window to
 /// Windows' suggested rect); the size and the second move then set the exact geometry.
 fn apply_geometry(w: &WebviewWindow, r: &Rect) {
-    let _ = w.set_position(PhysicalPosition::new(r.left, r.top));
-    let _ = w.set_size(PhysicalSize::new(r.width().max(1) as u32, r.height().max(1) as u32));
-    let _ = w.set_position(PhysicalPosition::new(r.left, r.top));
+    crate::screenshot::windows::place(w, px_rect(r));
+}
+
+fn px_rect(r: &Rect) -> crate::screenshot::windows::PxRect {
+    crate::screenshot::windows::PxRect { x: r.left, y: r.top, w: r.width(), h: r.height() }
 }
 
 /// After a show: a DPI change deferred to the first show of a hidden window is corrected.

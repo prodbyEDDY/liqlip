@@ -7,6 +7,7 @@
 <script lang="ts">
   // One table of a cheat sheet (read-only). Zebra rows are rounded like the tile's inner edge.
   import Kbd from "$lib/components/Kbd.svelte";
+  import { keycaps } from "$lib/platform";
 
   let { caption, lines }: { caption?: string; lines: KeyLine[] } = $props();
 </script>
@@ -20,7 +21,7 @@
           {#each chords as chord, i (i)}
             {#if i > 0}<span class="keys__or">/</span>{/if}
             <span class="keys__chord">
-              {#each chord as k, j (j)}
+              {#each keycaps(chord) as k, j (j)}
                 {#if j > 0}<span class="keys__plus">+</span>{/if}
                 {#if k.startsWith("@")}<span class="keys__word">{k.slice(1)}</span>{:else}<Kbd size="sm">{k}</Kbd>{/if}
               {/each}

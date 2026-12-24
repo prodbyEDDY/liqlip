@@ -6,6 +6,8 @@
 // deliberately NOT turned into tokens (a hotkey needs a real, non-modifier key).
 // Keys match PHYSICAL keys (`KeyboardEvent.code`), so the Russian layout works.
 
+import { physicalModifiers } from "$lib/platform";
+
 /**
  * Resolve the non-modifier key of a KeyboardEvent to a human-readable token the
  * Rust parser understands. Returns null for keys that can't be a hotkey (bare
@@ -90,10 +92,11 @@ export function activeModifiers(
   e: Pick<KeyboardEvent, "ctrlKey" | "altKey" | "shiftKey" | "metaKey">,
 ): string[] {
   const mods: string[] = [];
-  if (e.ctrlKey) mods.push("Ctrl");
+  const { ctrl, meta } = physicalModifiers(e);
+  if (ctrl) mods.push("Ctrl");
   if (e.altKey) mods.push("Alt");
   if (e.shiftKey) mods.push("Shift");
-  if (e.metaKey) mods.push("Super");
+  if (meta) mods.push("Super");
   return mods;
 }
 

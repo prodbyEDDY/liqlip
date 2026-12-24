@@ -217,7 +217,7 @@ impl Default for Timing {
 pub(crate) fn is_ignored(exe: &str, ignored: &[String]) -> bool {
     let full = exe.trim().replace('/', "\\").to_lowercase();
     let name = full.rsplit('\\').next().unwrap_or(&full);
-    let stem = name.strip_suffix(".exe").unwrap_or(name);
+    let stem = name.strip_suffix(".exe").or(name.strip_suffix(".app")).unwrap_or(name);
     let bare = name.len() == full.len();
     ignored.iter().any(|entry| {
         let e = entry.trim().replace('/', "\\").to_lowercase();

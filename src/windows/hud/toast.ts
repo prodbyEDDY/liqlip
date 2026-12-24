@@ -1,6 +1,7 @@
 // HUD toast logic (pure, tested in tests/hudToast.test.mjs). The Svelte view renders what
 // these functions decide; the native window is shown/hidden by Rust (`picker/hud.rs`).
 import type { HudKind, HudShow } from "$lib/ipc/types";
+import { globalKeycap, isMac } from "$lib/platform";
 
 /** How long the toast stays before its exit transition. Rust hides the native window at
  *  1.66 s (`picker/hud.rs::HIDE_AFTER`), after the exit (`--dur-exit`, 140 ms) has finished. */
@@ -72,7 +73,9 @@ export function segments(template: string): Segment[] {
  *  the paste flow ("Shift+Insert" for PuTTY/mintty, a per-app setting…) — or the default
  *  (`hud.pasteKeys`, "Ctrl+V") when there is none. */
 export function keysLabel(toast: HudShow, fallback: string): string {
-  return toast.text?.trim() || fallback;
+  const text = toast.text?.trim() || fallback;
+  // A shortcut from the settings; the paste chords come ready from Rust.
+  return isMac && toast.kind === "dictation_kept" ? text.split(/\s*\+\s*/).map(globalKeycap).join("") : text;
 }
 
 /** A new `hud:show` while the same toast is still visible only extends it (no second entry

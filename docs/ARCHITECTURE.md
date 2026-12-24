@@ -1671,6 +1671,7 @@ export interface ImportReport { imported: number; skipped: number; folders: numb
 | `dictation_key_test` | → `()` — Check the key with Anthropic (`invalid: key`, `failed: network`, …) | dictation · polish (v1.2) |
 | `dictation_polish_test` | `text: string` → `string` — Run the polish step on a sample | dictation · polish (v1.2) |
 | `transcribe_pick` | диалог аудио и видео, выбранное встаёт в очередь | transcribe ([transcribe.md](transcribe.md)) |
+| `transcribe_drop` | macOS: на страницу бросили файлы, пути знает только система | transcribe |
 | `transcribe_list` | → `Transcript[]` — все файлы с запуска приложения | transcribe |
 | `transcribe_retry` | `id: number` — ещё раз с начала | transcribe |
 | `transcribe_remove` | `id: number` — забыть файл; текущий останавливается | transcribe |
@@ -4414,3 +4415,8 @@ opener) из JS не вызывает ни одна страница — их з
   Установщик показывает полоску и сам открывает новую версию. База, настройки и модели не трогаются.
 - **Релиз:** `node scripts/release.mjs notes.txt` собирает установщик с `tauri.release.conf.json` (`createUpdaterArtifacts`; в обычной
   сборке выключено, ключ ей не нужен), рядом кладёт `.sig` и `latest.json`. Все три файла загрузить в релиз `v<версия>`.
+
+## 20. macOS (`mac/`)
+
+Отдельный документ — [`macos.md`](macos.md): слой `src-tauri/src/mac/`, `cfg(native)`, клавиши, разрешения, сборка.
+Разделы выше описывают Windows; на Mac контракт IPC, база и фронтенд те же.

@@ -1,0 +1,110 @@
+# The Mac build: tests on a real Mac and a .dmg for each architecture. Windows is ci.yml.
+#
+# The .dmg files are artifacts of every run. When a release is published they are attached to it;
+# "Run workflow" with a tag attaches them to an existing release.
+name: macOS
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Attach the .dmg files to this release (leave empty for artifacts only)
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Apple silicon, runner: macos-15, target: aarch64-apple-darwin }
+          - { name: Intel, runner: macos-15-intel, target: x86_64-apple-darwin }
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+
+      - name: Install pnpm
+        run: npm install --global pnpm@12
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # Also produces dist/, which the Tauri crate needs at compile time.
+      - name: Frontend build
+        run: pnpm build
+
+      - name: Rust toolchain
+        run: rustup toolchain install stable --profile minimal
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+          key: ${{ matrix.target }}
+
+      # The cache keeps the build script's stamp of sherpa-onnx-sys but not the libraries it
+      # downloaded: make it run again.
+      - name: Refresh the dictation library
+        working-directory: src-tauri
+        run: |
+          rm -rf target/sherpa-onnx-prebuilt
+          cargo clean -p sherpa-onnx-sys
+
+      - name: Rust tests
+        run: cargo test --manifest-path src-tauri/Cargo.toml --locked
+
+      - name: App and .dmg
+        run: pnpm tauri build --target ${{ matrix.target }} -- --locked
+
+      - name: Smoke test
+        run: sh scripts/smoke-macos.sh "src-tauri/target/${{ matrix.target }}/release/bundle" smoke
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: smoke-${{ matrix.target }}
+          path: smoke
+          if-no-files-found: ignore
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Liqlip-macOS-${{ matrix.target }}
+          path: src-tauri/target/${{ matrix.target }}/release/bundle/dmg/*.dmg
+          if-no-files-found: error
+
+  attach:
+    name: Attach to the release
+    needs: build
+    if: github.event_name == 'release' || inputs.tag
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          path: dmg
+          merge-multiple: true
+      - name: Upload
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag || github.event.release.tag_name }}
+        run: gh release upload "$TAG" dmg/*.dmg --clobber --repo "$GITHUB_REPOSITORY"

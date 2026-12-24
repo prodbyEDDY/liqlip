@@ -79,7 +79,18 @@ pub fn release_sequence(held: &[u16]) -> Vec<Key> {
     out
 }
 
+/// Keys of a chord: modifiers first, the main key last. A Mac pastes with Cmd (the "Win" VK),
+/// terminals included.
+#[cfg(target_os = "macos")]
+pub fn chord_keys(chord: PasteChord) -> &'static [u16] {
+    match chord {
+        PasteChord::CtrlV | PasteChord::ShiftInsert => &[VK_LWIN, VK_V],
+        PasteChord::CtrlShiftV => &[VK_LWIN, VK_SHIFT, VK_V],
+    }
+}
+
 /// Keys of a chord: modifiers first, the main key last.
+#[cfg(not(target_os = "macos"))]
 pub fn chord_keys(chord: PasteChord) -> &'static [u16] {
     match chord {
         PasteChord::CtrlV => &[VK_CONTROL, VK_V],
@@ -91,6 +102,9 @@ pub fn chord_keys(chord: PasteChord) -> &'static [u16] {
 /// How the chord is written for the user — the HUD's key chip ("copied — press Shift+Insert",
 /// FIX-07). Key names are the same in every UI language (the keycaps say so).
 pub fn chord_label(chord: PasteChord) -> &'static str {
+    #[cfg(target_os = "macos")]
+    return if chord == PasteChord::CtrlShiftV { "⇧⌘V" } else { "⌘V" };
+    #[cfg(not(target_os = "macos"))]
     match chord {
         PasteChord::CtrlV => "Ctrl+V",
         PasteChord::ShiftInsert => "Shift+Insert",
@@ -250,13 +264,16 @@ pub fn typed_wrapped(held: &[u16], batch: &[Typed]) -> Vec<Typed> {
     keys(release_sequence(held)).chain(batch.iter().copied()).chain(keys(restore_sequence(held))).collect()
 }
 
-#[cfg(windows)]
+#[cfg(native)]
 pub use win::{foreground_layout, held_modifiers, mask_tap, send, send_typed, wait_released};
 
 /// One tap of the mask key: press + release.
 pub fn mask_keys() -> [Key; 2] {
     [down(MASK_VK), up(MASK_VK)]
 }
+
+#[cfg(target_os = "macos")]
+use crate::mac::input as win;
 
 #[cfg(windows)]
 mod win {
@@ -392,6 +409,19 @@ mod win {
 mod tests {
     use super::*;
 
+    /// The modifier of the plain paste chord.
+    const CHORD_MOD: u16 = if cfg!(target_os = "macos") { VK_LWIN } else { VK_CONTROL };
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_mac_pastes_with_cmd() {
+        assert_eq!(chord_sequence(PasteChord::CtrlV), vec![down(VK_LWIN), down(VK_V), up(VK_V), up(VK_LWIN)]);
+        assert_eq!(chord_keys(PasteChord::ShiftInsert), [VK_LWIN, VK_V]);
+        assert_eq!(chord_cleanup(PasteChord::CtrlShiftV), vec![up(VK_LWIN), up(VK_SHIFT)]);
+        assert_eq!(chord_label(PasteChord::CtrlShiftV), "⇧⌘V");
+    }
+
+    #[cfg(not(target_os = "macos"))]
     #[test]
     fn plain_chords() {
         assert_eq!(
@@ -419,10 +449,10 @@ mod tests {
                 down(MASK_VK),
                 up(MASK_VK),
                 up(VK_LMENU),
-                down(VK_CONTROL),
+                down(CHORD_MOD),
                 down(VK_V),
                 up(VK_V),
-                up(VK_CONTROL),
+                up(CHORD_MOD),
                 down(VK_LMENU),
                 down(MASK_VK),
                 up(MASK_VK),
@@ -443,7 +473,7 @@ mod tests {
         }
         assert_eq!(state.get(&VK_LMENU), Some(&true));
         assert_eq!(state.get(&VK_LSHIFT), Some(&true));
-        assert_eq!(state.get(&VK_CONTROL), Some(&false));
+        assert_eq!(state.get(&CHORD_MOD), Some(&false));
         assert_eq!(&seq[seq.len() - 2..], &[down(MASK_VK), up(MASK_VK)]);
         // While the chord is sent, Alt and Shift are logically up (no Ctrl+Alt+Shift+V).
         let chord_at = seq.iter().position(|k| *k == down(VK_V)).unwrap();

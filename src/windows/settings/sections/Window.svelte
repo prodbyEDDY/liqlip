@@ -3,6 +3,7 @@
   // its cards, what a click and a paste do (§6 п. 4), and several items at once. The display is
   // asked only when there is a choice. Shortcuts live on the Keys page.
   import Dropdown from "$lib/components/Dropdown.svelte";
+  import { keycap } from "$lib/platform";
   import SegmentedControl from "$lib/components/SegmentedControl.svelte";
   import Toggle from "$lib/components/Toggle.svelte";
   import { t } from "$lib/i18n/index.svelte";
@@ -72,9 +73,9 @@
   ]);
   // Key names are printed on keycaps in English in both locales.
   const chords: { value: PasteChord; label: string }[] = [
-    { value: "ctrl+v", label: "Ctrl + V" },
+    { value: "ctrl+v", label: keycap("Ctrl + V") },
     { value: "shift+insert", label: "Shift + Insert" },
-    { value: "ctrl+shift+v", label: "Ctrl + Shift + V" },
+    { value: "ctrl+shift+v", label: keycap("Ctrl + Shift + V") },
   ];
 
   // ── paste keys ──

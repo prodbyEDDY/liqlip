@@ -15,12 +15,12 @@ pub(crate) mod direct;
 pub mod dragout;
 mod flow;
 pub mod focus;
-mod input;
-mod keep;
+pub(crate) mod input;
+pub(crate) mod keep;
 mod open;
 pub mod stack;
-mod uipi;
-mod writer;
+pub(crate) mod uipi;
+pub(crate) mod writer;
 
 use crate::model::{ChangeOrigin, ClipsChange, ClipsChanged, PasteChord, PasteMode, PasteOutcome, PasteReason, PasteResult};
 use crate::store::{PastePayload, Store};
@@ -42,7 +42,7 @@ pub fn init(app: &AppHandle) {
 /// key (W3-A, `hotkeys::combo::masks_release`). Tagged like every Liqlip keystroke, so the
 /// hook passes it on unseen.
 pub(crate) fn mask_modifier_release() {
-    #[cfg(windows)]
+    #[cfg(native)]
     if !input::mask_tap() {
         crate::logx::warn("paste", "mask key not inserted");
     }

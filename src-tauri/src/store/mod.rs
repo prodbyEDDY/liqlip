@@ -220,6 +220,11 @@ pub fn init(app: &AppHandle) {
     maint::start(app);
 }
 
+/// Base of the `liq` URLs the webviews get. WebView2 maps a custom scheme to
+/// `http://<scheme>.localhost`, WKWebView keeps `<scheme>://localhost` (v2.tauri.app,
+/// `register_asynchronous_uri_scheme_protocol`). The frontend's twin is `LIQ_BASE` (platform.ts).
+pub const LIQ_BASE: &str = if cfg!(target_os = "macos") { "liq://localhost" } else { "http://liq.localhost" };
+
 /// Body of the `liq` URI scheme (`http://liq.localhost/<path>`, §9.8): `/thumb/<id>`,
 /// `/media/<id>`, `/icon/<appId>` → `(mime, bytes)`; `None` → 404. `path` excludes the
 /// query (`?v=` is cache-busting only). Called on a blocking thread.

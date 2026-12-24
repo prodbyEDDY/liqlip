@@ -71,6 +71,7 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
     let state = TrayState::read(app);
     TrayIconBuilder::with_id(TRAY_ID)
         .icon(state.icon())
+        .icon_as_template(cfg!(target_os = "macos"))
         .tooltip(state.tooltip())
         .menu(&build_menu(app, &state)?)
         // Left click opens the app window; the shelf is in the menu (right click) and on its hotkey.
@@ -142,6 +143,9 @@ fn rebuild(app: &AppHandle) {
         }
         Err(e) => logx::warn("tray", &format!("menu: {e}")),
     }
+    #[cfg(target_os = "macos")]
+    let _ = tray.set_icon_with_as_template(Some(state.icon()), true);
+    #[cfg(not(target_os = "macos"))]
     let _ = tray.set_icon(Some(state.icon()));
     let _ = tray.set_tooltip(Some(state.tooltip()));
 }
@@ -465,9 +469,10 @@ fn taskbar_is_light() -> bool {
     status == ERROR_SUCCESS && data != 0
 }
 
+/// The Mac icon is a template: the menu bar colours a black glyph itself.
 #[cfg(not(windows))]
 fn taskbar_is_light() -> bool {
-    false
+    true
 }
 
 /// The pixel size Windows draws a notification-area icon at: SM_CXSMICON for the taskbar's
@@ -490,9 +495,10 @@ fn tray_icon_px() -> u32 {
     u32::try_from(px).ok().filter(|&p| p > 0).unwrap_or(16)
 }
 
+/// tray-icon draws it 18 points high on a Mac; 40 px are sharp on a Retina screen too.
 #[cfg(not(windows))]
 fn tray_icon_px() -> u32 {
-    16
+    40
 }
 
 /// A Unix-ms instant as the user's local short time ("14:30", "2:30 PM"): UTC → local time
@@ -523,7 +529,12 @@ fn local_time_label(unix_ms: i64) -> Option<String> {
     Some(String::from_utf16_lossy(&buf[..len]))
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+fn local_time_label(unix_ms: i64) -> Option<String> {
+    Some(crate::mac::locale::time_label(unix_ms))
+}
+
+#[cfg(not(native))]
 fn local_time_label(_unix_ms: i64) -> Option<String> {
     None
 }

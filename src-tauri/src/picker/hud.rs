@@ -14,7 +14,7 @@ use crate::events;
 use crate::model::{HudKind, HudShow};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
-use tauri::{AppHandle, Manager, PhysicalPosition, PhysicalSize, WebviewWindow};
+use tauri::{AppHandle, Manager, WebviewWindow};
 
 /// Visible time. The frontend starts its 140 ms exit 200 ms before (`VISIBLE_MS`, src/windows/hud).
 const HUD_MS: u64 = 1600;
@@ -52,7 +52,7 @@ pub fn show(app: &AppHandle, kind: HudKind, text: Option<String>) {
 
 fn hud_hwnd(app: &AppHandle) -> Option<win::Hwnd> {
     super::hwnds().map(|h| h.hud).filter(|&h| h != 0).or_else(|| {
-        app.get_webview_window(events::HUD).and_then(|w| w.hwnd().ok()).map(|h| h.0 as win::Hwnd)
+        app.get_webview_window(events::HUD).and_then(|w| crate::screenshot::windows::hwnd(&w))
     })
 }
 
@@ -72,9 +72,16 @@ fn show_on_main(app: &AppHandle, kind: HudKind, text: Option<String>) {
 /// Where the toast goes: under the cursor on the cursor's monitor (primary as a fallback).
 fn place(w: &WebviewWindow) -> Rect {
     let cursor = win::cursor_pos();
+    #[cfg(target_os = "macos")]
+    let (work, scale) = {
+        let mons = super::monitors(w);
+        geometry::pick_monitor(&mons, "cursor", cursor).map_or((Rect::new(0, 0, 1920, 1080), 1.0), |m| (m.work, m.scale))
+    };
+    #[cfg(not(target_os = "macos"))]
     let mon = cursor
         .and_then(|(x, y)| w.monitor_from_point(f64::from(x), f64::from(y)).ok().flatten())
         .or_else(|| w.primary_monitor().ok().flatten());
+    #[cfg(not(target_os = "macos"))]
     let (work, scale) = match &mon {
         Some(m) => {
             let wa = m.work_area();
@@ -89,7 +96,5 @@ fn place(w: &WebviewWindow) -> Rect {
 /// Same order as the shelf: position → size → position (tao handles WM_DPICHANGED on the
 /// first move; these calls do not touch tao's window flags, so the HUD stays "hidden" to tao).
 fn apply(w: &WebviewWindow, r: &Rect) {
-    let _ = w.set_position(PhysicalPosition::new(r.left, r.top));
-    let _ = w.set_size(PhysicalSize::new(r.width().max(1) as u32, r.height().max(1) as u32));
-    let _ = w.set_position(PhysicalPosition::new(r.left, r.top));
+    crate::screenshot::windows::place(w, super::px_rect(r));
 }

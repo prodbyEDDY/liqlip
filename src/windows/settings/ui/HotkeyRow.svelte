@@ -11,6 +11,7 @@
   // without Ctrl/Alt/Win, modifiers only) run before `settings_set`; conflicts with other
   // apps come back from the backend as `hotkeys.<action>: taken`.
   import { onDestroy } from "svelte";
+  import { globalKeycap } from "$lib/platform";
   import Ico from "$lib/components/Ico.svelte";
   import Kbd from "$lib/components/Kbd.svelte";
   import { startHotkeyCapture } from "$lib/hotkeyCapture";
@@ -41,7 +42,7 @@
   const label = $derived(t(hotkeyLabelKey(action)));
   const descKey = $derived(compact ? null : hotkeyDescKey(action));
   const value = $derived(settings.value?.hotkeys[action] ?? "");
-  const keys = $derived(comboKeys(value).map(display));
+  const keys = $derived(comboKeys(value).map(globalKeycap));
   const def = $derived(HOTKEY_DEFAULTS[action]);
   // A screenshot slot also hears from `shot_status` (W6-F): PrtSc held by the Snipping Tool is
   // known there at once, before any settings_set re-check reports it.
@@ -72,10 +73,6 @@
     if (rejected && !refused.includes(rejected)) refused = [...refused, rejected];
   });
 
-  /** Windows calls the Super key "Win". */
-  function display(k: string): string {
-    return k === "Super" ? "Win" : k;
-  }
 
   // Clicking anywhere else cancels a recording (the usual Windows expectation); mouse
   // buttons are never recorded here, so a click can't be a chord.
@@ -205,7 +202,7 @@
             aria-label={t("settings.hotkey.useSuggestion", { combo: comboLabel(combo) })}
             onclick={() => apply(combo)}
           >
-            {#each comboKeys(combo).map(display) as k, i (k + i)}
+            {#each comboKeys(combo).map(globalKeycap) as k, i (k + i)}
               {#if i > 0}<span class="chip__plus">+</span>{/if}<Kbd size="sm">{k}</Kbd>
             {/each}
           </button>
