@@ -9,7 +9,7 @@ annotate in place → Enter; shots live in the same feed (SPEC §9, ARCHITECTURE
 
 Lives in the workspace `C:\Coding\My Projects\LiquidTools\` next to `liquid-tools-app` (the
 source we port from — **read-only for this project**). The workspace root is not a git repo.
-Repo: `github.com/prodbyEDDY/liqlip` (open source, [MIT](LICENSE)), branch `main`.
+Repo: `github.com/prodbyEDDY/liqlip` (open source, [GPL-3.0-or-later](LICENSE)), branch `main`.
 
 ## Sources of truth — read before coding
 - [`docs/SPEC.md`](docs/SPEC.md) — what we build: every surface, key map, action, setting, state.

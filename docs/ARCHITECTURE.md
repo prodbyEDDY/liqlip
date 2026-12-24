@@ -2306,7 +2306,7 @@ UTF-16 (предел `szTip`, тест).
 |---|---|---|
 | `productName` / `version` | `Liqlip` / `1.0.0` (так же в `Cargo.toml` и `package.json`) | `app_info.version` = `package_info().version` = версия из конфига |
 | `bundle.targets` | `["nsis"]` | только `…-setup.exe` |
-| `bundle.publisher` / `copyright` | `Liqlip` / `© 2026 prodbyEDDY. MIT License.` | «Приложения» Windows, свойства exe, строка внизу окон установщика |
+| `bundle.publisher` / `copyright` | `Liqlip` / `© 2026 prodbyEDDY. GNU GPL v3.` | «Приложения» Windows, свойства exe, строка внизу окон установщика |
 | `bundle.shortDescription` / `longDescription` | EN | описание exe и пакета |
 | `nsis.installMode` | `currentUser` | без прав администратора, `%LOCALAPPDATA%\Liqlip`, ключи в HKCU |
 | `nsis.languages` | `["English", "Russian"]`, `displayLanguageSelector: false` | язык по языку системы, иначе первый (английский); строки Tauri для русского есть (`Russian.nsh`) |
@@ -2395,8 +2395,8 @@ release-сборка.
 
 ### 16.7. Лицензии
 
-**Собственная лицензия Liqlip** — MIT с 2026-11-26 (решение Eddy: открытый бесплатный проект,
-ROADMAP §11). Где: `LICENSE` в корне; его копия для окна «О Liqlip» — `public/licenses/LICENSE.txt`;
+**Собственная лицензия Liqlip** — GPL-3.0-or-later с 2026-12-24, v1.2 (решение Eddy: TinyASR под GPL
+встроен напрямую, ROADMAP §11; версии до 1.1.0 включительно — MIT). Где: `LICENSE` в корне; его копия для окна «О Liqlip» — `public/licenses/LICENSE.txt`;
 `bundle.copyright`; поле `license` в `Cargo.toml` и `package.json`. Правообладатель — `prodbyEDDY`.
 До этого v1 была проприетарной («все права защищены»).
 
