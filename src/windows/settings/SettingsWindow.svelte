@@ -130,10 +130,10 @@
     if (record) el.click();
   }
 
-  function finishOnboarding() {
+  function finishOnboarding(next: SectionKey = "general") {
     onboardingClosed = true;
     forceOnboarding = false;
-    section = "general";
+    section = next;
   }
 </script>
 
