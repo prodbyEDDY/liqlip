@@ -157,7 +157,7 @@ pub fn init(app: &AppHandle) {
     dispatch(app, Event::Init);
 }
 
-/// Open the shelf from the hotkey, the tray menu or a second instance (toggle: closes it when
+/// Open the shelf from the hotkey or the tray menu (toggle: closes it when
 /// it is open from a summon and active; a passive one is activated first — FIX-10). Never
 /// blocks; the work runs on the main thread.
 pub fn summon(app: &AppHandle) {
@@ -183,11 +183,23 @@ pub fn close(app: &AppHandle, restore_focus: bool) {
     dispatch(app, Event::Hide { restore: restore_focus });
 }
 
+/// First thing in `run()`: when Liqlip already runs, this launch (the user's click on the
+/// shortcut) holds the foreground right, and the single-instance plugin does not pass it on.
+/// Hand it to the running process, or its window would open behind the current one.
+pub fn allow_running_instance_foreground() {
+    win::allow_running_instance_foreground();
+}
+
 /// Show + activate the settings window, optionally on a section (`settings:navigate`).
 /// Closes an open shelf first (always-on-top, it would cover settings). Builds the window
 /// on demand on a worker thread if it was not pre-created (onboarding already done). Used by
-/// `settings_open`, the tray (icon click and menu) and the first-run onboarding (`setup()` step 10).
+/// `settings_open`, the tray (icon click and menu), a second launch and the first-run
+/// onboarding (`setup()` step 10). A no-op before [`init`]: a second launch can arrive while
+/// `setup()` is still building the windows, and must not build a rival `settings` window.
 pub fn show_settings(app: &AppHandle, section: Option<&str>) {
+    if PICKER.get().is_none() {
+        return;
+    }
     let section = section.map(str::to_string);
     if app.get_webview_window(events::SETTINGS).is_some() {
         present_settings(app, section, true);
