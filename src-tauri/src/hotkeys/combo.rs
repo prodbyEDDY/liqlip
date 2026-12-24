@@ -503,7 +503,8 @@ mod tests {
     #[test]
     fn screenshot_slots_follow_the_settings_order() {
         assert_eq!(FIELDS.len(), SLOTS);
-        assert_eq!(&FIELDS[4..], ["hotkeys.shotRegion", "hotkeys.shotScreen", "hotkeys.shotWindow", "hotkeys.shotRepeat", "hotkeys.shotText"]);
+        assert_eq!(&FIELDS[4..9], ["hotkeys.shotRegion", "hotkeys.shotScreen", "hotkeys.shotWindow", "hotkeys.shotRepeat", "hotkeys.shotText"]);
+        assert_eq!(FIELDS[9], "hotkeys.pastePlain");
         let mut next = hk("Alt + V", "", "", "");
         next.shot_region = "PrtSc".into();
         next.shot_screen = "Ctrl + PrtSc".into();
