@@ -90,7 +90,7 @@
   });
 
   function onScroll() {
-    view.measure();
+    view.syncScroll();
     if (shelf.pendingNew && !view.scrolled) shelf.catchUp();
     const end = view.horizontal ? box.width : box.height;
     if (feed.hasMore && view.offset + view.extent + 320 >= end) void feed.loadMore();

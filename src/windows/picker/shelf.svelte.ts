@@ -143,6 +143,8 @@ class Shelf {
   #changes: ClipsChanged[] = [];
   #own = new Map<number, number>();
   #appsAt = 0;
+  #captureSynced = false;
+  #stackSynced = false;
 
   // ── derived ──
   horizontal = $derived(
@@ -176,8 +178,14 @@ class Shelf {
       onPickerClose(() => this.#onClose()),
       onPickerLayout((l) => (this.layout = l)),
       onClipsChanged((c) => this.#onChanged(c)),
-      onCaptureStatus((s) => (this.capture = s)),
-      onStackChanged((s) => (this.stack = s)),
+      onCaptureStatus((s) => {
+        this.capture = s;
+        this.#captureSynced = true;
+      }),
+      onStackChanged((s) => {
+        this.stack = s;
+        this.#stackSynced = true;
+      }),
       onSettingsChanged((s) => this.#onSettings(s)),
     ]);
     // A cursor of another order (e.g. favoritesFirst flipped between pages) is rejected by
@@ -298,12 +306,23 @@ class Shelf {
       if (import.meta.env.DEV) console.info(`[picker] ${feed.count} cards in the DOM ${this.lastOpenMs} ms after picker:open`);
     });
     void this.refreshMeta();
-    void captureStatus()
-      .then((s) => (this.capture = s))
-      .catch(() => {});
-    void stackGet()
-      .then((s) => (this.stack = s))
-      .catch(() => {});
+    // Both capture status and paste stack are pushed live via events after initial hydration.
+    if (!this.#captureSynced) {
+      void captureStatus()
+        .then((s) => {
+          this.capture = s;
+          this.#captureSynced = true;
+        })
+        .catch(() => {});
+    }
+    if (!this.#stackSynced) {
+      void stackGet()
+        .then((s) => {
+          this.stack = s;
+          this.#stackSynced = true;
+        })
+        .catch(() => {});
+    }
   }
 
   /** Focus the search now and on the next frame: focusing in the same tick as the OS

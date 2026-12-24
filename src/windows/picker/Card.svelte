@@ -44,7 +44,7 @@
   const mark = $derived(clip?.kind === "screenshot" ? { icon: "camera" as const, label: kindLabel } : null);
   const tooltip = $derived.by(() => {
     if (!clip) return snippet!.name;
-    const parts = [app?.name ?? kindLabel, relativeTime(clip.copiedAt, Date.now(), getLocale())];
+    const parts = [app?.name ?? kindLabel, relativeTime(clip.copiedAt, shelf.clock, getLocale())];
     if (clip.copyCount > 1) parts.push(t("picker.card.copiedTimes", { n: clip.copyCount }));
     return parts.join(" · ");
   });

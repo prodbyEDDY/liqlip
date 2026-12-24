@@ -70,7 +70,9 @@ class DictationStore {
 
   private apply(p: SttModelProgress | SttModel): void {
     const before = this.states.get(p.id);
-    this.states.set(p.id, p.state);
+    // Only touch `states` when the state actually changes: 5–10 Hz download progress ticks
+    // keep `state === "downloading"` and must not re-filter/re-sort the whole 45-model catalog.
+    if (before !== p.state) this.states.set(p.id, p.state);
     this.progresses.set(p.id, { received: p.receivedBytes, size: p.sizeBytes, speed: p.bytesPerSec, error: p.error });
     if (p.state === "ready" && before !== undefined && before !== "ready") this.downloaded(p.id);
   }

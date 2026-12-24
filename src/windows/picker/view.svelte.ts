@@ -36,6 +36,14 @@ class GridView {
     this.offset = this.horizontal ? el.scrollLeft : el.scrollTop;
   }
 
+  /** Update only the scroll offset on scroll events (avoids reading clientWidth/clientHeight
+   *  and forcing synchronous layout reflow on every scroll tick; ResizeObserver keeps size fresh). */
+  syncScroll(): void {
+    const el = this.el;
+    if (!el) return;
+    this.offset = this.horizontal ? el.scrollLeft : el.scrollTop;
+  }
+
   /** Bring card `index` fully into view (instant — keyboard navigation must feel immediate). */
   reveal(index: number): void {
     const el = this.el;
