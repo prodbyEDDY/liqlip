@@ -63,6 +63,9 @@
     color: var(--color-black);
     pointer-events: none;
   }
+  .shade path {
+    transition: fill-opacity var(--dur-pop) ease;
+  }
   .hit {
     position: fixed;
     z-index: 2;

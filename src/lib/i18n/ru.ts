@@ -495,6 +495,8 @@ export const ru: Record<TranslationKey, string> = {
   "settings.hotkeys.pauseToggle": "Приостановить историю",
   "settings.hotkeys.pauseToggle.desc": "Ничего не сохраняется, пока не нажмёте ещё раз.",
   "settings.hotkeys.ignoreNext": "Не сохранять следующее копирование",
+  "settings.hotkeys.dictationLast": "Вставить последнюю диктовку",
+  "settings.hotkeys.dictationLast.desc": "Ещё раз вставит последний текст. Если диктовку прервал Esc или сбой, распознает её: запись хранится в памяти 10 минут.",
   "settings.hotkey.none": "Не задано",
   "settings.hotkey.change": "Изменить сочетание для «{action}»",
   "settings.hotkey.recording": "Нажмите новое сочетание…",
@@ -765,6 +767,8 @@ export const ru: Record<TranslationKey, string> = {
   "hud.textUnavailable": "Для распознавания текста нужен языковой пакет Windows",
   "hud.saveFailed": "Не удалось сохранить картинку",
   "hud.dictationReady": "Диктовка готова: {keys}",
+  "hud.dictationKept": "Диктовка цела, вернуть: {keys}",
+  "hud.dictationNone": "Диктовок пока не было",
   "hud.pasteKeys": "Ctrl+V",
 
   // --- editor.* (W6-C) ---
@@ -1315,7 +1319,7 @@ export const ru: Record<TranslationKey, string> = {
   "settings.dict.removeFillers": "Убирать «э-э» и «ммм»",
   "settings.dict.removeFillers.desc": "Остальное останется, как сказано.",
   "settings.dict.voiceCommands": "Голосовые команды",
-  "settings.dict.voiceCommands.desc": "Скажите «новая строка» или «новый абзац».",
+  "settings.dict.voiceCommands.desc": "Скажите «новая строка» или «новый абзац». «Нажми энтер» в конце, после паузы, отправит сообщение.",
   "settings.dict.replacements": "Замены",
   "settings.dict.replacements.desc": "Когда слово слышится неверно или короткая фраза заменяет длинную.",
   "settings.dict.replacements.empty": "Например: «моя почта» → ваш адрес электронной почты.",
@@ -1399,6 +1403,10 @@ export const ru: Record<TranslationKey, string> = {
   "settings.dict.claude.preset.translate.desc": "Говорите на своём языке, получаете текст на другом.",
   "settings.dict.claude.preset.custom": "Свои указания",
   "settings.dict.claude.preset.custom.desc": "Claude сделает только то, что вы напишете ниже.",
+  "settings.dict.claude.apps": "Свой стиль для приложений",
+  "settings.dict.claude.apps.desc": "Например, «Сообщение» для Telegram, «Деловой стиль» для почты. Остальные приложения берут стиль, выбранный выше.",
+  "settings.dict.claude.apps.off": "Без Claude",
+  "settings.dict.claude.apps.style": "Стиль для {app}",
   "settings.dict.claude.translateTo": "Перевести на",
   "settings.dict.claude.prompt": "Дополнительные указания",
   "settings.dict.claude.prompt.desc": "Необязательно. Добавляются к выбранному стилю.",
@@ -1492,7 +1500,7 @@ export const ru: Record<TranslationKey, string> = {
   "onboarding.clipboard.desc": "Тексты, ссылки, картинки и файлы сохраняются, и одно сочетание возвращает их обратно.",
   "onboarding.clipboard.how1": "Копируйте как обычно, через Ctrl + C.",
   "onboarding.clipboard.how2": "Нажмите {keys} там, куда хотите вставить.",
-  "onboarding.clipboard.how2.tray": "Откройте Liqlip значком в трее.",
+  "onboarding.clipboard.how2.tray": "Нажмите правой кнопкой на значок Liqlip в трее и выберите «История буфера обмена».",
   "onboarding.clipboard.how3": "Выберите карточку или начните печатать для поиска и нажмите Enter.",
   "onboarding.clipboard.private": "История остаётся на этом компьютере. Пароли из менеджеров паролей и номера карт не сохраняются.",
   "onboarding.dict.background": "Можно заканчивать: диктовка включится сама, как только модель скачается.",
@@ -1611,4 +1619,15 @@ export const ru: Record<TranslationKey, string> = {
   "editor.actions.more": "Другие действия",
   "editor.v12.done.hint": "Сохранить правки и закрыть",
   // <<< screenshot editor round v1.2
+
+  // >>> screenshot round v1.3: capture.v13.*, editor.v13.*, shots.v13.*
+  "capture.v13.size.hint": "Щёлкните, чтобы задать точный размер",
+  "capture.v13.size.title": "Точный размер",
+  "capture.v13.size.width": "Ширина, px",
+  "capture.v13.size.height": "Высота, px",
+  "capture.v13.size.ratio": "Пропорции",
+  "editor.v13.keys.wheel": "Колесо: толщина",
+  "shots.v13.folder": "В папке",
+  "shots.v13.closeAll": "Закрыть · Shift — все",
+  // <<< screenshot round v1.3
 };

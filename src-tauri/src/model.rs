@@ -544,6 +544,10 @@ pub struct HotkeySettings {
     /// copy text from the screen (OCR) — `""`
     #[serde(default)]
     pub shot_text: String,
+    /// insert the last dictation again, or bring back a cancelled one — `"Alt + Shift + Z"`;
+    /// bound only while dictation is on
+    #[serde(default = "crate::settings::default_dictation_last")]
+    pub dictation_last: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -1009,6 +1013,11 @@ pub enum HudKind {
     /// v1.2 (additive): dictation got its model and is on; `text` = the first trigger. Shown when
     /// the settings window, which says the same, is closed by then.
     DictationReady,
+    /// Additive: a cancelled or failed dictation is kept for a while; `text` = the chord that
+    /// brings it back.
+    DictationKept,
+    /// Additive: "insert the last dictation" with nothing dictated yet.
+    DictationNone,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -1356,6 +1365,18 @@ pub struct PolishSettings {
     pub timeout_sec: u32,
     /// shorter dictations skip the cloud — 4
     pub min_words: u32,
+    /// apps with a preset of their own
+    pub apps: Vec<AppPreset>,
+}
+
+/// What Claude does with a text dictated into one app.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AppPreset {
+    /// file name, `"telegram.exe"`
+    pub exe: String,
+    /// `null` = without Claude
+    pub preset: Option<PolishPreset>,
 }
 
 /// `settings.dictation` (v1.2, additive).
@@ -1740,6 +1761,8 @@ mod tests {
         round_trip(&HudKind::SaveFailed, json!("save_failed"));
         round_trip(&HudKind::CopyFailed, json!("copy_failed"));
         round_trip(&HudKind::DictationReady, json!("dictation_ready"));
+        round_trip(&HudKind::DictationKept, json!("dictation_kept"));
+        round_trip(&AppPreset { exe: "putty.exe".into(), preset: None }, json!({ "exe": "putty.exe", "preset": null }));
         round_trip(&PathKind::Shots, json!("shots"));
         round_trip(&WindowsSettingsPage::Keyboard, json!("keyboard"));
         round_trip(&ShotAfterCapture::None, json!("none"));

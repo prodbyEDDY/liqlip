@@ -97,8 +97,8 @@ Tools: ленивый `.build()` из синхронной команды/хот
 
 | Окно | Свойства | Кто показывает |
 |---|---|---|
-| `picker` | прозрачное, без рамки, always-on-top, skip-taskbar, не в Alt+Tab (`WS_EX_TOOLWINDOW`), `disable_drag_drop_handler`, размер по расположению + прозрачное поле `BLEED` под тень | хоткей, трей, наведение на край |
-| `settings` | обычное окно Windows: системный заголовок, `decorations: true`, мин. 720×520, запоминает размер/позицию (`settings.json` → `window`), **CloseRequested → hide**, а не уничтожение; при `onboardingDone == true` строится лениво на рабочем потоке при первом открытии сразу с `?section=…` (`SETTINGS_HWND` обновляется динамически) | трей, `Ctrl+,` в шелфе, онбординг при первом запуске |
+| `picker` | прозрачное, без рамки, always-on-top, skip-taskbar, не в Alt+Tab (`WS_EX_TOOLWINDOW`), `disable_drag_drop_handler`, размер по расположению + прозрачное поле `BLEED` под тень | хоткей, меню трея, наведение на край |
+| `settings` | обычное окно Windows: системный заголовок, `decorations: true`, мин. 720×520, запоминает размер/позицию (`settings.json` → `window`), **CloseRequested → hide**, а не уничтожение; при `onboardingDone == true` строится лениво на рабочем потоке при первом открытии сразу с `?section=…` (`SETTINGS_HWND` обновляется динамически) | трей (клик по иконке, «Открыть Liqlip», «Настройки…»), `Ctrl+,` в шелфе, онбординг при первом запуске |
 | `hud` | прозрачное, без рамки, always-on-top, skip-taskbar, **неактивируемое** (`WS_EX_NOACTIVATE`), click-through, ~320×56 | Rust: `hud::show(kind, text)` у курсора, автоскрытие 1.6 с |
 | `capture` (W5) | оверлей захвата: прозрачное, без рамки, always-on-top, skip-taskbar, focusable, `shadow(false)`, `disable_drag_drop_handler`, `WDA_EXCLUDEFROMCAPTURE`; заранее размер основного монитора | сессия скриншота (W6-A, §18.3) |
 
@@ -131,7 +131,7 @@ Alt+Tab, а tao пересчитывает `GWL_EXSTYLE` из своих фла�
 ## 3. Порядок `setup()`
 
 1. `logx::init` (файл с ротацией в `%APPDATA%\com.liqlip.app\logs\`).
-2. Плагины: `single-instance` (второй запуск → показать шелф; `--capture [mode]` → захват, §18.3), `autostart`, `dialog`, `opener`. Все окна — с одними аргументами WebView2 (§18.2, INT-5) и защитой навигации (§18.2, W7-R2).
+2. Плагины: `single-instance` (второй запуск → окно приложения, `picker::show_settings(app, None)`; до плагинов второй процесс отдаёт первому право на foreground — `AllowSetForegroundWindow`, сам плагин этого не делает; `--capture [mode]` → захват, §18.3), `autostart`, `dialog`, `opener`. Все окна — с одними аргументами WebView2 (§18.2, INT-5) и защитой навигации (§18.2, W7-R2).
 3. `settings::load` (+ миграция версии) → `manage`.
 4. `store::open` (миграции схемы, WAL) → `manage`. **До создания любого окна** (окна шлют IPC сразу).
 5. `capture::start` (listener-поток) · `paste::init` · `ocr::start` (W2) · W5:
@@ -1163,7 +1163,7 @@ v1.2), снимается, и берётся следующий — раньше
   состоянии (панель за краем); опрос следит за краем. Только для краёв и при `hoverOpen`.
 - **Хоткей при открытом hover-шелфе** не закрывает, а апгрейдит до `Summon` с активацией
   (пользователь хочет клавиатуру) и шлёт второй `picker:open {mode:'summon'}`.
-- **Повтор хоткея (клик по трею, второй экземпляр) при пассивном summon-шелфе** (W4, FIX-10; Windows
+- **Повтор хоткея (пункт меню трея) при пассивном summon-шелфе** (W4, FIX-10; Windows
   отказал в активации или фокус ушёл при keepOpen-вставке / drag-out) тоже не закрывает: тот же путь,
   что апгрейд hover — `CaptureTarget` → `ShowActive` (после `WM_HOTKEY` / клика по трею процесс получил
   последний ввод и вправе взять foreground) → второй `picker:open {mode:'summon', interactive:true}`;
@@ -1185,7 +1185,7 @@ v1.2), снимается, и берётся следующий — раньше
 - Право на foreground: «The calling process received the last input event» — после `WM_HOTKEY`,
   клика по иконке трея, выбора пункта меню. **Ничего не форсируем**: без `AttachThreadInput`, без
   `SPI_SETFOREGROUNDLOCKTIMEOUT`, без инъекции Alt (tao `set_focus` делает Alt-трюк — шелф его не
-  вызывает). Отказ Windows (например, второй экземпляр из ярлыка — права у него, а не у нас) → шелф
+  вызывает). Отказ Windows → шелф
   открывается пассивным (`interactive:false`); клик по нему активирует окно (`Focused(true)` →
   interactive), клик в поиск → `picker_make_interactive`.
 - **Возврат фокуса** (`RestoreFocus`): `SetForegroundWindow(запомненное окно)`, только если шелф ещё
@@ -1314,7 +1314,7 @@ Esc-перехвата, кнопок мыши, «голых» модификат
 ```rust
 enum HotkeyAction { Summon, StackNext, PauseToggle, IgnoreNext,                  // слоты = поля hotkeys.* по порядку
                     ShotRegion, ShotScreen, ShotWindow, ShotRepeat, ShotText }   // W6-A
-// combo::SLOTS = 9, Slots<T> = [T; SLOTS], combo::FIELDS — "hotkeys.summon" … "hotkeys.shotText"
+// combo::SLOTS = 10 (десятый — hotkeys.dictationLast), Slots<T> = [T; SLOTS], combo::FIELDS — "hotkeys.summon" … "hotkeys.shotText"
 ```
 
 - **Нотация** `"Alt + V"` (модификаторы Ctrl · Alt · Shift · Super, затем одна клавиша) ⇄ VK-коды
@@ -1485,7 +1485,8 @@ export interface Settings {
     pasteKeys: { exe: string; chord: 'ctrl+v' | 'shift+insert' | 'ctrl+shift+v' }[];
   };
   hotkeys: { summon: string; stackNext: string; pauseToggle: string; ignoreNext: string;   // "" = не задан
-             shotRegion: string; shotScreen: string; shotWindow: string; shotRepeat: string; shotText: string }; // W5
+             shotRegion: string; shotScreen: string; shotWindow: string; shotRepeat: string; shotText: string; // W5
+             dictationLast: string }; // «вставить последнюю диктовку»; привязано, только пока диктовка включена
   storage: { retention: '1d' | '1w' | '1m' | '3m' | '6m' | '1y' | 'forever';
              maxEntries: number; maxSizeMb: number;          // 0 = без ограничения
              types: Record<Kind, boolean> };                 // + screenshot (W5)
@@ -1603,7 +1604,7 @@ export interface ImportReport { imported: number; skipped: number; folders: numb
 | `dictation_state` | → `DictationState` — Current phase (the overlay and settings ask on load) | dictation · session (v1.2) |
 | `dictation_toggle` | → `()` — Start / stop, as a toggle trigger does | dictation · session (v1.2) |
 | `dictation_cancel` | → `()` — Drop the current dictation | dictation · session (v1.2) |
-| `dictation_repeat_last` | → `()` — Insert the last dictated text again | dictation · session (v1.2) |
+| `dictation_repeat_last` | → `()` — Insert the last dictated text again, or bring back a cancelled dictation (dictation.md §3.8) | dictation · session (v1.2) |
 | `dictation_try_start` | → `()` — "Try it": record without inserting | dictation · session (v1.2) |
 | `dictation_try_stop` | → `DictationResult` — Finish "try it" and return the text | dictation · session (v1.2) |
 | `dictation_mics` | → `MicInfo[]` — Input devices | dictation · audio (v1.2) |
@@ -1642,7 +1643,7 @@ export interface ImportReport { imported: number; skipped: number; folders: numb
 | `settings:changed` ⚑ | `Settings` | settings → все |
 | `settings:navigate` | `{ section: string }` | picker (`settings_open`) → settings |
 | `hotkeys:captured` | `{ combo: string }` | hotkeys → settings |
-| `hud:show` | `{ kind: 'copied'\|'stack_empty'\|'paused'\|'elevated'\|'resumed'\|'skip_next'\|'countdown'\|'shot_failed'\|'text_copied'\|'text_empty'\|'text_unavailable'\|'save_failed'\|'copy_failed'\|'dictation_ready'; text?: string }` (`resumed`/`skip_next` — W1-D, аддитивно; `text` — подпись чипа сочетания `{keys}`, напр. «Shift+Insert», W2-F; нет — «Ctrl+V»; W5: `countdown` — `text` = оставшиеся секунды в том же чипе, `shot_failed` / `text_copied` / `text_empty` — §18.3–18.4; INT-5: `text_unavailable` — «Текст с экрана» без языковых пакетов OCR; W8-A: `save_failed` — «Сохранить как…» из шелфа не записал файл, шелф к этому моменту спрятан; v1.2: `copy_failed` — буфер не принял снимок; `dictation_ready` — диктовка включилась после скачивания при закрытых настройках, `text` = первая клавиша запуска) | picker/paste/hotkeys/screenshot → hud |
+| `hud:show` | `{ kind: 'copied'\|'stack_empty'\|'paused'\|'elevated'\|'resumed'\|'skip_next'\|'countdown'\|'shot_failed'\|'text_copied'\|'text_empty'\|'text_unavailable'\|'save_failed'\|'copy_failed'\|'dictation_ready'\|'dictation_kept'\|'dictation_none'; text?: string }` (`resumed`/`skip_next` — W1-D, аддитивно; `text` — подпись чипа сочетания `{keys}`, напр. «Shift+Insert», W2-F; нет — «Ctrl+V»; W5: `countdown` — `text` = оставшиеся секунды в том же чипе, `shot_failed` / `text_copied` / `text_empty` — §18.3–18.4; INT-5: `text_unavailable` — «Текст с экрана» без языковых пакетов OCR; W8-A: `save_failed` — «Сохранить как…» из шелфа не записал файл, шелф к этому моменту спрятан; v1.2: `copy_failed` — буфер не принял снимок; `dictation_ready` — диктовка включилась после скачивания при закрытых настройках, `text` = первая клавиша запуска) | picker/paste/hotkeys/screenshot → hud |
 | `update:progress` | `UpdateProgress` | update → settings (1.2.1) |
 | `ocr:progress` | `{ done: number; total: number }` | ocr → settings |
 | `import:progress` | `{ phase: string; done: number; total: number }` | import → settings |
@@ -2211,9 +2212,9 @@ pub mod stack {
 
 ```rust
 pub fn init(app: &AppHandle);                          // после создания окон: subscribe(picker.*), hover-поллер
-pub fn summon(app: &AppHandle);                        // ← хоткей, трей, single-instance (повтор = закрыть)
+pub fn summon(app: &AppHandle);                        // ← хоткей, меню трея (повтор = закрыть)
 pub fn hide_now(app: &AppHandle);                      // ← paste: мгновенно, БЕЗ возврата фокуса
-pub fn show_settings(app: &AppHandle, section: Option<&str>); // ← settings_open, трей, онбординг (setup шаг 10)
+pub fn show_settings(app: &AppHandle, section: Option<&str>); // ← settings_open, трей, single-instance, онбординг (setup шаг 10)
 pub mod hud { pub fn show(app: &AppHandle, kind: HudKind, text: Option<String>); } // ← paste, хоткеи
 pub fn on_page_load(app: &AppHandle, label: &str);     // W1-D, аддитивно: ← lib.rs Builder::on_page_load (повтор layout/open)
 pub fn close(app: &AppHandle, restore_focus: bool);    // W3-A, аддитивно: ← paste (копия без цели), picker_hide — закрытие как Esc
@@ -2338,6 +2339,10 @@ PNG ближайшего размера не меньше нужного; обо
 `i18n_native` (`TrayTooltipPausedUntil`, `TrayTooltipSkipNext`); самая длинная подсказка < 128
 UTF-16 (предел `szTip`, тест).
 
+**Клик.** Левая кнопка (отпускание) и пункт «Открыть Liqlip» — `picker::show_settings(app, None)`:
+окно приложения на последнем разделе, повторный клик выводит его вперёд, а не прячет. Шелф —
+пункт «История буфера обмена» (`clipboard`, справа сочетание `hotkeys.summon`) и «Очередь: N».
+
 **Меню** сверено со SPEC §5. «Пропустить следующее копирование» — check-пункт Tauri
 (`CheckMenuItem`, FIX-05): отмечен, пока пропуск взведён (`CaptureStatus.ignoreNext`); клик по
 отмеченному снимает пропуск (`capture::cancel_ignore_next`), по неотмеченному — взводит. muda сам
@@ -2345,10 +2350,10 @@ UTF-16 (предел `szTip`, тест).
 принимается по текущему статусу, а не по увиденной галочке. Когда пропуск срабатывает (захват
 тратит его) или снимается, `capture` зовёт `publish` → `tray::refresh` — отметка исчезает.
 
-**Скриншоты** (W6-A, SPEC §9.8 + пункты «трей» из §9.1), сразу после «Открыть Liqlip»: «Снимок
+**Скриншоты** (W6-A, SPEC §9.8 + пункты «трей» из §9.1), сразу после «Истории буфера обмена»: «Снимок
 области» · «Снимок экрана» · «Снимок активного окна» · «Повторить прошлую область» · «Снимок с
 задержкой ▸ 3 / 5 / 10 с» (область после отсчёта) · «Скопировать текст с экрана». Справа — сочетание из
-`hotkeys.shot*` (через таб, как у «Открыть»; не задано — без подсказки). Клик (главный поток) →
+`hotkeys.shot*` (через таб, как у «Истории буфера обмена»; не задано — без подсказки). Клик (главный поток) →
 короткий поток ждёт 250 мс, пока меню растворится (иначе оно попадёт в кадр), и зовёт
 `screenshot::shot_capture { mode, delay }`. Ключи `i18n_native::TrayShot*`. Меню перестраивается при
 смене любого хоткея (`old.hotkeys != new.hotkeys`).
@@ -3035,7 +3040,7 @@ synchronous command or event handlers»; у `build` своего раздела 
   `not_found: session`.
 - **`liqlip --capture [region|screen|window|repeat|text]`** (и `--capture=<mode>`): разбор
   `session::capture_arg` (тест), запуск `screenshot::handle_args` → `session::handle_args` в колбэке
-  single-instance (`lib.rs`, INT-5): `--capture` есть — захват, иначе — шелф (`picker::summon`). W7-R2: и
+  single-instance (`lib.rs`, INT-5): `--capture` есть — захват, иначе — окно приложения (`picker::show_settings`). W7-R2: и
   когда `liqlip --capture` **запускает** приложение (шаг 11 `setup()`, §3) — раньше первый экземпляр свои
   аргументы не читал, и привязка `liqlip --capture` (AutoHotkey, Stream Deck) при холодном старте только
   запускала Liqlip.
@@ -3566,6 +3571,13 @@ wholeWindow)`), `geometry.ts` (два пространства — px кадра
 `editorStub.ts` + `stub/` и свой `frameDoc.ts` удалены: документ коммита — `frameDoc` редактора,
 пустой документ — `emptyDoc` редактора).
 
+**v1.3 (2026-12-24, браузер на моке, нативно не запускалось).** `magnet.ts` — прилипание: `magnet(windows, p, reach, frame)`
+ловит по каждой оси ближайшую границу, пиксель которой у курсора лежит сверху (z-порядок `session.windows`, вложенные панели);
+`magnetHandle` — то же для ручки, только по её осям. Порог `MAGNET = 5` px окна. `Sizer.svelte` + `sizeTo` / `ratioTo` /
+`placeSizer` — точный размер с чипа (жест `move` с `chip: true`, не ставший драгом); его `Esc` — первая ступень лестницы.
+Колесо на этапе 2 — `setProp('size')` редактора. Подсветка этапа 1 — `Tween` (140 мс, конечный, без цикла); `byKey` — последний ввод с клавиатуры:
+движение и переходы затемнения и панели выключены. Затемнение вокруг рамки — 42 %. Тесты — `tests/captureMagnet.test.mjs`.
+
 **Сессия.** На монтировании — подписки `shot:session` и `shot:end`, затем `shot_session()`; оба пути
 идемпотентны (`sessionChange`): другой `id` — новая сессия (сброс всего, `createEditorState()`,
 `ocr_status` для кнопки «Текст», `shot_stage(id, 'select')` — ниже); тот же `id` на этапе 1 — сессия переехала
@@ -3930,6 +3942,10 @@ INT-5: одна на оверлей, QAO, окно редактора и мен�
 
 - **v1.2 (V12-20)**: капсула инструментов и × — `raised` + `--shadow-over` (были ink), как панель редактора; таймер — линия
   2 px в нижней кромке карточки, а не плашка поверх снимка; подпись и тост — в 12 px от низа.
+- **v1.3**: «Копировать» и «Сохранить» / «В папке» — капсулы 32 px со словами в середине, остальное — капсула иконок 36 px внизу; подпись — в
+  ряду ×. Пока виден тост, иконки уступают ему место. При ошибке сохранения всё собирается в один ряд иконок над плашкой.
+  `qao.dismissAll()` (`Shift` + ×) не закрывает карточку, которая ещё работает; средняя кнопка — `close`. Обучающая подпись
+  гаснет после первого перетаскивания или правки (`localStorage["liqlip.shots.learned"]`).
 
 #### 18.8.2. Фронт закреплённого окна — как сделано (W6-E)
 

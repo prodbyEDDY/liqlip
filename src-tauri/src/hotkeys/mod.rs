@@ -16,7 +16,7 @@ use crate::mac::hotkeys as native;
 #[cfg(windows)]
 mod native;
 
-use crate::model::{HotkeySettings, HudKind, SettingsError, SettingsErrorCode, ShotMode};
+use crate::model::{HotkeySettings, HudKind, Settings, SettingsError, SettingsErrorCode, ShotMode};
 use combo::SLOTS;
 use crate::{capture, events, logx, paste, picker};
 use parking_lot::Mutex;
@@ -42,6 +42,8 @@ pub enum HotkeyAction {
     ShotWindow,
     ShotRepeat,
     ShotText,
+    /// `dictation::session::repeat_last`
+    DictationLast,
 }
 
 /// Slot order = `combo::FIELDS` order.
@@ -55,7 +57,17 @@ pub(crate) const ACTIONS: [HotkeyAction; SLOTS] = [
     HotkeyAction::ShotWindow,
     HotkeyAction::ShotRepeat,
     HotkeyAction::ShotText,
+    HotkeyAction::DictationLast,
 ];
+
+/// The hotkeys to bind: a chord of a function that is switched off belongs to other apps.
+pub fn active(s: &Settings) -> HotkeySettings {
+    let mut h = s.hotkeys.clone();
+    if !s.dictation.enabled {
+        h.dictation_last.clear();
+    }
+    h
+}
 
 /// The capture mode of a screenshot action.
 fn shot_mode(action: HotkeyAction) -> Option<ShotMode> {
@@ -166,6 +178,8 @@ fn run_action(app: &AppHandle, action: HotkeyAction) {
             Ok(_) => {}
             Err(e) => logx::warn("hotkeys", &format!("ignore next: {e}")),
         },
+        // Blocking: this is the action's own thread.
+        HotkeyAction::DictationLast => crate::dictation::session::repeat_last(app),
         // The screenshot module's command entry (it returns at once: the capture runs on its
         // own thread). This is the action's own thread, not an async-runtime worker, so
         // `block_on` is allowed here.
@@ -184,7 +198,7 @@ fn run_action(app: &AppHandle, action: HotkeyAction) {
 /// (after one retry). For `shot_status` (W6-B filters the `hotkeys.shot*` fields). Blocking
 /// (a registrar round trip, ≤ 2 s) — call from a worker.
 pub(crate) fn current_errors(app: &AppHandle) -> Vec<SettingsError> {
-    let h = crate::settings::get(app).hotkeys;
+    let h = active(&crate::settings::get(app));
     let (_, parse_errs) = combo::desired(&h, &h);
     to_errors(&merge(parse_errs, native_status()))
 }
@@ -396,6 +410,15 @@ mod tests {
     }
 
     #[test]
+    fn a_chord_of_switched_off_dictation_is_not_taken_from_other_apps() {
+        let mut s = Settings::default();
+        assert_eq!(active(&s).dictation_last, "");
+        assert_eq!(active(&s).summon, s.hotkeys.summon);
+        s.dictation.enabled = true;
+        assert_eq!(active(&s), s.hotkeys);
+    }
+
+    #[test]
     fn slots_match_fields() {
         assert_eq!(ACTIONS.len(), combo::FIELDS.len());
         assert_eq!(ACTIONS[0], HotkeyAction::Summon);
@@ -403,7 +426,8 @@ mod tests {
         // W6-A: each screenshot slot fires its own capture mode.
         let modes: Vec<Option<ShotMode>> = ACTIONS.iter().map(|a| shot_mode(*a)).collect();
         assert_eq!(&modes[..4], [None; 4]);
-        assert_eq!(&modes[4..], [Some(ShotMode::Region), Some(ShotMode::Screen), Some(ShotMode::Window), Some(ShotMode::Repeat), Some(ShotMode::Text)]);
+        assert_eq!(&modes[4..9], [Some(ShotMode::Region), Some(ShotMode::Screen), Some(ShotMode::Window), Some(ShotMode::Repeat), Some(ShotMode::Text)]);
+        assert_eq!((ACTIONS[9], combo::FIELDS[9]), (HotkeyAction::DictationLast, "hotkeys.dictationLast"));
         assert_eq!(combo::FIELDS[4], "hotkeys.shotRegion");
     }
 }
