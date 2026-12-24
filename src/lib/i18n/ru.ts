@@ -1492,7 +1492,7 @@ export const ru: Record<TranslationKey, string> = {
   "onboarding.clipboard.desc": "Тексты, ссылки, картинки и файлы сохраняются, и одно сочетание возвращает их обратно.",
   "onboarding.clipboard.how1": "Копируйте как обычно, через Ctrl + C.",
   "onboarding.clipboard.how2": "Нажмите {keys} там, куда хотите вставить.",
-  "onboarding.clipboard.how2.tray": "Откройте Liqlip значком в трее.",
+  "onboarding.clipboard.how2.tray": "Нажмите правой кнопкой на значок Liqlip в трее и выберите «История буфера обмена».",
   "onboarding.clipboard.how3": "Выберите карточку или начните печатать для поиска и нажмите Enter.",
   "onboarding.clipboard.private": "История остаётся на этом компьютере. Пароли из менеджеров паролей и номера карт не сохраняются.",
   "onboarding.dict.background": "Можно заканчивать: диктовка включится сама, как только модель скачается.",
