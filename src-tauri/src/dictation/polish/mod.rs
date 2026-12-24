@@ -31,13 +31,11 @@ pub struct PolishOutcome {
 /// Local rules only (fillers, voice commands, punctuation/capitals switches, replacements).
 /// Pure; also applied to live segments. Line breaks at the edges are kept (a segment may be
 /// just "new line"), spaces at the edges are not.
-#[allow(dead_code)] // called by `session`
 pub fn local(text: &str, settings: &DictationSettings) -> String {
     rules::finish(&rules::prepare(text, settings), settings, true)
 }
 
 /// Will [`run`] call the cloud for this text? (drives the `polishing` phase)
-#[allow(dead_code)] // called by `session`
 pub fn uses_cloud(app: &AppHandle, text: &str, settings: &DictationSettings) -> bool {
     settings.polish.enabled
         && text.chars().count() <= MAX_CLOUD_CHARS
@@ -47,14 +45,12 @@ pub fn uses_cloud(app: &AppHandle, text: &str, settings: &DictationSettings) -> 
 
 /// Blocking: local rules, then Claude when enabled. Never fails: falls back to the local text.
 /// `cancelled` is polled so Escape does not wait for the network.
-#[allow(dead_code)] // called by `session`
 pub fn run(app: &AppHandle, text: &str, settings: &DictationSettings, cancelled: &dyn Fn() -> bool) -> PolishOutcome {
     run_with(anthropic::api, || key::get(app), text, settings, cancelled)
 }
 
 /// Open the connection to Anthropic while the user is still speaking. Returns at once; does
 /// nothing when polish is off or no key is saved, or when it ran within the last minute.
-#[allow(dead_code)] // called by `session`
 pub fn prewarm(app: &AppHandle) {
     if !settings::get(app).dictation.polish.enabled {
         return;

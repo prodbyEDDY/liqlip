@@ -380,6 +380,7 @@ impl Hub {
         });
         self.takes.lock().insert(id, take.clone());
         self.recording.store(id, Ordering::Release);
+        polish::prewarm(&self.app);
         self.spawn(&take, "mic", move |hub, take| {
             audio::stop_test();
             let listener = Listener::new(hub, take.clone(), streaming.then_some(feed_tx), silence_ms);
@@ -556,6 +557,8 @@ fn tone_filter(take: &Take) -> ToneFilter {
 }
 
 fn close(hub: &'static Hub, take: &Arc<Take>) {
+    // After a long dictation the warm connection may be gone (does nothing within a minute).
+    polish::prewarm(&hub.app);
     if !take.lost.load(Ordering::Acquire) {
         std::thread::sleep(TAIL);
     }
