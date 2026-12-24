@@ -299,3 +299,14 @@ test("Snipping Tool warning only while a screenshot slot is bare PrtSc", () => {
   assert.equal(L.snippingConflict(true, { ...HK9, shotRegion: "", shotText: "PrtSc" }), true);
   assert.equal(L.snippingConflict(true, null), false);
 });
+
+test("a tighter storage limit is told from a looser one (the first asks before deleting)", () => {
+  const ms = L.retentionMs;
+  assert.equal(L.isStricter(ms("forever"), ms("1y")), true);
+  assert.equal(L.isStricter(ms("1w"), ms("1d")), true);
+  assert.equal(L.isStricter(ms("1d"), ms("1w")), false);
+  assert.equal(L.isStricter(ms("1y"), ms("forever")), false);
+  assert.equal(L.isStricter(ms("1m"), ms("1m")), false);
+  assert.equal(L.isStricter(0, 5000), true, "0 = unlimited");
+  assert.equal(L.isStricter(5000, 0), false);
+});

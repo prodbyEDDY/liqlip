@@ -245,6 +245,41 @@ pub(crate) fn fts_quote(term: &str) -> String {
     format!("\"{}\"", term.replace('"', "\"\""))
 }
 
+/// Most spellings of one term tried for е / ё (2⁴: four such letters, every combination).
+const YO_VARIANTS_MAX: usize = 16;
+
+/// An FTS5 expression matching `term` with е and ё interchangeable (Russian text writes ё or е
+/// at will; the trigram index keeps them apart): the term itself when it has neither letter,
+/// else `("ещё" OR "еще" …)`. A long term with more such letters than [`YO_VARIANTS_MAX`] allows
+/// is matched as typed, without any ё, and with one ё at each place.
+pub(crate) fn fts_term(term: &str) -> String {
+    let base: Vec<char> = super::schema::fold_yo(&term.to_lowercase()).chars().collect();
+    let spots: Vec<usize> = (0..base.len()).filter(|&i| base[i] == 'е').collect();
+    if spots.is_empty() {
+        return fts_quote(term);
+    }
+    let with = |on: &dyn Fn(usize) -> bool| -> String {
+        let mut v = base.clone();
+        for (n, &i) in spots.iter().enumerate() {
+            if on(n) {
+                v[i] = 'ё';
+            }
+        }
+        v.into_iter().collect()
+    };
+    let mut variants = vec![term.to_lowercase()];
+    if 1usize.checked_shl(spots.len() as u32).is_some_and(|n| n <= YO_VARIANTS_MAX) {
+        variants.extend((0..1usize << spots.len()).map(|mask| with(&|n| mask >> n & 1 == 1)));
+    } else {
+        variants.push(with(&|_| false));
+        variants.extend((0..spots.len()).map(|k| with(&|n| n == k)));
+    }
+    let mut seen = std::collections::HashSet::new();
+    variants.retain(|v| seen.insert(v.clone()));
+    variants.truncate(YO_VARIANTS_MAX);
+    format!("({})", variants.iter().map(|v| fts_quote(v)).collect::<Vec<_>>().join(" OR "))
+}
+
 /// Terms an FTS trigram MATCH can serve (≥ 3 characters) vs the rest.
 pub(crate) fn split_terms(terms: Vec<String>) -> (Vec<String>, Vec<String>) {
     terms.into_iter().partition(|t| t.chars().count() >= TRIGRAM_MIN_CHARS)
@@ -294,7 +329,7 @@ pub(crate) fn build_feed(q: &FeedQuery, order: Order, cursor: Option<&Cursor>, f
     let (long, short) = split_terms(parse_terms(&q.text));
     if !long.is_empty() {
         w.push("c.id IN (SELECT rowid FROM clips_fts WHERE clips_fts MATCH ?)".into());
-        p.push(Value::Text(long.iter().map(|t| fts_quote(t)).collect::<Vec<_>>().join(" AND ")));
+        p.push(Value::Text(long.iter().map(|t| fts_term(t)).collect::<Vec<_>>().join(" AND ")));
     }
     for t in short {
         w.push("(liq_icontains(c.preview, ?) OR liq_icontains(c.title, ?))".into());
@@ -304,7 +339,7 @@ pub(crate) fn build_feed(q: &FeedQuery, order: Order, cursor: Option<&Cursor>, f
     let (ex_long, ex_short) = split_terms(exclude_terms(&q.exclude));
     if !ex_long.is_empty() {
         w.push("c.id NOT IN (SELECT rowid FROM clips_fts WHERE clips_fts MATCH ?)".into());
-        p.push(Value::Text(ex_long.iter().map(|t| fts_quote(t)).collect::<Vec<_>>().join(" OR ")));
+        p.push(Value::Text(ex_long.iter().map(|t| fts_term(t)).collect::<Vec<_>>().join(" OR ")));
     }
     for t in ex_short {
         w.push("NOT liq_icontains(c.preview, ?) AND NOT liq_icontains(c.title, ?)".into());
@@ -520,6 +555,46 @@ mod tests {
             }
         }
         panic!("cursor never ended");
+    }
+
+    #[test]
+    fn yo_and_ye_find_each_other() {
+        let t = TestStore::new();
+        let yo = t.add_text("Ещё один отчёт", 1);
+        let ye = t.add_text("еще вчерашний ОТЧЕТ", 2);
+        let other = t.add_text("совсем другое", 3);
+        for text in ["еще", "ещё", "ЕЩЁ", "отчет", "Отчёт", "\"еще один\"", "щё", "ще"] {
+            let got = ids(&t.clips_list(&q(text), false).unwrap());
+            let want = if text.contains("один") { vec![yo] } else { vec![ye, yo] };
+            assert_eq!(got, want, "{text}");
+        }
+        let mut without = q("");
+        without.exclude = vec!["отчет".into()];
+        assert_eq!(ids(&t.clips_list(&without, false).unwrap()), vec![other]);
+        // No е / ё: the plain phrase; many of them: a bounded expression that still parses.
+        assert_eq!(fts_term("Report"), "\"Report\"");
+        let long = "перечеркнёте ".repeat(12);
+        assert!(fts_term(long.trim()).matches(" OR ").count() < YO_VARIANTS_MAX);
+        let id = t.add_text(long.trim(), 4);
+        assert_eq!(ids(&t.clips_list(&q(&format!("\"{}\"", long.trim())), false).unwrap()), vec![id]);
+    }
+
+    /// Shelf queries on 5 000 records (numbers: `cargo test shelf_queries -- --nocapture`). The
+    /// bound only catches a lost index or a scan of full texts, not a slow machine.
+    #[test]
+    fn shelf_queries_stay_fast_on_5000_records() {
+        let t = TestStore::new();
+        let body = "Встреча переносится на четверг, отчёт приложен. Lorem ipsum dolor sit amet. ".repeat(12);
+        for i in 0..5_000 {
+            t.add_text(&format!("запись {i} {body}"), i);
+        }
+        for (name, query) in [("first page", q("")), ("two letters", q("zq")), ("word", q("отчет")), ("miss", q("нетакого"))] {
+            let start = Instant::now();
+            t.clips_list(&query, false).unwrap();
+            let took = start.elapsed();
+            eprintln!("5000 records, {name}: {took:?}");
+            assert!(took < Duration::from_secs(2), "{name}: {took:?}");
+        }
     }
 
     #[test]

@@ -20,13 +20,21 @@ import { isImageKind } from "$lib/ipc/types";
 /** Ctrl must be held this long before the digits appear (quick chords don't flash them). */
 const CTRL_HINT_DELAY_MS = 120;
 
+/** Commands on records: they wait until the feed answers what is in the search field
+ *  (`shelf.settle`) — in the order they were pressed ("type, ↓, Enter"). */
+const NEEDS_FEED: ReadonlySet<Command["type"]> = new Set<Command["type"]>([
+  "nav", "paste", "pastePlain", "copy", "pasteKeepOpen", "pasteNth", "favorite", "rename", "open", "reveal",
+  "delete", "selectAll", "preview", "actions", "edit", "pin", "stack",
+]);
+
 class Keyboard {
   /** Ctrl is held: show 1…9 on the first nine cards on screen. */
   ctrlHeld = $state(false);
   #ctrlTimer: ReturnType<typeof setTimeout> | undefined;
 
   onKeydown = (e: KeyboardEvent): void => {
-    if (!shelf.open) return;
+    // An input method is composing a character: its Enter / arrows / Esc are not the shelf's.
+    if (!shelf.open || e.isComposing) return;
     if ((e.key === "Control" || e.code.startsWith("Control")) && !e.repeat) {
       clearTimeout(this.#ctrlTimer);
       this.#ctrlTimer = setTimeout(() => (this.ctrlHeld = true), CTRL_HINT_DELAY_MS);
@@ -47,12 +55,14 @@ class Keyboard {
     const inOtherInput = !inSearch && el !== null && (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el.isContentEditable);
     const input = shelf.searchEl;
     const caretAtEnd = !input || (input.selectionStart === input.value.length && input.selectionEnd === input.value.length);
+    if (e.ctrlKey && e.code === "KeyA") shelf.autoSelected = false;
     const ctx = {
       inSearch,
       inOtherInput,
       onButton: el instanceof HTMLButtonElement,
       searchEmpty: shelf.draft.length === 0,
       caretAtEnd,
+      textSelected: inSearch && input !== null && input.selectionStart !== input.selectionEnd && !shelf.autoSelected,
       undoAvailable: toasts.undoToken !== null,
     };
     if (isSwallowedRepeat(e, ctx)) {
@@ -83,6 +93,9 @@ class Keyboard {
   };
 
   async #run(cmd: Command): Promise<void> {
+    if (NEEDS_FEED.has(cmd.type) && shelf.stale && !(await shelf.settle())) return;
+    // Nothing found, the other keyboard layout offered: Enter takes the offer.
+    if (cmd.type === "paste" && feed.count === 0 && shelf.otherLayout !== null) return shelf.useOtherLayout();
     const ids = shelf.targets();
     const snippet = feed.mode === "snippets" && selection.current !== null ? feed.snippet(selection.current) : undefined;
     switch (cmd.type) {

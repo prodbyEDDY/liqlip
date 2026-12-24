@@ -28,12 +28,19 @@
     snippets: { icon: "document", key: "snippets", around: ["text", "code"] },
   };
 
+  // While a new query is being answered the state on screen still belongs to the previous one:
+  // clearing the search must not flash "Copy something" before the records are back.
+  let shown: "error" | "noResults" | "firstRun" | "pill" = "noResults";
   const kind = $derived.by(() => {
+    if (feed.pending) return shown;
+    return (shown = current());
+  });
+  function current(): typeof shown {
     if (feed.status === "error") return "error";
     if (shelf.source.mode === "none" || shelf.parsed.text || shelf.chips.length || shelf.parsed.exclude.length) return "noResults";
     if (shelf.pill === "all") return "firstRun";
     return "pill";
-  });
+  }
   const pillEmpty = $derived(
     folderIdOf(shelf.pill) !== null
       ? { icon: "folderOpen" as IconName, key: "folder", around: ["text", "image"] as [IconName, IconName] }
@@ -57,6 +64,12 @@
     </EmptyState>
   {:else if kind === "noResults"}
     <EmptyState icon="search" companions={["text", "image"]} title={t("picker.noResults.title")} desc={t("picker.noResults.desc")} compact={shelf.horizontal}>
+      {#if shelf.otherLayout !== null}
+        <!-- "ghbdtn" → "привет": Enter takes it too -->
+        <Button variant="primary" size="sm" icon="keyboard" title={t("picker.v12.otherLayout.title")} onclick={() => andSearch(() => shelf.useOtherLayout())}>
+          {t("picker.v12.otherLayout", { text: shelf.otherLayout })}
+        </Button>
+      {/if}
       {#if !shelf.searchEmpty}
         <Button variant="secondary" size="sm" icon="x" onclick={() => andSearch(() => shelf.clearSearch())}>{t("picker.noResults.clear")}</Button>
       {/if}

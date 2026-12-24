@@ -147,3 +147,20 @@ test("wordAt finds the word under the caret", () => {
   assert.deepEqual(wordAt("hello app:ch", 12), { word: "app:ch", start: 6 });
   assert.deepEqual(wordAt("hello ", 6), { word: "", start: 6 });
 });
+
+test("filter keys in Russian — no layout switch needed", () => {
+  assert.deepEqual(p("тип:ссылки").filter, { kinds: ["link"] });
+  assert.deepEqual(p("Папка:работа").filter, p("in:работа").filter);
+  assert.deepEqual(p("приложение:chrome").filter, p("app:chrome").filter);
+  assert.equal(p("только:сниппеты").snippets, true);
+  assert.deepEqual(p("дата:вчера").filter, p("date:yesterday").filter);
+  assert.deepEqual(suggest("тип:сс", ctx).map((s) => s.insert), ["type:link"]);
+  assert.equal(completeToken("тип:сс", ctx), "type:link");
+  assert.deepEqual(extractChips("тип:код отчёт", ctx), { chips: ["тип:код"], rest: "отчёт" });
+  assert.equal(p("итог:100 рублей").text, "итог:100 рублей", "other words with a colon stay text");
+});
+
+test("a lone colon opens the list of filters and searches nothing", () => {
+  assert.equal(p("отчёт :").text, "отчёт");
+  assert.equal(p(": отчёт").text, ": отчёт");
+});

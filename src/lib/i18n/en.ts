@@ -90,7 +90,7 @@ export const en = {
   "picker.count.items.many": "{n} items",
   "picker.list.label": "Clipboard items",
   "picker.card.actions": "Card actions",
-  "picker.card.copy": "Copy (Ctrl+Enter)",
+  "picker.card.copy": "Copy (Ctrl+C)",
   "picker.card.favoriteAdd": "Add to favorites (Ctrl+D)",
   "picker.card.unfavorite": "Remove from favorites (Ctrl+D)",
   "picker.card.more": "More actions (Ctrl+K)",
@@ -1218,6 +1218,23 @@ export const en = {
   // <<< dictation overlay
 
   // >>> shelf round v1.2: picker.v12.*
+  "picker.v12.filters": "Filter: app, type, folder, date (or type “:”)",
+  "picker.v12.filters.label": "Search filters",
+  "picker.v12.key.app": "app",
+  "picker.v12.key.type": "type",
+  "picker.v12.key.in": "in",
+  "picker.v12.key.is": "is",
+  "picker.v12.key.date": "date",
+  "picker.v12.example.app": "app:chrome",
+  "picker.v12.example.type": "type:link",
+  "picker.v12.example.in": "in:work",
+  "picker.v12.example.is": "is:fav",
+  "picker.v12.example.date": "date:today",
+  "picker.v12.otherLayout": "Search for “{text}”",
+  "picker.v12.otherLayout.title": "The same keys in the other keyboard layout (Enter)",
+  "picker.v12.limit.title": "Delete old items now?",
+  "picker.v12.limit.body": "Items that don't fit the new limit are deleted right away and can't be restored. Favorites, folders and snippets stay.",
+  "picker.v12.limit.confirm": "Change and delete",
   // <<< shelf round v1.2
 
   // >>> screenshot capture round v1.2: capture.v12.*

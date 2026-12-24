@@ -28,6 +28,12 @@ class CardDrag {
   /** The press became a drag — swallow the click that follows the pointerup. */
   #dragged = false;
 
+  /** Any pointerdown on a card. A drag dropped elsewhere gets no click of its own: without this
+   *  the next Ctrl+click (which starts no press) would be taken for it and swallowed. */
+  arm(): void {
+    this.#dragged = false;
+  }
+
   /** pointerdown on a card (primary button, no modifier). */
   press(id: number, e: PointerEvent): void {
     if (e.button !== 0) return;

@@ -8,13 +8,13 @@
   import SegmentedControl from "$lib/components/SegmentedControl.svelte";
   import Skeleton from "$lib/components/Skeleton.svelte";
   import Toggle from "$lib/components/Toggle.svelte";
-  import { clipsClear, clipsUndo, openPath, storageStats } from "$lib/ipc/commands";
+  import { clipsClear, clipsList, clipsUndo, openPath, storageStats } from "$lib/ipc/commands";
   import { errorMessage } from "$lib/ipc/errors";
   import { onClipsChanged } from "$lib/ipc/events";
   import { KINDS, type Kind, type Retention, type StorageStats } from "$lib/ipc/types";
   import type { IconName } from "$lib/icons";
   import { getLocale, t } from "$lib/i18n/index.svelte";
-  import { formatBytes, formatCount, withCurrent } from "../logic";
+  import { formatBytes, formatCount, isStricter, retentionMs, withCurrent } from "../logic";
   import { settings } from "../settings.svelte";
   import { dialogs, toasts } from "../ui.svelte";
   import Group from "../ui/Group.svelte";
@@ -57,6 +57,33 @@
       (v) => t("settings.storage.custom", { value: size(Number(v) * 1024 * 1024) }),
     ),
   );
+
+  // ── limits ── A tighter limit deletes old records the moment it is saved, for good: when
+  // something would go, ask first (a slip in a dropdown must not cost a history).
+  async function setLimit(path: string, value: Retention | number, removes: boolean | Promise<boolean>) {
+    if (
+      (await removes) &&
+      !(await dialogs.confirm({
+        title: t("picker.v12.limit.title"),
+        body: t("picker.v12.limit.body"),
+        confirm: t("picker.v12.limit.confirm"),
+        danger: true,
+      }))
+    )
+      return;
+    settings.set(path, value);
+  }
+
+  async function olderThan(next: Retention): Promise<boolean> {
+    const age = retentionMs(next);
+    if (age === null || !isStricter(retentionMs(st.retention), age)) return false;
+    try {
+      const p = await clipsList({ text: "", exclude: [], filter: { until: Date.now() - age }, cursor: null, limit: 1 });
+      return p.items.length > 0;
+    } catch {
+      return true; // can't tell: better one question too many
+    }
+  }
 
   // ── space used ──
   let stats = $state<StorageStats | null>(null);
@@ -172,7 +199,7 @@
         <Dropdown describedby={ids.describedby}
           options={retentions}
           value={st.retention}
-          onChange={(v) => settings.set("storage.retention", v)}
+          onChange={(v) => void setLimit("storage.retention", v as Retention, olderThan(v as Retention))}
           ariaLabel={t("settings.storage.retention")}
         />
       </div>
@@ -183,7 +210,7 @@
       <SegmentedControl describedby={ids.describedby}
         options={entries}
         value={String(st.maxEntries)}
-        onChange={(v) => settings.set("storage.maxEntries", Number(v))}
+        onChange={(v) => void setLimit("storage.maxEntries", Number(v), isStricter(st.maxEntries, Number(v)) && (stats === null || stats.clips > Number(v)))}
         ariaLabel={t("settings.storage.maxEntries")}
         full={false}
       />
@@ -194,7 +221,12 @@
       <SegmentedControl describedby={ids.describedby}
         options={sizes}
         value={String(st.maxSizeMb)}
-        onChange={(v) => settings.set("storage.maxSizeMb", Number(v))}
+        onChange={(v) =>
+          void setLimit(
+            "storage.maxSizeMb",
+            Number(v),
+            isStricter(st.maxSizeMb, Number(v)) && (stats === null || stats.dbBytes + stats.mediaBytes > Number(v) * 1024 * 1024),
+          )}
         ariaLabel={t("settings.storage.maxSize")}
         full={false}
       />

@@ -9,7 +9,7 @@ export type Command =
   | { type: "nav"; dir: NavCommand; extend: boolean }
   | { type: "paste" } // Enter
   | { type: "pastePlain" } // Shift+Enter
-  | { type: "copy" } // Ctrl+Enter
+  | { type: "copy" } // Ctrl+Enter / Ctrl+C (no text selected)
   | { type: "pasteKeepOpen" } // Alt+Enter
   | { type: "pasteNth"; n: number; plain: boolean } // Ctrl(+Shift)+1…9
   | { type: "pill"; n: number } // Alt+1…9
@@ -51,6 +51,8 @@ export interface KeyContext {
   searchEmpty: boolean;
   /** The caret sits at the end of the search text with nothing selected. */
   caretAtEnd: boolean;
+  /** The user selected text in the search field — Ctrl+C copies that text, not the record. */
+  textSelected?: boolean;
   /** An undo (delete / move) is available — Ctrl+Z goes to it, not to the text field. */
   undoAvailable: boolean;
 }
@@ -166,6 +168,8 @@ function resolveRaw(e: KeyInput, ctx: KeyContext): Command | null {
 
   if (ctrl && !alt) {
     switch (code) {
+      case "KeyC":
+        return shift || ctx.textSelected ? null : { type: "copy" };
       case "KeyD":
         return shift ? null : { type: "favorite" };
       case "KeyO":

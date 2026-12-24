@@ -242,40 +242,54 @@ pub fn paste_next(app: &AppHandle) -> Result<PasteOutcome, String> {
     paste_next_with(app, true)
 }
 
+/// The top item can never be pasted (its record or its picture file is gone, or it has nothing
+/// to put on the clipboard) — unlike a busy clipboard, which the next press may find free.
+fn is_dead(out: &Result<PasteOutcome, String>) -> bool {
+    match out {
+        Ok(o) => o.result == PasteResult::Failed && o.reason == Some(PasteReason::NotFound),
+        Err(e) => is_not_found(e) || e.starts_with("invalid"),
+    }
+}
+
 /// `hud_on_empty`: the hotkey path shows "stack is empty"; the command (UI) does not.
 pub fn paste_next_with(app: &AppHandle, hud_on_empty: bool) -> Result<PasteOutcome, String> {
     let _serial = PASTING.lock();
     prune(app);
-    let Some(top) = STACK.lock().front().cloned() else {
-        if hud_on_empty {
-            crate::picker::hud::show(app, HudKind::StackEmpty, None);
-        }
-        return Ok(empty());
-    };
-    let payload = match app.state::<Store>().get_for_paste(top.clip_id) {
-        Ok(p) => p,
-        Err(e) if is_not_found(&e) => {
-            // Deleted between prune and now: drop it, report not_found.
-            let _ = STACK.lock().remove(&top.key);
-            emit(app);
-            return Ok(PasteOutcome { result: PasteResult::Failed, reason: Some(PasteReason::NotFound) });
-        }
-        Err(e) => return Err(e),
-    };
     let (origin, target) = origin_and_target(app);
     let after = if crate::settings::get(app).stack.newline_after_paste { AfterPaste::Enter } else { AfterPaste::Nothing };
-    let out = super::deliver(
-        app,
-        &[payload],
-        Delivery { mode: PasteMode::Auto, separator: None, origin, target, after, wait_keys: hotkey_wait_keys(app) },
-    )?;
-    if out.result != PasteResult::Failed {
-        // Popped once it is on the clipboard (pasted, or copied for a manual Ctrl+V).
-        if STACK.lock().remove(&top.key).is_ok() {
+    loop {
+        let Some(top) = STACK.lock().front().cloned() else {
+            if hud_on_empty {
+                crate::picker::hud::show(app, HudKind::StackEmpty, None);
+            }
+            return Ok(empty());
+        };
+        let out = app.state::<Store>().get_for_paste(top.clip_id).and_then(|payload| {
+            super::deliver(
+                app,
+                &[payload],
+                Delivery {
+                    mode: PasteMode::Auto,
+                    separator: None,
+                    origin,
+                    target: target.clone(),
+                    after,
+                    wait_keys: hotkey_wait_keys(app),
+                },
+            )
+        });
+        let dead = is_dead(&out);
+        // Popped once it is on the clipboard (pasted, or copied for a manual Ctrl+V) — and when
+        // it never can be: left on top it would block the stack on every press.
+        let done = matches!(&out, Ok(o) if o.result != PasteResult::Failed);
+        if (done || dead) && STACK.lock().remove(&top.key).is_ok() {
             emit(app);
         }
+        if !dead {
+            return out;
+        }
+        crate::logx::warn("paste", &format!("stack: record {} cannot be pasted; dropped", top.clip_id));
     }
-    Ok(out)
 }
 
 /// `stack_paste_all(separator)`: the whole stack as one multi-paste (the stack is kept —
@@ -304,6 +318,18 @@ pub fn paste_all(app: &AppHandle, separator: &str) -> Result<PasteOutcome, Strin
 mod tests {
     use super::*;
     use crate::paste::compose::tests::{files, image, text};
+
+    /// Only what can never be pasted leaves the stack; a busy clipboard keeps the item.
+    #[test]
+    fn dead_items_are_told_from_temporary_failures() {
+        let failed = |reason| Ok(PasteOutcome { result: PasteResult::Failed, reason: Some(reason) });
+        assert!(is_dead(&failed(PasteReason::NotFound)));
+        assert!(is_dead(&Err("not_found: clip 3".into())));
+        assert!(is_dead(&Err("invalid: the record has no png format".into())));
+        assert!(!is_dead(&failed(PasteReason::ClipboardBusy)));
+        assert!(!is_dead(&Err("failed: SetClipboardData".into())));
+        assert!(!is_dead(&Ok(PasteOutcome { result: PasteResult::Copied, reason: Some(PasteReason::FocusLost) })));
+    }
 
     fn keys(s: &StackState) -> Vec<String> {
         s.snapshot().items.into_iter().map(|i| i.key).collect()
