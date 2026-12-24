@@ -379,6 +379,17 @@ pub(crate) const COUNTS_SQL: &str = "SELECT kind, count(*) FROM clips WHERE dele
      UNION ALL SELECT '#snippets', count(*) FROM snippets";
 pub(crate) const FOLDER_COUNTS_SQL: &str =
     "SELECT f.id, (SELECT count(*) FROM clips c WHERE c.folder_id = f.id AND c.deleted_at IS NULL) FROM folders f";
+/// Single-pass GROUP BY over `idx_clips_app` (the earlier `SELECT … FROM (SELECT … (SELECT count(*))) WHERE n > 0`
+/// was flattened by SQLite and ran the correlated subquery twice per app).
+pub(crate) const APPS_LIST_SQL: &str = "SELECT a.id, a.exe, a.name, a.icon_path, g.n
+     FROM (
+       SELECT app_id, count(*) AS n
+       FROM clips
+       WHERE deleted_at IS NULL AND app_id IS NOT NULL
+       GROUP BY app_id
+     ) g
+     JOIN apps a ON a.id = g.app_id
+     ORDER BY g.n DESC, a.name COLLATE NOCASE, a.id";
 
 impl Store {
     /// One page of the feed. `favorites_first` = `settings.picker.favoritesFirst`.
@@ -394,7 +405,7 @@ impl Store {
         let cursor = q.cursor.as_deref().filter(|s| !s.is_empty()).map(|s| Cursor::decode(s, order)).transpose()?;
         let built = build_feed(q, order, cursor.as_ref(), limit + 1);
         let conn = self.lock();
-        let mut st = conn.prepare(&built.sql).map_err(db_err)?;
+        let mut st = conn.prepare_cached(&built.sql).map_err(db_err)?;
         let rows = st.query_map(params_from_iter(built.params.iter()), row_to_clip).map_err(db_err)?;
         let mut items: Vec<(Clip, Option<f64>)> = rows.collect::<Result<_, _>>().map_err(db_err)?;
         let more = items.len() as i64 > limit;
@@ -410,7 +421,7 @@ impl Store {
     pub(crate) fn counts(&self) -> Result<Counts, String> {
         let conn = self.lock();
         let mut counts = Counts { all: 0, kinds: PerKind::default(), favorites: 0, snippets: 0, folders: BTreeMap::new() };
-        let mut st = conn.prepare(COUNTS_SQL).map_err(db_err)?;
+        let mut st = conn.prepare_cached(COUNTS_SQL).map_err(db_err)?;
         let rows = st.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?))).map_err(db_err)?;
         for row in rows {
             let (tag, n) = row.map_err(db_err)?;
@@ -425,7 +436,7 @@ impl Store {
                 }
             }
         }
-        let mut st = conn.prepare(FOLDER_COUNTS_SQL).map_err(db_err)?;
+        let mut st = conn.prepare_cached(FOLDER_COUNTS_SQL).map_err(db_err)?;
         let rows = st.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?))).map_err(db_err)?;
         for row in rows {
             let (id, n) = row.map_err(db_err)?;
@@ -488,15 +499,7 @@ impl Store {
     /// Source apps that have live records, most used first.
     pub(crate) fn apps_list(&self) -> Result<Vec<AppInfo>, String> {
         let conn = self.lock();
-        let mut st = conn
-            .prepare(
-                "SELECT id, exe, name, icon_path, n FROM (
-                   SELECT a.id, a.exe, a.name, a.icon_path,
-                     (SELECT count(*) FROM clips c WHERE c.app_id = a.id AND c.deleted_at IS NULL) AS n
-                   FROM apps a)
-                 WHERE n > 0 ORDER BY n DESC, name COLLATE NOCASE, id",
-            )
-            .map_err(db_err)?;
+        let mut st = conn.prepare_cached(APPS_LIST_SQL).map_err(db_err)?;
         let rows = st
             .query_map([], |r| {
                 let id: i64 = r.get(0)?;
@@ -983,6 +986,7 @@ mod plans {
             ("exclusions", feed(&t, Filter::default(), "", &["seed", "x"], Order::Recent, false), "VIRTUAL TABLE"),
             ("counts", plan(&t, COUNTS_SQL, &[]), "COVERING INDEX idx_clips_kind"),
             ("folder counts", plan(&t, FOLDER_COUNTS_SQL, &[]), "idx_clips_folder (folder_id=?)"),
+            ("apps list", plan(&t, APPS_LIST_SQL, &[]), "COVERING INDEX idx_clips_app_live"),
             (
                 "retention age",
                 plan(&t, RETENTION_AGE_SQL, &[Value::Integer(5), Value::Integer(500)]),
