@@ -44,14 +44,41 @@
   import { BLEED, GAP } from "./stack";
 
   const qs = $state(initialState());
+
+  /** The caption "drag into a chat · click to edit" teaches once (as the pin's tooltip does); whoever
+   *  has done either sees the size of the shot there. */
+  const LEARNED = "liqlip.shots.learned";
+  let learned = $state(false);
+  try {
+    learned = localStorage.getItem(LEARNED) === "1";
+  } catch {
+    /* blocked storage: the hint stays */
+  }
+  function learn(): void {
+    if (learned) return;
+    learned = true;
+    try {
+      localStorage.setItem(LEARNED, "1");
+    } catch {
+      /* as above */
+    }
+  }
+
   const qao = createQao(qs, {
     clipCopy,
     clipDetail,
-    clipDragOut,
+    clipDragOut: async (ids) => {
+      const out = await clipDragOut(ids);
+      if (out === "dropped") learn();
+      return out;
+    },
     clipOcr,
     clipsDelete,
     textCopy,
-    shotEdit,
+    shotEdit: async (id) => {
+      await shotEdit(id);
+      learn();
+    },
     shotPin,
     shotSave,
     shotReveal,
@@ -174,7 +201,7 @@
           in:drift|global={{ y: 24, duration: duration.notice }}
           out:drift|global={{ x: 24 * side }}
         >
-          <ShotCard {shot} {qao} ocr={qs.ocr} dragging={qs.dragging === shot.key} />
+          <ShotCard {shot} {qao} ocr={qs.ocr} dragging={qs.dragging === shot.key} many={qs.items.length > 1} {learned} />
         </div>
       {/each}
     </section>

@@ -8,6 +8,7 @@
   import type { DictationLive, DictationOverlayPosition } from "$lib/ipc/types";
   import { settings } from "../settings.svelte";
   import Group from "../ui/Group.svelte";
+  import HotkeyRow from "../ui/HotkeyRow.svelte";
   import Row from "../ui/Row.svelte";
   import Advanced from "./Advanced.svelte";
   import { dict } from "./dict.svelte";
@@ -71,6 +72,7 @@
 
 <Group title={t("settings.dict.triggers")} desc={t("settings.dict.triggers.desc")}>
   <Triggers />
+  <HotkeyRow action="dictationLast" />
 </Group>
 
 <Group title={t("settings.dict.check")}>

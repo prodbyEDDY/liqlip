@@ -31,6 +31,7 @@
     "shotWindow": "",
     "shotRepeat": "",
     "shotText": "",
+    "dictationLast": "Alt + Shift + Z",
     "pastePlain": ""
   },
   "storage": {
@@ -125,7 +126,8 @@
       "translateTo": "en",
       "model": "claude-haiku-5-5",
       "timeoutSec": 8,
-      "minWords": 4
+      "minWords": 4,
+      "apps": []
     }
   }
 }

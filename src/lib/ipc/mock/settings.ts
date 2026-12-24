@@ -45,6 +45,7 @@ export const MOCK_DEFAULTS: Settings = {
     shotWindow: "",
     shotRepeat: "",
     shotText: "",
+    dictationLast: "Alt + Shift + Z",
     pastePlain: "",
   },
   storage: {
@@ -118,13 +119,14 @@ export const MOCK_DEFAULTS: Settings = {
       "translateTo": "en",
       "model": "claude-haiku-5-5",
       "timeoutSec": 8,
-      "minWords": 4
+      "minWords": 4,
+      "apps": []
     }
   },
 };
 
 /** The hotkey fields in the Rust order (`settings.rs::validate`); the five `shot*` are W5. */
-const HOTKEY_FIELDS = ["summon", "stackNext", "pauseToggle", "ignoreNext", "shotRegion", "shotScreen", "shotWindow", "shotRepeat", "shotText", "pastePlain"] as const;
+const HOTKEY_FIELDS = ["summon", "stackNext", "pauseToggle", "ignoreNext", "shotRegion", "shotScreen", "shotWindow", "shotRepeat", "shotText", "dictationLast", "pastePlain"] as const;
 
 /** Characters Windows does not allow in a file name (Rust `FILE_NAME_FORBIDDEN`). */
 const FILE_NAME_FORBIDDEN = /[<>:"/\\|?*]/;
@@ -262,6 +264,11 @@ function validateDictation(prev: DictationSettings, next: DictationSettings, bad
   if (badName(p.model, 100)) {
     p.model = prev.polish.model;
     bad("dictation.polish.model");
+  }
+  for (const a of p.apps) a.exe = a.exe.trim();
+  if (p.apps.length > 500 || p.apps.some((a) => !a.exe || a.exe.length > 260) || new Set(p.apps.map((a) => a.exe.toLowerCase())).size !== p.apps.length) {
+    p.apps = prev.polish.apps;
+    bad("dictation.polish.apps");
   }
 }
 

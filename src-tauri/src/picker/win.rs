@@ -15,13 +15,14 @@ mod imp {
         DISPLAYCONFIG_MODE_INFO, DISPLAYCONFIG_PATH_INFO, DISPLAYCONFIG_SOURCE_DEVICE_NAME,
         DISPLAYCONFIG_TARGET_DEVICE_NAME, QDC_ONLY_ACTIVE_PATHS,
     };
+    use windows::core::w;
     use windows::Win32::Foundation::{ERROR_SUCCESS, HWND, POINT};
     use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromPoint, MONITORINFO, MONITOR_DEFAULTTONEAREST};
     use windows::Win32::System::Threading::GetCurrentProcessId;
     use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
     use windows::Win32::UI::Input::KeyboardAndMouse::GetAsyncKeyState;
     use windows::Win32::UI::WindowsAndMessaging::{
-        GetAncestor, GetClassNameW, GetCursorPos, GetForegroundWindow, GetSystemMetrics,
+        AllowSetForegroundWindow, FindWindowW, GetAncestor, GetClassNameW, GetCursorPos, GetForegroundWindow, GetSystemMetrics,
         GetWindowLongPtrW, GetWindowThreadProcessId, IsWindow, IsWindowVisible, SetForegroundWindow,
         SetWindowLongPtrW, SetWindowPos, ShowWindow, WindowFromPoint, GA_ROOT, GWL_EXSTYLE,
         HWND_TOPMOST, SM_CMONITORS, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN,
@@ -48,6 +49,22 @@ mod imp {
         // SAFETY: plain window handle; failure is a FALSE return.
         let ok = unsafe { SetForegroundWindow(hwnd(h)).as_bool() };
         ok && foreground() == Some(h)
+    }
+
+    /// Let the already running Liqlip (if any) call `SetForegroundWindow` (until the next input). It is found by
+    /// the message window of `tauri-plugin-single-instance` 2.4 (`<identifier>-sic` / `-siw`);
+    /// not found → nothing happens and a refusal only flashes the taskbar button.
+    /// https://learn.microsoft.com/windows/win32/api/winuser/nf-winuser-allowsetforegroundwindow
+    pub fn allow_running_instance_foreground() {
+        let mut pid = 0u32;
+        // SAFETY: constant NUL-terminated names; `pid` outlives the call; failures are ignored.
+        unsafe {
+            let Ok(h) = FindWindowW(w!("com.liqlip.app-sic"), w!("com.liqlip.app-siw")) else { return };
+            GetWindowThreadProcessId(h, Some(&mut pid));
+            if pid != 0 {
+                let _ = AllowSetForegroundWindow(pid);
+            }
+        }
     }
 
     /// https://learn.microsoft.com/windows/win32/api/winuser/nf-winuser-iswindow
@@ -259,6 +276,7 @@ mod imp {
     pub fn set_foreground(_: Hwnd) -> bool {
         false
     }
+    pub fn allow_running_instance_foreground() {}
     pub fn is_window(_: Hwnd) -> bool {
         false
     }

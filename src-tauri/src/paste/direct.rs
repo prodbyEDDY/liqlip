@@ -12,7 +12,7 @@ use tauri::AppHandle;
 const KEYS_WAIT: Duration = Duration::from_millis(1000);
 
 fn request(text: &str) -> Request<'_> {
-    Request { text, method: DictationInsert::Auto, restore_clipboard: true, started_in: 0, live: false, cancelled: &|| false }
+    Request { text, method: DictationInsert::Auto, restore_clipboard: true, started_in: 0, live: false, submit: false, cancelled: &|| false }
 }
 
 /// May a keyword be replaced in this window? Not in the apps the user told Liqlip to stay out of.

@@ -42,13 +42,14 @@ pub fn run() {
     if dictation::engine::worker::run_if_worker() {
         return;
     }
+    picker::allow_running_instance_foreground();
     let mut app = tauri::Builder::default()
-        // MUST be the first plugin (its docs): a second launch summons the running
-        // instance's shelf and exits, instead of a second tray icon / hook set.
+        // MUST be the first plugin (its docs): a second launch opens the running
+        // instance's app window (as a tray click does) and exits, instead of a second tray icon / hook set.
         // `liqlip --capture [mode]` starts a capture instead (W6-A, ARCHITECTURE §18.3).
         .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
             if !screenshot::handle_args(app, &args) {
-                picker::summon(app);
+                picker::show_settings(app, None);
             }
         }))
         .plugin(tauri_plugin_autostart::init(
@@ -134,7 +135,7 @@ pub fn run() {
             picker::init(&handle);
 
             // 7. Global hotkeys.
-            for e in hotkeys::start(&handle, &current.hotkeys) {
+            for e in hotkeys::start(&handle, &hotkeys::active(&current)) {
                 logx::warn("hotkeys", &format!("start: {} {:?}", e.field, e.code));
             }
 
