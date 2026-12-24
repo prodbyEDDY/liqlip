@@ -4,9 +4,9 @@
 
 # Liqlip
 
-**A keyboard-first clipboard manager and screenshot tool for Windows.**<br>
-Everything you copy is one `Alt + V` away, and every screenshot one `PrtSc` away: searchable,
-private, and stored only on your PC.
+**Clipboard history, screenshots and local dictation for Windows, keyboard first.**<br>
+Everything you copy is one `Alt + V` away, every screenshot one `PrtSc` away, and holding the
+right `Alt` types what you say. All of it stays on your PC.
 
 [![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-171717?style=flat-square)](LICENSE)
 [![Windows 10 / 11](https://img.shields.io/badge/Windows-10%20%7C%2011-171717?style=flat-square)](#install)
@@ -41,11 +41,14 @@ Press `PrtSc` and it takes a screenshot. Click a window or drag an area, draw ar
 text right on the frozen screen, and press `Enter`. The shot is on the clipboard at once, saved
 as a file, and kept in the same history, with annotations you can still move later.
 
-It is free, open source, and works offline: your clipboard and screenshots never leave the PC.
+Hold the right `Alt` and talk, and the text appears at the caret in any app. Speech is recognized
+on your PC by a model you pick from a list of more than eighty.
+
+It is free, open source, and works offline: your clipboard, screenshots and voice never leave the PC.
 Copies from password managers are never recorded.
 
 Liqlip started as the clipboard part of Liquid Tools and was rebuilt as a standalone app.
-Version 1.1 added screenshots.
+Version 1.1 added screenshots, version 1.2 added dictation.
 
 ## Features
 
@@ -63,9 +66,11 @@ Version 1.1 added screenshots.
 **The shelf**
 - Instant full-text search with highlighting. Cyrillic and Latin both match case-insensitively.
 - Filter tokens with autocomplete: `app:` `type:` `in:` `is:` `date:` `-word`.
-- Pills for each type, Favorites, Snippets and your own folders, each with a count.
-- 2D keyboard navigation, `Ctrl + 1…9` to paste by position, and multi-select with batch
-  actions.
+- Pills for Favorites, Frequent (what you paste most), each type, Snippets and your own folders.
+  Hold `Alt` to see their numbers.
+- 2D keyboard navigation, `Ctrl + 1…9` to paste by position. Mark several cards and they are
+  pasted in the order you marked them; the number is on the card.
+- Come back within a minute and the shelf is where you left it, unless you copied something new.
 - **Quick Look** (`Space`): the full item with details. Edit text in place with `Ctrl + E`.
 - **Actions menu** (`Ctrl + K`): a searchable list of everything you can do with the item,
   including 14 text transforms (case, trim, sort lines, JSON, URL, Base64, slug…).
@@ -82,7 +87,7 @@ Version 1.1 added screenshots.
 - Plain-text paste, paste as a chosen format, and paste-and-keep-open.
 
 **Organize**
-- Favorites with your own order, and folders.
+- Favorites and folders, both in your own order (drag, or `Alt + arrows`).
 - **Snippets** with placeholders: `{clipboard}`, `{date}`, `{time}`, `{uuid}`,
   `{date format="d MMMM yyyy"}`, `{date offset="+1d"}`, modifiers such as `| trim | uppercase`,
   and `{cursor}` to place the caret after pasting.
@@ -132,6 +137,23 @@ Version 1.1 added screenshots.
     </td>
   </tr>
 </table>
+
+### Dictation
+
+Off by default. Turn it on in the onboarding or in Settings → Dictation and pick a model.
+
+- **Any app.** The text goes in at the caret, like a paste, and your clipboard is put back after it.
+- **Your key.** The right `Alt` out of the box; also the right `Ctrl`, `F13`–`F24`, side mouse
+  buttons or a chord. Hold it and talk, or tap once to start and once more to stop. `Esc` cancels.
+- **Live text.** Streaming models show the words while you speak, in a small overlay that never
+  takes the focus and never catches a click.
+- **More than 80 models**, downloaded from the app: GigaAM and Parakeet, Whisper, SenseVoice,
+  small streaming ones, and TinyASR, a tiny Russian and English model built in. Liqlip suggests one
+  for your language and PC.
+- **Fast on a CPU**, faster on a graphics card: Parakeet and GigaAM can run on any DirectX 12 GPU.
+- **Clean text.** Filler words, spoken punctuation, your own vocabulary and replacements, all local.
+  Optionally, Claude can tidy the text up with your own Anthropic key.
+- What you dictate is kept in the same history, so nothing is lost if you click away.
 
 ### Screenshots
 
@@ -224,6 +246,7 @@ Version 1.1 added screenshots.
 | Keys | Action |
 |---|---|
 | `Alt + V` | Open or close the shelf |
+| right `Alt` | Dictate, once dictation is on: hold and talk, or tap to start and stop |
 | `Alt + Shift + V` | Paste the next item from the paste stack |
 | `PrtSc` | Screenshot: pick a window or an area |
 | `Ctrl + PrtSc` | Screenshot of the screen under the cursor |
@@ -235,7 +258,7 @@ window*, *Repeat last region* and *Copy text from the screen*.
 > then Liqlip doesn't get it. When that happens, Settings → Screenshots and the onboarding show
 > a notice with **Open settings** and offer free shortcuts instead. To give the key back,
 > turn off *Use the Print screen key to open screen capture* in Windows Settings →
-> Accessibility → Keyboard (older builds call it *screen snipping*). Liqlip never changes this
+> Bluetooth & devices → Keyboard (Accessibility → Keyboard before the August 2025 update). Liqlip never changes this
 > setting for you.
 
 **In the shelf**
@@ -256,9 +279,11 @@ window*, *Repeat last region* and *Copy text from the screen*.
 | `Ctrl + P` | Pin a picture to the screen |
 | `Ctrl + O` · `Ctrl + Shift + O` | Open · show in Explorer |
 | `Delete` · `Ctrl + Z` | Delete · undo |
-| `Ctrl + A` · `Shift + arrows` | Select all · extend the selection |
+| `Ctrl + A` · `Shift + arrows` | Select everything found · select a range |
+| `Ctrl + Space` | Mark a card; marked cards are pasted in this order |
+| `Alt + arrows` | Move the card within Favorites or a folder |
 | `Ctrl + Shift + S` | Add to the paste stack |
-| `Ctrl + Tab` · `Alt + 1…9` | Next pill · pill N |
+| `Ctrl + Tab` · `Alt + 1…9` | Next pill · pill N (hold `Alt` to see the numbers) |
 | `Ctrl + ,` | Settings |
 | `Esc` | Step back: close a layer, clear the selection, clear the search, close the shelf |
 
@@ -354,7 +379,7 @@ Liqlip is private by default. Every protection below is on out of the box:
 
 ## Install
 
-1. Download `Liqlip_1.1.0_x64-setup.exe` from
+1. Download `Liqlip_1.2.0_x64-setup.exe` from
    [Releases](https://github.com/prodbyEDDY/liqlip/releases/latest).
 2. Run it. No administrator rights are needed: it installs per user into `%LOCALAPPDATA%\Liqlip`.
    The installer isn't code-signed, so SmartScreen may warn you. Choose **More info → Run
@@ -412,12 +437,14 @@ src-tauri/src/
   hotkeys/     global hotkeys and the shortcut recorder
   ocr/         Windows.Media.Ocr background queue
   import/      Liquid Tools import, .liqlip backups
+  dictation/   microphone, speech engines and the model catalog, triggers, text rules, insertion
   screenshot/  screen freeze, window tree, capture sessions, commit, files, and the
                thumbnail, editor and pin windows
 src/
   windows/picker/     the shelf (Svelte 5): grid, search, Quick Look, actions, snippets
   windows/settings/   settings window and onboarding
   windows/hud/        paste / copy toasts
+  windows/dictation/  the dictation overlay
   windows/capture/    the screenshot overlay: window or area, frame, tool panel
   windows/shots/      thumbnails after a shot
   windows/editor/     the editor window
@@ -428,7 +455,8 @@ docs/                 spec, architecture, design system (in Russian)
 ```
 
 **Stack:** Tauri 2, Rust, Svelte 5 (runes), Vite, Tailwind CSS 4, TypeScript. On the Rust side:
-`rusqlite` (bundled SQLite with FTS5), `windows` (Win32 and WinRT) and `image`. Fonts are Inter
+`rusqlite` (bundled SQLite with FTS5), `windows` (Win32 and WinRT), `image`, `sherpa-onnx`, `ort`
+(ONNX Runtime with DirectML) and TinyASR for speech. Fonts are Inter
 and JetBrains Mono; icons are Heroicons.
 
 ## Documentation
@@ -437,6 +465,7 @@ Developer docs are in [`docs/`](docs/), written in Russian:
 - [SPEC](docs/SPEC.md): every surface, key, action and setting.
 - [ARCHITECTURE](docs/ARCHITECTURE.md): windows, SQLite schema, the capture, paste, hotkey and
   screenshot pipelines, and the IPC contract.
+- [Dictation](docs/dictation.md): models, engines, triggers and insertion.
 - [Design system](docs/design-system.md).
 - [ROADMAP](docs/ROADMAP.md).
 

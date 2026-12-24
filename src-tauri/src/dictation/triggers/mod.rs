@@ -42,6 +42,7 @@ struct Want {
 }
 
 static SESSION: AtomicBool = AtomicBool::new(false);
+static RECORDING: AtomicBool = AtomicBool::new(false);
 static STOPPED: AtomicBool = AtomicBool::new(false);
 static WANT: Mutex<Want> = Mutex::new(Want { triggers: Vec::new(), recording: None });
 static SYNC: Mutex<()> = Mutex::new(());
@@ -102,6 +103,12 @@ pub fn set_session_active(active: bool) {
         }
         schedule(Job::Sync); // Escape needs the keyboard hook even if no trigger does
     }
+}
+
+/// While the microphone is on, the next press stops it; while an earlier text is still being
+/// worked on it starts a new dictation.
+pub fn set_recording(on: bool) {
+    RECORDING.store(on, Ordering::SeqCst);
 }
 
 /// How long the trigger whose release is being reported was really down. Measured by the hook, so

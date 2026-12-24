@@ -93,6 +93,8 @@ pub struct Engine {
     triggers: Vec<(Trigger, TriggerMode)>,
     /// A dictation runs: Escape cancels it.
     pub session: bool,
+    /// Its microphone is on: a press of a modifier trigger would stop it.
+    pub recording: bool,
     /// Another recorder (Liqlip hotkeys) is listening: nothing fires.
     pub muted: bool,
     candidate: Option<Candidate>,
@@ -236,7 +238,7 @@ impl Engine {
             return;
         }
         if let Some(mode) = self.find(None, held) {
-            let stage = if self.session && mode != TriggerMode::Hold { Stage::Deferred } else { Stage::Pending };
+            let stage = if self.recording && mode != TriggerMode::Hold { Stage::Deferred } else { Stage::Pending };
             self.candidate = Some(Candidate { mode, bits: held, since: now, stage, misses: 0 });
             if held & MENU_BITS != 0 {
                 // Now, not on release: the tap has to land before the key goes up.
@@ -554,7 +556,7 @@ mod tests {
     #[test]
     fn the_second_press_waits_for_the_release_while_dictating() {
         let mut r = Rig::new(&[("RAlt", Auto)]);
-        r.e.session = true;
+        (r.e.session, r.e.recording) = (true, true);
         r.press(RALT);
         r.wait(300, OK);
         assert_eq!(r.acts(), "m");
@@ -566,6 +568,11 @@ mod tests {
         r.wait(90, OK);
         r.release(RALT);
         assert_eq!(r.acts(), "m +auto -auto");
+        // The microphone is off and the text is still being worked on: a new dictation, at once.
+        r.e.recording = false;
+        r.press(RALT);
+        r.wait(300, OK);
+        assert_eq!(r.acts(), "m +auto");
     }
 
     #[test]
@@ -692,7 +699,7 @@ mod tests {
         assert_eq!(r.acts(), "+hold -hold");
         // A pending or deferred one is just dropped.
         let mut r = Rig::new(&[("RCtrl", Toggle)]);
-        r.e.session = true;
+        r.e.recording = true;
         r.press(RCTRL);
         r.down.borrow_mut().clear();
         r.wait(800, OK);

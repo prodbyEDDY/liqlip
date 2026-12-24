@@ -310,6 +310,9 @@ const EXIT_SAVE_WAIT: Duration = Duration::from_millis(1000);
 /// same navigation guard (`navigation_guard`: only our own pages — a file dropped on a window
 /// must never replace its page).
 fn build_windows(app: &AppHandle, current: &model::Settings) -> tauri::Result<()> {
+    // `focused(false)` on every hidden window: with it WebView2 does not take the focus while it is
+    // being created, so a start (at sign-in too) leaves the user's window alone.
+    //
     // Shelf: transparent, frameless, always-on-top, no taskbar button. Sized for the
     // centre layout + bleed; `picker` re-docks it on every summon.
     let picker = WebviewWindowBuilder::new(app, events::PICKER, WebviewUrl::App("picker.html".into()))
@@ -321,6 +324,7 @@ fn build_windows(app: &AppHandle, current: &model::Settings) -> tauri::Result<()
         .skip_taskbar(true)
         .resizable(false)
         .focusable(true)
+        .focused(false)
         .visible(false)
         .inner_size(760.0 + 2.0 * PICKER_BLEED, 640.0 + 2.0 * PICKER_BLEED)
         .additional_browser_args(screenshot::windows::BROWSER_ARGS)
@@ -340,6 +344,7 @@ fn build_windows(app: &AppHandle, current: &model::Settings) -> tauri::Result<()
         .skip_taskbar(true)
         .resizable(false)
         .focusable(false)
+        .focused(false)
         .visible(false)
         .inner_size(440.0, 112.0) // = picker::geometry::HUD_SIZE: HUD capsule + shadow bleed
         .additional_browser_args(screenshot::windows::BROWSER_ARGS)
@@ -368,6 +373,7 @@ fn build_windows(app: &AppHandle, current: &model::Settings) -> tauri::Result<()
         .skip_taskbar(true)
         .resizable(false)
         .focusable(true)
+        .focused(false)
         .visible(false)
         .inner_size(800.0, 600.0)
         .additional_browser_args(screenshot::windows::BROWSER_ARGS)

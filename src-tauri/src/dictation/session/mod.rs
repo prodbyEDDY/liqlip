@@ -282,6 +282,7 @@ fn actor(rx: &Receiver<Msg>) {
             hub.show(shown, view);
             shown = view;
         }
+        triggers::set_recording(machine.recording());
         // Not part of the view: a remark on screen looks the same before and after the end.
         if machine.busy() != escape {
             escape = machine.busy();

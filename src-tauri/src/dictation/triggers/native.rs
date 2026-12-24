@@ -6,7 +6,7 @@
 
 use super::engine::{Engine, Key, World};
 use super::grammar::Trigger;
-use super::{Job, SESSION};
+use super::{Job, RECORDING, SESSION};
 use crate::logx;
 use crate::model::TriggerMode;
 use parking_lot::Mutex;
@@ -111,6 +111,7 @@ fn with_engine<R: Default>(f: impl FnOnce(&mut Engine, u64) -> R) -> R {
         let Some(s) = guard.as_mut() else { return R::default() };
         let now = s.started.elapsed().as_millis() as u64;
         s.engine.session = SESSION.load(Ordering::Relaxed);
+        s.engine.recording = RECORDING.load(Ordering::Relaxed);
         let r = f(&mut s.engine, now);
         for act in s.engine.drain() {
             let _ = s.jobs.send(Job::Act(act));
