@@ -50,7 +50,8 @@ const kroko = (lang, name) => ({
 /** TinyASR. `errors`: words (`chars`: characters) out of 100 on FLEURS, else Common Voice, from
  *  the README of the library. Accuracy: 4 up to 8, 3 up to 13, 2 up to 20, 1 above (the average). */
 const tiny = (file, name, languages, errors, more = {}) => {
-  const { chars, ...rest } = more;
+  // Kurdish is one code for two languages.
+  const { chars, listens = languages.length > 1, ...rest } = more;
   const [low, high = low] = errors.split("–").map(Number);
   const average = (low + high) / 2;
   const ending = high % 10 === 1 && high % 100 !== 11;
@@ -66,7 +67,7 @@ const tiny = (file, name, languages, errors, more = {}) => {
     files: {
       "model.tzf.gz": `models/${file}.tzf.gz`,
       "silero_vad.onnx.gz": "models/silero_vad.onnx.gz",
-      ...(languages.length > 1 && { "tinylid.bin.gz": "models/tinylid.bin.gz" }),
+      ...(listens && { "tinylid.bin.gz": "models/tinylid.bin.gz" }),
     },
     languages,
     takesLanguage: languages.length > 1,
@@ -760,7 +761,7 @@ export const MODELS = [
   tiny("ar", "Arabic", ["ar"], "5"),
   tiny("fa", "Persian", ["fa"], "6"),
   tiny("he", "Hebrew", ["he"], "20"),
-  tiny("ku", "Kurdish", ["ku"], "28–35"),
+  tiny("ku", "Kurdish", ["ku"], "28–35", { listens: true }),
   tiny("hi-mr-ur", "Hindi, Marathi, Urdu", ["hi", "mr", "ur"], "10–18"),
   tiny("bn", "Bengali", ["bn"], "14"),
   tiny("gu-bn-pa-si-or-as", "Indic: Gujarati to Assamese", ["gu", "bn", "pa", "si", "or", "as"], "17–20"),

@@ -14,6 +14,8 @@
    library still slows down by itself when a decode takes too long.
 2. `Session::replay`: like `push`, for audio that was said already; decodes again only when the
    sentence has grown by half.
+3. `finish` does not ask the end-of-turn head about the last sentence (`close_last`): half the time,
+   and the ending stays as the model wrote it instead of "...".
 
 `Cargo.toml`: `[profile.release]` removed (Cargo ignores it in a dependency) and `crate-type` is `rlib` only, dead code is allowed.
 

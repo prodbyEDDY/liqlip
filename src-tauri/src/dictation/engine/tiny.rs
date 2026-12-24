@@ -13,6 +13,9 @@ use tinyasr::lid::{self, Mode};
 use tinyasr::{Event, Files, Models, Options, Session, Transcription, Vad, VadState, Word, DEFAULT_BEAM};
 
 const RATE: usize = 16_000;
+/// Of the vocabulary: 1.3, the default of the library, changed nothing in the measurements, 6 spoiled
+/// other words (docs/dictation.md §4.3).
+const WORDS_SCORE: f32 = 4.0;
 /// Silero hears 32 ms at a time.
 const CHUNK: usize = 512;
 /// The detector is asked when a sentence has this much speech; after the last one its language
@@ -51,9 +54,10 @@ impl Tiny {
         let vad = unpacked(dir, "silero_vad.onnx.gz")?;
         let mut models = Models::load(Files { asr: &unpacked(dir, "model.tzf.gz")?, vad: &vad })?;
         models.set_threads(threads);
-        let lid = match models.langs().len() {
-            1 => None,
-            _ => Some(Detector::new(lid::Model::from_bytes(&unpacked(dir, "tinylid.bin.gz")?)?, &models.langs())),
+        // Comes only with the models that have a choice of languages.
+        let lid = match dir.join("tinylid.bin.gz").exists() {
+            true => Some(Detector::new(lid::Model::from_bytes(&unpacked(dir, "tinylid.bin.gz")?)?, &models.langs())),
+            false => None,
         };
         Ok(Tiny { vad: Vad::from_onnx(&vad)?, models, lid, vocabulary: vocabulary.to_vec() })
     }
@@ -76,7 +80,7 @@ impl Tiny {
 
     fn session(&self, lang: &str) -> Result<Session<'_>, String> {
         let mut s = Session::new(&self.models, lang, Options::default())?;
-        s.set_context_phrases(&self.words(), 0.0);
+        s.set_context_phrases(&self.words(), WORDS_SCORE);
         Ok(s)
     }
 
@@ -86,7 +90,7 @@ impl Tiny {
 
     fn decode(&self, audio: &[f32], lang: &str) -> Result<Transcription<'_>, String> {
         let mut t = Transcription::new(&self.models, lang, DEFAULT_BEAM)?;
-        t.set_context_phrases(&self.words(), 0.0);
+        t.set_context_phrases(&self.words(), WORDS_SCORE);
         t.push(audio);
         t.finish();
         Ok(t)
@@ -96,11 +100,11 @@ impl Tiny {
     pub fn transcribe(&self, audio: &[f32], asked: &str, likely: &[String], gone: &dyn Fn() -> bool) -> Result<(String, String), String> {
         let (mut lang, auto) = self.start(asked, likely);
         let lid = self.lid.as_ref().filter(|_| auto);
-        let other = |lang: &str, audio: &[f32]| {
+        let other = |lang: &str, audio: &[f32], ask: Ask| {
             let speech = Ear::default().speech(&self.vad, audio);
-            lid.and_then(|d| d.judge(&speech[..speech.len().min(30 * RATE)], lang, likely, true).switch)
+            lid.and_then(|d| d.judge(&speech[..speech.len().min(30 * RATE)], lang, likely, ask).switch)
         };
-        if let Some(l) = other(&lang, audio) {
+        if let Some(l) = other(&lang, audio, Ask::SentenceEnd) {
             lang = l;
         }
         let mut text = Text::default();
@@ -111,12 +115,19 @@ impl Tiny {
             // A sentence in another language.
             let at = |s: f32| ((s * RATE as f32) as usize).min(audio.len());
             let part = &audio[at(piece.first().map_or(0.0, |w| w.start - 0.3))..at(piece.last().map_or(0.0, |w| w.end + 0.3))];
-            match other(&lang, part) {
+            match other(&lang, part, Ask::SentenceEnd) {
                 Some(l) => self.decode(part, &l)?.for_each(|p| text.add(&p)),
                 None => text.add(&piece),
             }
         }
-        Ok((text.0, lang))
+        // In a wrong language the model may write nothing at all.
+        if text.0.is_empty() && !gone() {
+            if let Some(l) = other(&lang, audio, Ask::NoText) {
+                self.decode(audio, &l)?.for_each(|p| text.add(&p));
+                lang = l;
+            }
+        }
+        Ok((closed(text.0), lang))
     }
 }
 
@@ -181,6 +192,14 @@ impl Ear {
     }
 }
 
+/// When the detector is asked: the less there is to lose, the less it has to be sure.
+#[derive(Clone, Copy, PartialEq)]
+enum Ask {
+    Speaking,
+    SentenceEnd,
+    NoText,
+}
+
 struct Detector {
     model: lid::Model,
     /// The languages of the recogniser: its code and the place in the detector's list.
@@ -208,7 +227,7 @@ impl Detector {
         Detector { model, langs }
     }
 
-    fn judge(&self, speech: &[f32], now: &str, likely: &[String], last_call: bool) -> Verdict {
+    fn judge(&self, speech: &[f32], now: &str, likely: &[String], ask: Ask) -> Verdict {
         if speech.len() < ms(300) {
             return Verdict::default();
         }
@@ -223,7 +242,7 @@ impl Detector {
                 close: self.langs.iter().filter(|(_, j)| self.model.sisters(*i).contains(j)).map(|(c, _)| c.as_str()).collect(),
             })
             .collect();
-        verdict(&heard, now, likely, speech.len(), last_call)
+        verdict(&heard, now, likely, speech.len(), ask)
     }
 }
 
@@ -237,7 +256,7 @@ struct Heard<'a> {
 /// Measured on FLEURS and Windows voices: Russian and English are told apart after 0.7 s of
 /// speech (a wrong one never got 0.3), while Russian looks 0.9 Ukrainian for up to 3 s. So the
 /// choice between close languages leans on what the user speaks and needs far more to change.
-fn verdict(heard: &[Heard], now: &str, likely: &[String], len: usize, last_call: bool) -> Verdict {
+fn verdict(heard: &[Heard], now: &str, likely: &[String], len: usize, ask: Ask) -> Verdict {
     let family = |h: &Heard| -> Vec<usize> {
         (0..heard.len()).filter(|&i| heard[i].code == h.code || h.close.contains(&heard[i].code) || heard[i].close.contains(&h.code)).collect()
     };
@@ -250,7 +269,10 @@ fn verdict(heard: &[Heard], now: &str, likely: &[String], len: usize, last_call:
     let far = (0..heard.len()).filter(|i| !own.contains(i)).map(|i| family(&heard[i])).max_by(|a, b| sum(a).total_cmp(&sum(b)));
     if let Some(far) = far {
         let p = sum(&far);
-        if p >= 0.5 && p > 2.0 * own_p && (len >= ms(700) || last_call) {
+        let sure = p >= 0.5 && p > 2.0 * own_p && (len >= ms(700) || ask != Ask::Speaking);
+        // An accent or a bad microphone: nothing gets much, but one gets far more than the other.
+        let clearer = p >= 0.2 && p > 3.0 * own_p && len >= ms(1500);
+        if sure || clearer || ask == Ask::NoText && p >= 0.1 && p > own_p {
             let usual = likely.iter().find_map(|l| far.iter().copied().find(|&i| same(heard[i].code, l)));
             let best = far.iter().copied().max_by(|&a, &b| heard[a].p.total_cmp(&heard[b].p));
             return Verdict { switch: usual.or(best).map(|i| heard[i].code.to_string()), doubt: false };
@@ -291,8 +313,6 @@ pub struct Live<'m> {
     /// Samples heard; and when the last word of `open` was first guessed.
     heard: usize,
     newest: usize,
-    /// P(the speaker has finished) at the last pause.
-    done: f32,
 }
 
 impl<'m> Live<'m> {
@@ -314,7 +334,6 @@ impl<'m> Live<'m> {
             open: Vec::new(),
             heard: 0,
             newest: 0,
-            done: 1.0,
         })
     }
 
@@ -333,7 +352,7 @@ impl<'m> Live<'m> {
                 let due = ASK_AT.iter().filter(|&&n| n <= self.speech.len()).count();
                 if due > self.asked {
                     self.asked = due;
-                    if self.changed(false)? {
+                    if self.changed(Ask::Speaking)? {
                         continue;
                     }
                 }
@@ -345,9 +364,9 @@ impl<'m> Live<'m> {
     }
 
     /// Asks the detector; `true`: the sentence was started again in another language.
-    fn changed(&mut self, last_call: bool) -> Result<bool, String> {
+    fn changed(&mut self, ask: Ask) -> Result<bool, String> {
         let Some(lid) = self.tiny.lid.as_ref().filter(|_| self.auto && self.switches < 2) else { return Ok(false) };
-        let v = lid.judge(&self.speech, self.session.lang(), &self.likely, last_call);
+        let v = lid.judge(&self.speech, self.session.lang(), &self.likely, ask);
         self.doubt = v.doubt;
         let Some(lang) = v.switch else { return Ok(false) };
         self.switches += 1;
@@ -365,7 +384,7 @@ impl<'m> Live<'m> {
             match e {
                 Event::Commit(words) => {
                     // Committed text is final: the last chance to notice another language.
-                    if self.asked < ASK_AT.len() && self.changed(true)? {
+                    if self.asked < ASK_AT.len() && self.changed(Ask::SentenceEnd)? {
                         return Ok(());
                     }
                     self.committed.add(&words);
@@ -383,9 +402,8 @@ impl<'m> Live<'m> {
                     }
                     self.open = words;
                 }
-                Event::Eou { p, .. } => self.done = p,
-                // Only with the paragraph model, which is not used.
-                Event::Replace(_) => {}
+                // `Replace` comes only with the paragraph model, which is not used.
+                Event::Eou { .. } | Event::Replace(_) => {}
             }
         }
         Ok(())
@@ -424,15 +442,17 @@ impl<'m> Live<'m> {
             self.take(events)?;
         }
         let lang = self.session.lang().to_string();
-        Ok((closed(self.committed.0, self.done), lang))
+        if self.committed.0.is_empty() && self.auto && self.speech.len() >= ms(500) {
+            return self.tiny.transcribe(&self.audio, "", &[lang], &|| false);
+        }
+        Ok((self.committed.0, lang))
     }
 }
 
 /// The library ends a recording that stops before the end of a thought with "...". Nobody
-/// dictates that: a full stop, or nothing when the sentence clearly goes on.
-fn closed(text: String, done: f32) -> String {
+/// dictates that.
+fn closed(text: String) -> String {
     match text.strip_suffix("...") {
-        Some(t) if done < 0.1 => t.to_string(),
         Some(t) => format!("{t}."),
         None => text,
     }
@@ -451,9 +471,9 @@ mod tests {
         ]
     }
 
-    fn ask(p: (f32, f32, f32), now: &str, likely: &[&str], len_ms: usize, last_call: bool) -> Verdict {
+    fn ask(p: (f32, f32, f32), now: &str, likely: &[&str], len_ms: usize, ask: Ask) -> Verdict {
         let likely: Vec<String> = likely.iter().map(|l| l.to_string()).collect();
-        verdict(&heard(p.0, p.1, p.2), now, &likely, ms(len_ms), last_call)
+        verdict(&heard(p.0, p.1, p.2), now, &likely, ms(len_ms), ask)
     }
 
     fn to(lang: &str) -> Verdict {
@@ -462,23 +482,26 @@ mod tests {
 
     #[test]
     fn a_far_language_changes_soon() {
-        assert_eq!(ask((0.7, 0.05, 0.05), "ru", &["ru", "en"], 700, false), to("en"));
-        assert_eq!(ask((0.7, 0.05, 0.05), "ru", &["ru", "en"], 500, false), Verdict { switch: None, doubt: true }, "too early");
-        assert_eq!(ask((0.7, 0.05, 0.05), "ru", &["ru", "en"], 500, true), to("en"), "the sentence has ended");
-        assert_eq!(ask((0.3, 0.4, 0.1), "ru", &["ru", "en"], 1000, false), Verdict::default(), "English terms inside");
-        assert_eq!(ask((0.02, 0.03, 0.0), "en", &["en"], 500, false), Verdict::default(), "nothing is clear yet");
+        assert_eq!(ask((0.7, 0.05, 0.05), "ru", &["ru", "en"], 700, Ask::Speaking), to("en"));
+        assert_eq!(ask((0.7, 0.05, 0.05), "ru", &["ru", "en"], 500, Ask::Speaking), Verdict { switch: None, doubt: true }, "too early");
+        assert_eq!(ask((0.7, 0.05, 0.05), "ru", &["ru", "en"], 500, Ask::SentenceEnd), to("en"), "the sentence has ended");
+        assert_eq!(ask((0.3, 0.4, 0.1), "ru", &["ru", "en"], 1000, Ask::Speaking), Verdict::default(), "English terms inside");
+        assert_eq!(ask((0.02, 0.03, 0.0), "en", &["en"], 500, Ask::Speaking), Verdict::default(), "nothing is clear yet");
+        assert_eq!(ask((0.3, 0.05, 0.02), "ru", &["ru"], 2000, Ask::Speaking), to("en"), "an accent");
+        assert_eq!(ask((0.15, 0.1, 0.02), "ru", &["ru"], 2000, Ask::Speaking), Verdict::default());
+        assert_eq!(ask((0.15, 0.1, 0.02), "ru", &["ru"], 2000, Ask::NoText), to("en"), "nothing to lose");
     }
 
     #[test]
     fn close_languages_follow_the_user() {
         // Russian after English sounds Ukrainian at first.
-        assert_eq!(ask((0.02, 0.1, 0.8), "en", &["en", "ru"], 1000, false), to("ru"));
-        assert_eq!(ask((0.02, 0.1, 0.8), "en", &["en"], 1000, false), to("uk"), "speaks neither: the likelier one");
-        assert_eq!(ask((0.0, 0.05, 0.91), "ru", &["ru", "uk"], 3000, false), Verdict::default());
-        assert_eq!(ask((0.0, 0.01, 0.98), "ru", &["ru", "uk"], 1500, false), to("uk"));
-        assert_eq!(ask((0.0, 0.01, 0.98), "ru", &["ru", "en"], 1500, false), Verdict::default(), "not a language of the user");
-        assert_eq!(ask((0.0, 0.01, 0.98), "ru", &["ru", "en"], 4500, false), to("uk"), "but it is, after all");
-        assert_eq!(ask((0.0, 0.7, 0.2), "uk", &["uk", "ru"], 4500, false), to("ru"));
+        assert_eq!(ask((0.02, 0.1, 0.8), "en", &["en", "ru"], 1000, Ask::Speaking), to("ru"));
+        assert_eq!(ask((0.02, 0.1, 0.8), "en", &["en"], 1000, Ask::Speaking), to("uk"), "speaks neither: the likelier one");
+        assert_eq!(ask((0.0, 0.05, 0.91), "ru", &["ru", "uk"], 3000, Ask::Speaking), Verdict::default());
+        assert_eq!(ask((0.0, 0.01, 0.98), "ru", &["ru", "uk"], 1500, Ask::Speaking), to("uk"));
+        assert_eq!(ask((0.0, 0.01, 0.98), "ru", &["ru", "en"], 1500, Ask::Speaking), Verdict::default(), "not a language of the user");
+        assert_eq!(ask((0.0, 0.01, 0.98), "ru", &["ru", "en"], 4500, Ask::Speaking), to("uk"), "but it is, after all");
+        assert_eq!(ask((0.0, 0.7, 0.2), "uk", &["uk", "ru"], 4500, Ask::Speaking), to("ru"));
     }
 
     #[test]
@@ -494,8 +517,7 @@ mod tests {
         t.add(&[w("Да,", false), w("конечно.", false)]);
         t.add(&[w("好", false), w("的", true)]);
         assert_eq!(t.0, "Да, конечно. 好的");
-        assert_eq!(closed("Yes, okay...".into(), 0.4), "Yes, okay.");
-        assert_eq!(closed("потому что...".into(), 0.02), "потому что");
-        assert_eq!(closed("Готово.".into(), 0.0), "Готово.");
+        assert_eq!(closed("Yes, okay...".into()), "Yes, okay.");
+        assert_eq!(closed("Готово!".into()), "Готово!");
     }
 }

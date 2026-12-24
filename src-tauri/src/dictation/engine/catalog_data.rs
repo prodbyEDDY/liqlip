@@ -1817,6 +1817,7 @@ pub static CATALOG: &[Entry] = &[
         files: &[
             RemoteFile { name: "model.tzf.gz", url: "https://huggingface.co/TelegramMessenger/TinyASR/resolve/7a22af6ecb5b28aab96afb92be6b528b079a4d7d/models/ku.tzf.gz", sha256: "142e1985f19571e75761fecd7d40d27d67f6c21090e4245cdebbb28205b08ae8", size: 36_787_158 },
             RemoteFile { name: "silero_vad.onnx.gz", url: "https://huggingface.co/TelegramMessenger/TinyASR/resolve/7a22af6ecb5b28aab96afb92be6b528b079a4d7d/models/silero_vad.onnx.gz", sha256: "4f4fd094f7d05a852d037c5c190c91fd2c0b87047f4f788da63ad7322e7fbc13", size: 1_936_861 },
+            RemoteFile { name: "tinylid.bin.gz", url: "https://huggingface.co/TelegramMessenger/TinyASR/resolve/7a22af6ecb5b28aab96afb92be6b528b079a4d7d/models/tinylid.bin.gz", sha256: "40237963d6012b31ac8a62a3efe887f0a1a1a07ed6dd99bf0b3e48b739029876", size: 3_877_996 },
         ],
         languages: &["ku"],
         language_count: 1,

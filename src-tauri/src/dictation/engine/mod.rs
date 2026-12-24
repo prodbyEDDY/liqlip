@@ -275,7 +275,10 @@ fn ui_language() -> &'static str {
 /// `""` = the model decides. Canary and Cohere cannot: they get the language of Windows.
 fn language(entry: &catalog::Entry, setting: &str, ui: &str) -> String {
     let code = setting.split('-').next().unwrap_or_default();
-    if !entry.takes_language {
+    if entry.arch == Arch::TinyAsr && !entry.files.iter().any(|f| f.name == "tinylid.bin.gz") {
+        // Without the detector: some of these files name languages the model is not made for.
+        entry.languages[0].to_string()
+    } else if !entry.takes_language {
         String::new()
     } else if code != "auto" && !code.is_empty() {
         code.to_string()
@@ -513,6 +516,9 @@ mod tests {
         assert_eq!(language(&entry(Arch::Whisper, false), "ru", "en"), "", "an English-only model");
         assert_eq!(language(&entry(Arch::Canary, true), "auto", "ru"), "en", "Russian is not one of its languages");
         assert_eq!(language(&entry(Arch::Canary, true), "de", "ru"), "de");
+        assert_eq!(language(&entry(Arch::TinyAsr, false), "auto", "ru"), "de", "a model of one language");
+        let tiny = |s: &str| language(catalog::find("tinyasr-en-ru-uk").unwrap(), s, "ru");
+        assert_eq!((tiny("auto"), tiny("uk")), (String::new(), "uk".into()));
     }
 
     #[test]

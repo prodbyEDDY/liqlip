@@ -150,7 +150,7 @@ fn check_tiny(e: &Entry, dir: &Path, clips: &[(&str, Wave)]) -> Result<String, S
     }
     for (lang, wave) in clips.iter().filter(|(lang, _)| e.languages.contains(lang)) {
         let started = Instant::now();
-        let (text, heard) = tiny.transcribe(&resampled(wave), "", &[], &|| false)?;
+        let (text, heard) = tiny.transcribe(&resampled(wave), if e.languages.len() == 1 { lang } else { "" }, &[], &|| false)?;
         report += &format!("\n    {lang} as {heard} in {} ms: {text}", started.elapsed().as_millis());
         if text.chars().count() < 5 || heard.split('-').next() != Some(lang) {
             return Err(report);

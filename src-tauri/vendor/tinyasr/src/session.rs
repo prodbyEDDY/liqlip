@@ -218,7 +218,8 @@ impl<'m> Session<'m> {
             self.stream.finish();
         }
         self.redecode(true);
-        self.close_last();
+        // Liqlip: no `close_last` here. It costs a second pass of the encoder, half of the wait after the key is
+        // released, to choose between "." and "..."; the mark the model wrote stays.
         self.commit(true);
         self.stoks.clear();
         self.display();
