@@ -302,6 +302,16 @@ pub struct ClipDetail {
     pub ocr_text: Option<String>,
 }
 
+/// `EditedClip extends Clip` — the record after `clip_update_text` (v1.2).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EditedClip {
+    #[serde(flatten)]
+    pub clip: Clip,
+    /// restores the previous text and its rich formats; `null` = the text did not change
+    pub undo_token: Option<String>,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Folder {
@@ -352,6 +362,9 @@ pub struct Filter {
     pub since: Option<i64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub until: Option<i64>,
+    /// only what is copied and pasted again and again, most used first (v1.2)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub frequent: Option<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -381,6 +394,8 @@ pub struct Counts {
     pub all: i64,
     pub kinds: PerKind<i64>,
     pub favorites: i64,
+    /// records of `filter.frequent` (v1.2)
+    pub frequent: i64,
     pub snippets: i64,
     /// folder id → count (JSON object keys are the ids as strings)
     pub folders: BTreeMap<i64, i64>,
@@ -1674,7 +1689,7 @@ mod tests {
     fn counts_folder_keys_are_strings() {
         let mut folders = BTreeMap::new();
         folders.insert(3, 10);
-        let counts = Counts { all: 10, kinds: PerKind::splat(1), favorites: 0, snippets: 2, folders };
+        let counts = Counts { all: 10, kinds: PerKind::splat(1), favorites: 0, frequent: 0, snippets: 2, folders };
         let v = serde_json::to_value(&counts).unwrap();
         assert_eq!(v["folders"], json!({ "3": 10 }));
         assert_eq!(v["kinds"]["image"], json!(1));

@@ -47,6 +47,18 @@ test("arrows: grid nav; ←/→/Home/End stay with the caret while the search ha
   assert.deepEqual(r("PageDown", {}, typed), { type: "nav", dir: "pageDown", extend: false });
 });
 
+test("several: Ctrl+Space marks, Ctrl+arrows move on; Alt+arrows reorder", () => {
+  assert.deepEqual(r("Space", { ctrlKey: true }), { type: "mark" });
+  assert.deepEqual(r("Space", { ctrlKey: true }, typed), { type: "mark" }, "also over a search");
+  assert.deepEqual(r("ArrowRight", { ctrlKey: true }), { type: "nav", dir: "right", extend: false, keep: true });
+  assert.deepEqual(r("ArrowDown", { ctrlKey: true }, typed), { type: "nav", dir: "down", extend: false, keep: true });
+  assert.equal(r("ArrowRight", { ctrlKey: true }, typed), null, "by words in the text");
+  assert.deepEqual(r("ArrowLeft", { altKey: true }), { type: "move", dir: "left" });
+  assert.deepEqual(r("ArrowUp", { altKey: true }, typed), { type: "move", dir: "up" });
+  assert.equal(r("ArrowUp", { altKey: true, ctrlKey: true }), null);
+  assert.equal(isSwallowedRepeat({ ...key("Space", { ctrlKey: true }), repeat: true }, empty), true, "held: one mark");
+});
+
 test("Space previews only with an empty search; Ctrl+Y always", () => {
   assert.deepEqual(r("Space"), { type: "preview" });
   assert.equal(r("Space", {}, typed), null);

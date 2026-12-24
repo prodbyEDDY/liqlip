@@ -111,6 +111,8 @@ pub(crate) struct ImportItem {
     pub fav_order: Option<f64>,
     /// Folder name (matched case-insensitively, see [`Store::import_folders`]).
     pub folder: Option<String>,
+    /// Absolute `folder_order` (the source's manual order); `None` = at the top of the folder.
+    pub folder_order: Option<f64>,
     pub ocr_text: Option<String>,
     pub ocr_state: i64,
     /// PNG icon of `clip.source`, used only when that app has no icon yet.
@@ -350,6 +352,14 @@ impl Store {
         Ok(max.floor())
     }
 
+    /// Highest manual position inside any folder (0 if none) — the base of an import's folder
+    /// order: positions compare only within one folder.
+    pub(crate) fn folder_order_base(&self) -> Result<f64, String> {
+        let max: f64 =
+            self.lock().query_row("SELECT coalesce(max(folder_order), 0) FROM clips", [], |r| r.get(0)).map_err(db_err)?;
+        Ok(max.floor())
+    }
+
     /// Data directory (`liqlip.db`, `media\`, `icons\`).
     pub(crate) fn data_dir(&self) -> &Path {
         &self.paths.data
@@ -513,7 +523,7 @@ impl Store {
                 }
             }
         }
-        if let Err(e) = tx.commit() {
+        if let Err(e) = tx.execute(super::schema::PLACE_IN_FOLDER_SQL, []).and_then(|_| tx.commit()) {
             media::remove_files(&placed);
             return Err(db_err(e));
         }
@@ -584,7 +594,11 @@ impl Store {
             }
             if folder.is_none() {
                 if let Some(fid) = folder_id {
-                    conn.execute("UPDATE clips SET folder_id = ?1 WHERE id = ?2", params![fid, id]).map_err(db_err)?;
+                    conn.execute(
+                        "UPDATE clips SET folder_id = ?1, folder_order = ?2 WHERE id = ?3",
+                        params![fid, it.folder_order, id],
+                    )
+                    .map_err(db_err)?;
                 }
             }
             return Ok(None);
@@ -598,9 +612,9 @@ impl Store {
         conn.execute(
             "INSERT INTO clips (kind, title, preview, text, hash, char_count, word_count, line_count, width, height,
                file_count, app_id, created_at, copied_at, copy_count, used_at, use_count, favorite, fav_order,
-               folder_id, ocr_text, ocr_state, meta)
+               folder_id, ocr_text, ocr_state, meta, folder_order)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21,
-               ?22, ?23)",
+               ?22, ?23, ?24)",
             params![
                 c.kind.as_str(),
                 it.title,
@@ -625,6 +639,7 @@ impl Store {
                 it.ocr_text,
                 it.ocr_state,
                 meta_json(&c.meta),
+                folder_id.and(it.folder_order),
             ],
         )
         .map_err(db_err)?;
@@ -977,6 +992,7 @@ mod tests {
             use_count: 0,
             favorite: false,
             fav_order: None,
+            folder_order: None,
             folder: None,
             ocr_text: None,
             ocr_state: 0,

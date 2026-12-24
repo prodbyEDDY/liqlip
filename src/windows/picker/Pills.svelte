@@ -5,13 +5,18 @@
   // with more pills fade out (mask), and the active pill is kept clear of the fade. Folders: "+" → inline name field (Enter /
   // Esc; "exists" explained inline), double click or the context menu → rename inline, drag a
   // folder pill to reorder (`folder_move`), delete from the context menu with a confirmation
-  // (SPEC §3.9). While a card is dragged, Favorites and folders lift as drop targets.
+  // (SPEC §3.9). While a card is dragged the row holds only where it can go — Favorites, the folders,
+  // "+" for a new one — so no folder is out of reach beyond the edge. Alt held: 1…9 on the pills.
+  // An edge panel shows Favorites and Frequent by their icons, leaving the width to the types.
   import Ico from "$lib/components/Ico.svelte";
   import { getLocale, t, type TranslationKey } from "$lib/i18n/index.svelte";
+  import type { IconName } from "$lib/icons";
   import { shelf, type FolderError } from "./shelf.svelte";
   import { overlays } from "./overlays.svelte";
   import { toasts } from "./toasts.svelte";
   import { drag } from "./drag.svelte";
+  import { keyboard } from "./keyboard.svelte";
+  import { createFolderAndMove } from "./overlays/layerActions";
   import { pluralCategory } from "./format";
   import { folderDropBefore, pillLabelKey, type BuiltinPill, type Pill } from "./pills";
 
@@ -20,6 +25,7 @@
   // ── keep the active pill in view (Ctrl+Tab, Alt+N) ──
   $effect(() => {
     const id = shelf.pill;
+    void drag.active; // the whole row is back after a drag
     if (!strip) return;
     const el = strip.querySelector<HTMLElement>(`[data-pill="${CSS.escape(id)}"]`);
     el?.scrollIntoView({ block: "nearest", inline: "nearest" });
@@ -54,7 +60,26 @@
     void shelf.pills;
     void shelf.counts;
     void adding;
+    void drag.active;
     requestAnimationFrame(syncFade);
+  });
+
+  const shown = $derived(drag.active ? shelf.pills.filter((p) => p.droppable) : shelf.pills);
+  const narrow = $derived(shelf.layout.width < 600);
+  /** Which pill Alt+N opens, while Alt is held. */
+  const digit = (p: Pill) => (keyboard.held === "Alt" ? shelf.pills.indexOf(p) + 1 : 0);
+
+  // More destinations than fit: holding the card at an edge brings the rest.
+  $effect(() => {
+    if (!drag.active || !strip) return;
+    const el = strip;
+    const timer = setInterval(() => {
+      const r = el.getBoundingClientRect();
+      if (drag.y < r.top || drag.y > r.bottom) return;
+      if (drag.x > r.right - 40) el.scrollLeft += 10;
+      else if (drag.x < r.left + 40) el.scrollLeft -= 10;
+    }, 16);
+    return () => clearInterval(timer);
   });
 
   const label = (p: Pill) => (p.builtin ? t(pillLabelKey(p.id as BuiltinPill)) : p.name);
@@ -65,26 +90,44 @@
   let addError = $state<FolderError | null>(null);
   let busy = false;
 
+  /** Cards dropped on "+": name the folder, they move into it. */
+  $effect(() => {
+    if (!shelf.newFolderFor) return;
+    void shelf.makeInteractive();
+    adding = true;
+    addError = null;
+  });
+  function stopAdding() {
+    adding = false;
+    addError = null;
+    shelf.newFolderFor = null;
+  }
+
+  async function create(name: string): Promise<FolderError | null> {
+    const cards = shelf.newFolderFor;
+    if (!cards) return shelf.createFolder(name);
+    const key = await createFolderAndMove(name, cards);
+    return key === null ? null : key === "picker.folder.error.exists" ? "exists" : key === "picker.folder.error.invalid" ? "invalid" : "failed";
+  }
+
   async function commitNew(el: HTMLInputElement, onBlur = false) {
     // Esc and a successful Enter close the field before focus moves back to the search; the
     // blur that follows must not create the folder (again) — the field is already gone.
     if (busy || !adding) return;
     const name = el.value.trim();
     if (!name) {
-      adding = false;
-      addError = null;
+      stopAdding();
       return;
     }
     busy = true;
-    const err = await shelf.createFolder(name);
+    const err = await create(name);
     busy = false;
     if (err) {
       addError = err;
       if (!onBlur) el.select();
       return;
     }
-    adding = false;
-    addError = null;
+    stopAdding();
     shelf.focusSearch(false);
   }
 
@@ -98,8 +141,7 @@
       // Esc cancels the field — it must not also reach the window (which would close the shelf).
       e.preventDefault();
       e.stopPropagation();
-      adding = false;
-      addError = null;
+      stopAdding();
       shelf.focusSearch(false);
     }
   }
@@ -239,10 +281,18 @@
     return { before: rest[reorder.to] ?? null, last: rest[rest.length - 1] ?? null };
   });
 
+  const PILL_ICON: Partial<Record<Pill["id"], IconName>> = { favorites: "heart", frequent: "chart" };
+  const compact = (p: Pill) => narrow && p.id in PILL_ICON;
+  function pillIcon(p: Pill): IconName | null {
+    if (p.folderId !== null) return "folder";
+    return p.id === "favorites" || compact(p) ? (PILL_ICON[p.id] ?? null) : null;
+  }
+
   function tooltip(pill: Pill): string | undefined {
     const count = shelf.counts ? t(`picker.count.items.${pluralCategory(pill.count, getLocale())}` as TranslationKey, { n: pill.count }) : "";
-    if (pill.folderId === null) return count || undefined;
-    return [count, t("picker.folder.hint")].filter(Boolean).join("\n");
+    const name = compact(pill) ? label(pill) : "";
+    const hint = pill.folderId !== null ? t("picker.folder.hint") : pill.id === "frequent" ? t("picker.use.frequent.hint") : "";
+    return [name, count, hint].filter(Boolean).join("\n") || undefined;
   }
 </script>
 
@@ -257,8 +307,10 @@
   role="tablist"
   aria-label={t("picker.pills.label")}
 >
-  {#each shelf.pills as pill (pill.id)}
+  {#each shown as pill (pill.id)}
     {@const droppable = drag.active && pill.droppable}
+    {@const icon = pillIcon(pill)}
+    {@const n = digit(pill)}
     {@const isRenaming = pill.folderId !== null && shelf.renamingFolder === pill.folderId}
     <div
       class="tabwrap"
@@ -293,6 +345,8 @@
           class:pill--drop={droppable}
           class:pill--dropover={droppable && drag.over === pill.id}
           class:pill--dragging={reorder?.id === pill.folderId && pill.folderId !== null}
+          class:pill--icon={compact(pill)}
+          aria-label={compact(pill) ? label(pill) : undefined}
           data-pill={pill.id}
           data-drop={droppable ? pill.id : undefined}
           title={tooltip(pill)}
@@ -308,9 +362,9 @@
           }}
           oncontextmenu={(e) => onContext(pill, e)}
         >
-          {#if pill.id === "favorites"}<Ico name="heart" size={14} />{/if}
-          {#if pill.folderId !== null}<Ico name="folder" size={14} />{/if}
-          <span class="pill__label">{label(pill)}</span>
+          {#if icon}<Ico name={icon} size={compact(pill) ? 16 : 14} />{/if}
+          {#if !compact(pill)}<span class="pill__label">{label(pill)}</span>{/if}
+          {#if n > 0 && n < 10}<span class="pill__digit" aria-hidden="true">{n}</span>{/if}
         </button>
       {/if}
     </div>
@@ -338,6 +392,10 @@
     <button
       type="button"
       class="pill pill--add"
+      class:pill--drop={drag.active}
+      class:pill--dropover={drag.active && drag.over === "new"}
+      class:pill--named={drag.active}
+      data-drop={drag.active ? "new" : undefined}
       title={t("picker.folder.new")}
       aria-label={t("picker.folder.new")}
       onmousedown={(e) => e.preventDefault()}
@@ -348,6 +406,7 @@
       }}
     >
       <Ico name="plus" size={15} />
+      {#if drag.active}<span class="pill__label">{t("picker.folder.new")}</span>{/if}
     </button>
   {/if}
 </div>
@@ -447,15 +506,44 @@
   .pill--dragging {
     opacity: 0.5;
   }
-  .pill--add {
+  .pill--add,
+  .pill--icon {
     justify-content: center;
     width: var(--h-md);
     padding: 0;
-    color: var(--color-ink-2);
   }
-  .pill--add:has(:global(.ico)) {
+  .pill--add:has(:global(.ico)),
+  .pill--icon:has(:global(.ico)) {
     padding: 0;
   }
+  .pill--named,
+  .pill--named:has(:global(.ico)) {
+    width: auto;
+    padding: 0 12px 0 10px;
+  }
+  /* Alt held: the digit sits on the pill's shoulder, over the padding, never over the word. */
+  .pill {
+    position: relative;
+  }
+  .pill__digit {
+    position: absolute;
+    top: -4px;
+    right: -3px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 16px;
+    height: 16px;
+    border-radius: 999px;
+    background: var(--color-ink);
+    color: var(--color-paper);
+    font-family: var(--font-mono);
+    font-size: var(--text-micro);
+    line-height: 1;
+    /* Cut out of the pill, so it reads on the active (ink) one too. */
+    box-shadow: 0 0 0 2px var(--color-paper);
+  }
+
   .pill-input {
     width: 160px;
     height: var(--h-md);

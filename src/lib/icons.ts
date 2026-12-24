@@ -67,6 +67,7 @@ import _x from "./heroicons/x-mark.svelte";
 import _info from "./heroicons/information-circle.svelte";
 import _warning from "./heroicons/exclamation-triangle.svelte";
 import _clock from "./heroicons/clock.svelte";
+import _chart from "./heroicons/chart-bar.svelte";
 import _languages from "./heroicons/language.svelte";
 import _monitor from "./heroicons/computer-desktop.svelte";
 import _appWindow from "./heroicons/window.svelte";
@@ -147,6 +148,7 @@ export const ICONS = {
   info: _info,
   warning: _warning,
   clock: _clock,
+  chart: _chart,
   languages: _languages,
   monitor: _monitor,
   appWindow: _appWindow,

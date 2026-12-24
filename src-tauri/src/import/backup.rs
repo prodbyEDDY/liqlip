@@ -384,6 +384,7 @@ fn backup_item(
     r: BackupRow,
     apps: &HashMap<i64, BackupApp>,
     favs: &HashMap<i64, usize>,
+    places: &HashMap<i64, usize>,
 ) -> Result<ImportItem, String> {
     let kind = Kind::parse(&r.kind).ok_or("invalid: unknown kind")?;
     let mut formats: HashMap<String, Option<Vec<u8>>> = HashMap::new();
@@ -452,6 +453,7 @@ fn backup_item(
         use_count: r.use_count,
         favorite: r.favorite,
         fav_order: favs.get(&r.id).map(|&rank| rank as f64),
+        folder_order: places.get(&r.id).map(|&rank| rank as f64),
         folder: r.folder,
         ocr_text: r.ocr_text,
         ocr_state: r.ocr_state,
@@ -532,12 +534,17 @@ pub(crate) fn restore_merge(
         let rows = st.query_map([], |r| r.get::<_, String>(0)).map_err(err)?;
         rows.collect::<Result<_, _>>().map_err(err)?
     };
-    let favs: HashMap<i64, usize> = ids(&src, "SELECT id FROM clips WHERE favorite = 1 AND deleted_at IS NULL ORDER BY fav_order, id")
-        .map_err(err)?
-        .into_iter()
-        .enumerate()
-        .map(|(rank, id)| (id, rank))
-        .collect();
+    let ranks = |sql: &str| -> Result<HashMap<i64, usize>, String> {
+        Ok(ids(&src, sql).map_err(err)?.into_iter().enumerate().map(|(rank, id)| (id, rank)).collect())
+    };
+    let favs = ranks("SELECT id FROM clips WHERE favorite = 1 AND deleted_at IS NULL ORDER BY fav_order, id")?;
+    // Manual order inside folders; a backup made before v1.2 has none (its folders are by time).
+    let placed = count(&src, "SELECT count(*) FROM pragma_table_info('clips') WHERE name = 'folder_order'").map_err(err)? > 0;
+    let places = if placed {
+        ranks("SELECT id FROM clips WHERE folder_id IS NOT NULL AND deleted_at IS NULL ORDER BY folder_order, id")?
+    } else {
+        HashMap::new()
+    };
     let apps: HashMap<i64, BackupApp> = {
         let mut st = src.prepare("SELECT id, exe, name, icon_path IS NOT NULL FROM apps").map_err(err)?;
         let rows = st
@@ -551,7 +558,8 @@ pub(crate) fn restore_merge(
         }
         out
     };
-    const FILTER: &str = "c.deleted_at IS NULL AND (c.favorite = 1 OR c.folder_id IS NOT NULL OR c.copied_at >= ?1)";
+    const FILTER: &str = "c.deleted_at IS NULL AND (c.favorite = 1 OR c.folder_id IS NOT NULL
+         OR max(c.copied_at, coalesce(c.used_at, 0)) >= ?1)";
     let total: i64 = src.query_row(&format!("SELECT count(*) FROM clips c WHERE {FILTER}"), [cutoff], |r| r.get(0)).map_err(err)?;
     let page_sql = format!(
         "SELECT c.id, c.kind, c.title, c.preview, c.text, c.hash, c.char_count, c.word_count, c.line_count, c.width,
@@ -597,7 +605,7 @@ pub(crate) fn restore_merge(
         let Some(last) = rows.last() else { return Ok(None) };
         after = (last.copied_at, last.id);
         Ok(Some(
-            rows.into_iter().map(|r| backup_item(&src, &dir, r, &apps, &favs)).collect(),
+            rows.into_iter().map(|r| backup_item(&src, &dir, r, &apps, &favs, &places)).collect(),
         ))
     })?;
     merge_shot_docs(store, &src, tmp.path(), cutoff, FILTER)?;

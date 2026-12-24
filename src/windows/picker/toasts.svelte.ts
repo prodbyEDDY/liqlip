@@ -1,5 +1,6 @@
-// Shelf toasts (one at a time, newest wins) and the undo memory behind Ctrl+Z (SPEC §3.13:
-// "Deleted 3 · Undo" for 6 s; Ctrl+Z works while the toast is visible and 30 s after).
+// Shelf toasts (one at a time, newest wins) and the undo memory behind Ctrl+Z (SPEC §3.13):
+// "Deleted 3 · Undo" for 6 s; Ctrl+Z takes back the last things done, one by one, for as long as
+// the store can (2 minutes).
 import type { IconName } from "$lib/icons";
 
 export interface ToastAction {
@@ -18,16 +19,23 @@ export interface ToastState {
 }
 
 const UNDO_TOAST_MS = 6_000;
-const UNDO_GRACE_MS = 30_000;
-/** The store keeps an undo token for 2 minutes (ARCHITECTURE §4.2). */
-const TOKEN_TTL_MS = 120_000;
+/** The store keeps an undo token for 2 minutes (ARCHITECTURE §4.2), counted from the operation. */
+const UNDO_MS = 115_000;
+const UNDO_MAX = 30;
+
+export interface UndoStep {
+  /** Take it back; false = too late. */
+  run: () => Promise<boolean>;
+  /** The records it is about: the cursor returns to the first one. */
+  ids: readonly number[];
+}
 
 class Toasts {
   current = $state<ToastState | null>(null);
   #timer: ReturnType<typeof setTimeout> | undefined;
   #seq = 0;
-  /** Last undoable operation: its token and until when Ctrl+Z may use it. */
-  #undo: { token: string; until: number } | null = null;
+  /** Undoable operations, the last one at the end, and until when each can be taken back. */
+  #undo: (UndoStep & { until: number })[] = [];
 
   show(message: string, opts: { action?: ToastAction; error?: boolean; duration?: number; icon?: IconName } = {}): void {
     clearTimeout(this.#timer);
@@ -49,22 +57,26 @@ class Toasts {
   }
 
   /** Remember an undoable operation (the toast itself is shown by the caller). */
-  rememberUndo(token: string): void {
+  rememberUndo(step: UndoStep): UndoStep {
+    const entry = { ...step, until: Date.now() + UNDO_MS };
+    this.#undo = [...this.#undo, entry].slice(-UNDO_MAX);
+    return entry;
+  }
+
+  /** Ctrl+Z has something to take back. */
+  get canUndo(): boolean {
+    const last = this.#undo.at(-1);
+    return last !== undefined && Date.now() <= last.until;
+  }
+
+  /** The last step, or the given one (a toast's button takes back what that toast is about, whatever
+   *  was done after it). Each is used once; null = none, too late. */
+  takeUndo(which?: UndoStep): UndoStep | null {
     const now = Date.now();
-    this.#undo = { token, until: Math.min(now + UNDO_TOAST_MS + UNDO_GRACE_MS, now + TOKEN_TTL_MS) };
-  }
-
-  /** The token Ctrl+Z may use now, or null. */
-  get undoToken(): string | null {
-    if (!this.#undo || Date.now() > this.#undo.until) return null;
-    return this.#undo.token;
-  }
-
-  /** Take the token (an undo is used once). */
-  takeUndo(): string | null {
-    const token = this.undoToken;
-    this.#undo = null;
-    return token;
+    this.#undo = this.#undo.filter((s) => now <= s.until);
+    const step = which ? this.#undo.find((s) => s === which) : this.#undo.at(-1);
+    this.#undo = this.#undo.filter((s) => s !== step);
+    return step ?? null;
   }
 }
 

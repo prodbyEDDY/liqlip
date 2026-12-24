@@ -108,6 +108,12 @@ export interface ClipDetail extends Clip {
   ocrText: string | null;
 }
 
+/** The record after `clip_update_text` (v1.2). */
+export interface EditedClip extends Clip {
+  /** restores the previous text and its rich formats; `null` = the text did not change */
+  undoToken: string | null;
+}
+
 export interface Folder {
   id: number;
   name: string;
@@ -142,6 +148,8 @@ export interface Filter {
   appIds?: number[];
   since?: number;
   until?: number;
+  /** only what is copied and pasted again and again, most used first (v1.2) */
+  frequent?: boolean;
 }
 
 export interface FeedQuery {
@@ -165,6 +173,8 @@ export interface Counts {
   all: number;
   kinds: Record<Kind, number>;
   favorites: number;
+  /** records of `filter.frequent` (v1.2) */
+  frequent: number;
   snippets: number;
   folders: Record<number, number>;
 }

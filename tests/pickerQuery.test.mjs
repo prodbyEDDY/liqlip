@@ -48,7 +48,11 @@ test("filter tokens: app, type (aliases, lists), in, is, date", () => {
   today.setHours(0, 0, 0, 0);
   assert.deepEqual(p("date:today").filter, { since: today.getTime() });
   assert.deepEqual(p("date:вчера").filter, dateBounds("yesterday", NOW));
-  assert.deepEqual(p("date:week").filter, { since: NOW - 7 * 86_400_000 });
+  assert.deepEqual(p("date:week").filter, { since: new Date(2026, 10, 19).getTime() }, "whole days: last Thursday morning is a week ago too");
+  assert.deepEqual(p("date:month").filter, { since: new Date(2026, 9, 27).getTime() });
+  for (const s of ["is:frequent", "is:often", "только:частое", "только:частые"]) assert.deepEqual(p(s).filter, { frequent: true }, s);
+  assert.deepEqual(mergeFilters({ kinds: ["link"] }, p("is:frequent").filter), { kinds: ["link"], frequent: true }, "frequent links");
+  assert.deepEqual(mergeFilters({ frequent: true }, p("type:link").filter), { kinds: ["link"], frequent: true });
   assert.equal(p("TYPE:Link").tokens[0].value, "link", "keys and values are case-insensitive");
 });
 
@@ -126,7 +130,7 @@ test("autocomplete after ':' — apps, kinds, folders, flags, dates", () => {
   assert.deepEqual(suggest("type:im", ctx).map((s) => s.value), ["image"]);
   assert.deepEqual(suggest("type:сс", ctx).map((s) => s.value), ["link"]);
   assert.deepEqual(suggest("in:my", ctx).map((s) => s.insert), ['in:"My stuff"']);
-  assert.deepEqual(suggest("is:", ctx).map((s) => s.value), ["fav", "snippet"]);
+  assert.deepEqual(suggest("is:", ctx).map((s) => s.value), ["fav", "frequent", "snippet"]);
   assert.deepEqual(suggest("date:y", ctx).map((s) => s.value), ["yesterday", "today"], "prefix matches first");
   assert.deepEqual(suggest("date:вч", ctx).map((s) => s.value), ["yesterday"]);
   assert.deepEqual(suggest("hello", ctx), []);

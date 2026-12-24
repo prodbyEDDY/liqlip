@@ -10,5 +10,10 @@ export function offerLabel(f: Suggestion): string {
   return `${t(`picker.suggest.key.${f.key}` as TranslationKey)}: ${value}`;
 }
 
+/** Where else a search that found nothing here finds something. */
+export const elsewhereLabel = (e: { where: "all" } | { where: "snippets"; n: number }): string =>
+  e.where === "all" ? t("picker.noResults.allTypes") : t("picker.use.inSnippets", { n: e.n });
+
 const ICON: Record<Suggestion["key"], IconName> = { app: "appWindow", type: "sliders", in: "folder", is: "heart", date: "clock" };
-export const offerIcon = (f: Suggestion): IconName => ICON[f.key];
+export const offerIcon = (f: Suggestion): IconName => (f.key === "is" ? isIcon(f.value) : ICON[f.key]);
+export const isIcon = (flag: string): IconName => (flag === "fav" ? "heart" : flag === "frequent" ? "chart" : "document");

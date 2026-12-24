@@ -1,6 +1,7 @@
 // Search string → feed query (SPEC §3.4). The backend receives free text WITHOUT tokens
 // (ARCHITECTURE §9.3): this module parses the filter tokens
-//   app:<app> · type:<kind>[,<kind>] (`type:shot` = `type:screenshot`) · in:<folder> · is:fav · is:snippet ·
+//   app:<app> · type:<kind>[,<kind>] (`type:shot` = `type:screenshot`) · in:<folder> · is:fav · is:frequent ·
+//   is:snippet ·
 //   date:today|yesterday|week|month · -word / -"phrase" (exclude) · "quoted phrase"
 // into `FeedQuery.filter` / `exclude`, and powers the chips and the `:` autocomplete of the
 // search field. Unknown keys and unknown values stay plain text (`https://x` is a word, not
@@ -8,6 +9,7 @@
 // be typed without switching the keyboard layout. A lone `:` lists the keys.
 // Pure — node-tested (tests/pickerQuery).
 import type { Filter, Kind } from "$lib/ipc/types";
+import { startOfDay } from "./format";
 
 export type TokenKey = "app" | "type" | "in" | "is" | "date";
 export const TOKEN_KEYS: readonly TokenKey[] = ["app", "type", "in", "is", "date"];
@@ -32,11 +34,11 @@ function keyAt(s: string): { key: string; length: number } | null {
 }
 
 export type DateRange = "today" | "yesterday" | "week" | "month";
-export type IsFlag = "fav" | "snippet";
+export type IsFlag = "fav" | "frequent" | "snippet";
 
 export interface QueryToken {
   key: TokenKey;
-  /** Canonical value: kind(s) joined by ",", `fav`/`snippet`, a date range, or the
+  /** Canonical value: kind(s) joined by ",", `fav`/`frequent`/`snippet`, a date range, or the
    *  app/folder text as typed. */
   value: string;
   /** The token as typed (what a chip shows and serializes back to). */
@@ -81,6 +83,7 @@ const KIND_ALIASES: Record<string, Kind> = {
 
 const IS_ALIASES: Record<string, IsFlag> = {
   fav: "fav", favs: "fav", favorite: "fav", favorites: "fav", favourite: "fav", избранное: "fav",
+  frequent: "frequent", often: "frequent", частое: "frequent", частые: "frequent", часто: "frequent",
   snippet: "snippet", snippets: "snippet", сниппет: "snippet", сниппеты: "snippet",
 };
 
@@ -93,7 +96,7 @@ const DATE_ALIASES: Record<string, DateRange> = {
 
 /** Canonical values offered by the autocomplete, per key (app/in come from the context). */
 export const KIND_VALUES: readonly Kind[] = ["text", "link", "code", "color", "contact", "image", "screenshot", "file"];
-export const IS_VALUES: readonly IsFlag[] = ["fav", "snippet"];
+export const IS_VALUES: readonly IsFlag[] = ["fav", "frequent", "snippet"];
 export const DATE_VALUES: readonly DateRange[] = ["today", "yesterday", "week", "month"];
 
 // ── scanner ──────────────────────────────────────────────────────────────────
@@ -173,23 +176,18 @@ function kindsOf(value: string): Kind[] | null {
   return kinds.every(Boolean) ? [...new Set(kinds)] : null;
 }
 
-/** `[since, until]` (Unix ms, inclusive) of a date range in local time. */
+/** `[since, until]` (Unix ms, inclusive) of a date range in local time. Whole days: "a week ago"
+ *  said on Thursday afternoon includes last Thursday morning. */
 export function dateBounds(range: DateRange, now: number): { since: number; until?: number } {
-  const day = new Date(now);
-  day.setHours(0, 0, 0, 0);
-  const startOfToday = day.getTime();
   switch (range) {
     case "today":
-      return { since: startOfToday };
-    case "yesterday": {
-      const y = new Date(startOfToday);
-      y.setDate(y.getDate() - 1);
-      return { since: y.getTime(), until: startOfToday - 1 };
-    }
+      return { since: startOfDay(now) };
+    case "yesterday":
+      return { since: startOfDay(now, 1), until: startOfDay(now) - 1 };
     case "week":
-      return { since: now - 7 * 86_400_000 };
+      return { since: startOfDay(now, 7) };
     case "month":
-      return { since: now - 30 * 86_400_000 };
+      return { since: startOfDay(now, 30) };
   }
 }
 
@@ -259,6 +257,7 @@ function interpret(w: Word, ctx: QueryContext): Interpreted {
         token: token(flag),
         apply: (f, st) => {
           if (flag === "fav") f.favorites = true;
+          else if (flag === "frequent") f.frequent = true;
           else st.snippets = true;
         },
       };
@@ -317,6 +316,7 @@ export function mergeFilters(pill: Filter, tokens: Filter): Filter | null {
   }
   if (pill.folderId !== undefined && tokens.folderId !== undefined && pill.folderId !== tokens.folderId) return null;
   if (pill.favorites || tokens.favorites) out.favorites = true;
+  if (pill.frequent || tokens.frequent) out.frequent = true;
   return out;
 }
 

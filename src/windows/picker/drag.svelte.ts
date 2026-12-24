@@ -1,13 +1,14 @@
 // Card drag (SPEC §3.6, port of Liquid Tools' press → drag gesture): a press that moves
 // more than 6 px becomes an in-app drag with a ghost pinned to the cursor (rotated −3°).
 // Drop targets are elements with `data-drop` — the Favorites pill ("favorites"), folder
-// pills ("folder:<id>") and the paste-stack indicator ("stack"). Inside the Favorites pill a
-// card dropped on another card reorders them (`data-card` + left/right half). Leaving the
-// panel escalates to the native OLE drag-out (`clip_drag_out`).
+// pills ("folder:<id>"), "+" ("new": a new folder for the card) and the paste-stack indicator
+// ("stack"). Where the order is the user's — Favorites, a folder — a card dropped between others
+// takes that place (`data-card` + left/right half). Leaving the panel escalates to the native OLE
+// drag-out (`clip_drag_out`).
 import { feed } from "./feed.svelte";
 import { selection } from "./selection.svelte";
 import { shelf } from "./shelf.svelte";
-import { activate, clickPastes, moveFavorite, runAction } from "./actions.svelte";
+import { activate, clickPastes, moveManual, runAction } from "./actions.svelte";
 import { folderIdOf, type PillId } from "./pills";
 import { clickIntent } from "./keymap";
 
@@ -20,7 +21,7 @@ class CardDrag {
   y = $state(0);
   /** Drop target under the cursor (`data-drop` value). */
   over = $state<string | null>(null);
-  /** Favorites reorder marker: insert before this card (`null` = at the end). */
+  /** Manual order marker: insert before this card (`null` = at the end). */
   before = $state<{ id: number | null; edgeOf: number; side: "start" | "end" } | null>(null);
   panel: HTMLElement | null = null;
 
@@ -101,7 +102,7 @@ class CardDrag {
     const el = document.elementFromPoint(x, y) as HTMLElement | null;
     this.over = el?.closest<HTMLElement>("[data-drop]")?.dataset.drop ?? null;
     this.before = null;
-    if (this.over || shelf.pill !== "favorites" || this.ids.length !== 1) return;
+    if (this.over || !shelf.manual || this.ids.length !== 1) return;
     const card = el?.closest<HTMLElement>("[data-card]");
     const id = card ? Number(card.dataset.card) : NaN;
     if (!card || !Number.isFinite(id) || id === this.ids[0]) return;
@@ -133,8 +134,8 @@ class CardDrag {
     const over = this.over;
     const before = this.before;
     this.cancel();
-    if (over) void drop(ids, over as PillId | "stack");
-    else if (before) void moveFavorite(ids[0], before.id);
+    if (over) void drop(ids, over as PillId | "stack" | "new");
+    else if (before) void place(ids[0], before.id, before.edgeOf);
   };
 
   /** End the drag without dropping (Esc, close, pointercancel). */
@@ -150,7 +151,17 @@ class CardDrag {
   };
 }
 
-async function drop(ids: number[], target: PillId | "stack"): Promise<void> {
+/** Dropped after the last card loaded: the next page says what follows it. */
+async function place(id: number, beforeId: number | null, after: number): Promise<void> {
+  if (beforeId === null && feed.hasMore && (await feed.loadMore())) beforeId = feed.idAt(feed.indexOf(after) + 1);
+  return moveManual(id, beforeId);
+}
+
+async function drop(ids: number[], target: PillId | "stack" | "new"): Promise<void> {
+  if (target === "new") {
+    shelf.newFolderFor = ids;
+    return;
+  }
   if (target === "favorites") return runAction("favorite", ids);
   if (target === "stack") return runAction("stack", ids);
   const folderId = folderIdOf(target);

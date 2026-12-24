@@ -623,6 +623,13 @@ fn merge_adds_without_duplicates() {
     // The existing "Hello" keeps its time, gains favorite (and keeps its own title = none).
     assert_eq!(b.one::<i64>("SELECT copied_at FROM clips WHERE id = ?1", [hello_b]), T - 100 * 60_000);
     assert_eq!(b.one::<i64>("SELECT favorite FROM clips WHERE id = ?1", [hello_b]), 1);
+    // The folder keeps the backup's manual order.
+    let members: Vec<String> = {
+        let c = b.store.lock();
+        let mut st = c.prepare("SELECT text FROM clips WHERE folder_id IS NOT NULL ORDER BY folder_order, id").unwrap();
+        st.query_map([], |r| r.get(0)).unwrap().map(Result::unwrap).collect()
+    };
+    assert_eq!(members, vec!["C:\\a.txt", "Rich text"]);
     // Folder merged by name, case-insensitively; "Empty" created.
     let folders: Vec<String> = b.store.folders_list().unwrap().into_iter().map(|f| f.name).collect();
     assert_eq!(folders, vec!["WORK", "Empty"]);

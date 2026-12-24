@@ -49,7 +49,7 @@
   $effect(() => {
     if (!shelf.open) {
       drag.cancel();
-      keyboard.releaseCtrl();
+      keyboard.release();
     }
   });
 
@@ -69,6 +69,12 @@
     keyboard.onKeydown(e);
   }
 
+  // Cards, folders and the snippets have menus of their own. Everywhere else the browser's ("Back",
+  // "Refresh", "Print") would show through; a text field keeps its Cut / Copy / Paste.
+  function onContextMenu(e: MouseEvent) {
+    if (!(e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement)) e.preventDefault();
+  }
+
   const pausedText = $derived.by(() => {
     const until = shelf.capture.pausedUntil;
     if (until === null) return "";
@@ -81,7 +87,8 @@
   onkeydown={onKeydown}
   onpointermove={onPointerMove}
   onkeyup={keyboard.onKeyup}
-  onblur={keyboard.releaseCtrl}
+  onblur={keyboard.release}
+  oncontextmenu={onContextMenu}
   ondragenter={refuseDrop}
   ondragover={refuseDrop}
   ondrop={refuseDrop}

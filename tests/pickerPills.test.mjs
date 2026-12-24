@@ -4,12 +4,13 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { importTs } from "./helpers/bundle.mjs";
 
-const { buildPills, cyclePill, folderDropBefore, folderIdOf, pillFilter, pillLabelKey } = await importTs("src/windows/picker/pills.ts");
+const { BUILTIN_PILLS, buildPills, cyclePill, folderDropBefore, folderIdOf, orderOf, pillFilter, pillLabelKey } = await importTs("src/windows/picker/pills.ts");
 
 const counts = {
   all: 20,
   kinds: { text: 5, link: 3, code: 2, color: 1, contact: 2, image: 4, screenshot: 3, file: 3 },
   favorites: 2,
+  frequent: 5,
   snippets: 6,
   folders: { 7: 4, 9: 1 },
 };
@@ -18,12 +19,15 @@ const folders = [
   { id: 7, name: "Работа", position: 1, count: 0 },
 ];
 
-test("order: all, types, favorites, snippets, folders by position", () => {
+test("order: all, what one comes back for, types, snippets, folders by position", () => {
   const pills = buildPills(counts, folders);
   assert.deepEqual(
     pills.map((p) => p.id),
-    ["all", "text", "link", "image", "screenshot", "file", "code", "color", "favorites", "snippets", "folder:7", "folder:9"],
+    ["all", "favorites", "frequent", "text", "link", "image", "screenshot", "file", "code", "color", "snippets", "folder:7", "folder:9"],
   );
+  // Alt+1…9 can be learned: neither folders nor empty counters move the built-in ones.
+  assert.deepEqual(buildPills(null, []).map((p) => p.id), [...BUILTIN_PILLS]);
+  assert.deepEqual(pills.slice(0, BUILTIN_PILLS.length).map((p) => p.id), [...BUILTIN_PILLS]);
   assert.equal(pills.find((p) => p.id === "folder:7").name, "Работа");
 });
 
@@ -33,6 +37,7 @@ test("counters: Text = text + contact; folders from counts", () => {
   assert.equal(c("all"), 20);
   assert.equal(c("text"), 7);
   assert.equal(c("snippets"), 6);
+  assert.equal(c("frequent"), 5);
   assert.equal(c("folder:7"), 4);
   assert.equal(buildPills(null, []).every((p) => p.count === 0), true);
 });
@@ -52,6 +57,8 @@ test("W6-F: Images count pictures and screenshots; Screenshots its own pill afte
 test("filters and modes", () => {
   assert.deepEqual(pillFilter("text"), { kinds: ["text", "contact"] });
   assert.deepEqual(pillFilter("favorites"), { favorites: true });
+  assert.deepEqual(pillFilter("frequent"), { frequent: true });
+  assert.equal(pillLabelKey("frequent"), "picker.use.frequent");
   assert.deepEqual(pillFilter("folder:7"), { folderId: 7 });
   assert.deepEqual(pillFilter("all"), {});
   assert.equal(buildPills(counts, folders).find((p) => p.id === "snippets").mode, "snippets");
@@ -66,9 +73,17 @@ test("only Favorites and folders accept drops", () => {
 
 test("Ctrl+Tab cycling wraps", () => {
   const pills = buildPills(counts, folders);
-  assert.equal(cyclePill(pills, "all", 1), "text");
+  assert.equal(cyclePill(pills, "all", 1), "favorites");
   assert.equal(cyclePill(pills, "all", -1), "folder:9");
   assert.equal(cyclePill(pills, "folder:9", 1), "all");
+});
+
+test("whose order the cards are in", () => {
+  assert.equal(orderOf({}), null);
+  assert.equal(orderOf({ kinds: ["link"], since: 5 }), null, "by time");
+  assert.equal(orderOf({ favorites: true, folderId: 7 }), "favorites");
+  assert.equal(orderOf({ folderId: 7 }), "folder");
+  assert.equal(orderOf({ frequent: true, folderId: 7, favorites: true }), "frequent", "by use, wherever it is asked for");
 });
 
 test("folder drop position → beforeId", () => {

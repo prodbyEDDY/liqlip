@@ -7,8 +7,8 @@
   // (`CardActions`) in the place of the fact.
   // States are tone + lift: hover → card-hover; current (keyboard cursor, what Enter acts on) →
   // lifted card whose meta row is an ink capsule, like the active pill — it reads over a picture
-  // or a colour as well as over text; multi-selected → wash + ✓. The capsule is inset 4 px:
-  // concentric with the card (12 + 4 = 16).
+  // or a colour as well as over text; multi-selected → wash + ✓, or, with several, the number the
+  // card is pasted at. The capsule is inset 4 px: concentric with the card (12 + 4 = 16).
   // It is a listbox `option`: focus stays in the search field (combobox) and the current card
   // is announced through `aria-activedescendant`. Interactive extras (hover tools, the rename
   // field) are rendered by `Card.svelte` as siblings, not inside the option.
@@ -35,6 +35,8 @@
     current?: boolean;
     /** Member of the multi-selection (✓). */
     checked?: boolean;
+    /** Its place among several selected ones (1…): they are pasted in this order. */
+    place?: number | null;
     hovered?: boolean;
     /** The hover tools lie over the end of the meta row: keep it free. */
     tools?: boolean;
@@ -62,6 +64,7 @@
     favorite = false,
     current = false,
     checked = false,
+    place = null,
     hovered = false,
     tools = false,
     dragging = false,
@@ -108,6 +111,8 @@
     <span class="meta__app">
       {#if digit}
         <span class="meta__mark meta__mark--digit" aria-hidden="true">{digit}</span>
+      {:else if checked && place !== null && place < 100}
+        <span class="meta__mark meta__mark--digit" class:meta__mark--two={place > 9} aria-hidden="true">{place}</span>
       {:else if checked}
         <span class="meta__mark" aria-hidden="true"><Ico name="check" size={13} /></span>
       {:else if appIcon && !iconFailed}
@@ -239,6 +244,10 @@
     font-size: var(--text-secondary);
     font-weight: 600;
     line-height: 1;
+  }
+  .meta__mark--two {
+    font-size: var(--text-micro);
+    letter-spacing: -0.04em;
   }
   .meta__title {
     flex: 1 1 auto;

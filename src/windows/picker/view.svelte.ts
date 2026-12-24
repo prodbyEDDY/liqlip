@@ -23,6 +23,8 @@ class GridView {
    *  the pills, then scrolls away so cards meet the panel edge flush (Liquid Tools
    *  `.list--row`). */
   stripLead = $state(14);
+  /** When the keyboard last scrolled (`reveal`): the landmark then follows the card, not the top. */
+  revealedAt = 0;
 
   /** Geometry of the records on screen. */
   geometry: Geometry = $derived(geometry(feed.count, this.width, this.height, this.horizontal));
@@ -54,6 +56,7 @@ class GridView {
     const inset = this.horizontal ? FADE_X : FADE_Y;
     const next = scrollFor(this.geometry, index, this.offset - this.lead, this.extent, inset) + (this.horizontal ? this.lead : 0);
     if (Math.abs(next - this.offset) < 1) return;
+    this.revealedAt = performance.now();
     if (this.horizontal) el.scrollLeft = next;
     else el.scrollTop = next;
     // As far as the content goes: the last card has nothing after it to make room for.

@@ -17,6 +17,7 @@
   import { selection } from "./selection.svelte";
   import { feed } from "./feed.svelte";
   import { toasts } from "./toasts.svelte";
+  import { isIcon } from "./offer";
   import { chipToken, completeToken, suggest, TOKEN_KEYS, wordAt, type Suggestion, type TokenKey } from "./query";
 
   const KIND_ICON: Record<Kind, IconName> = {
@@ -194,7 +195,7 @@
       case "in":
         return "folder";
       case "is":
-        return s.value === "fav" ? "heart" : "document";
+        return isIcon(s.value);
       case "date":
         return "clock";
       default:

@@ -21,6 +21,7 @@ import type {
   CopyRequest,
   Counts,
   DragOutcome,
+  EditedClip,
   FeedQuery,
   Folder,
   ImportProbe,
@@ -110,14 +111,18 @@ export const clipDetail = (id: number): Promise<ClipDetail> =>
   call<ClipDetail>("clip_detail", { id });
 
 /** `clip_set_favorite` — Mark / unmark favorites (new favorites go to the end of the manual order). */
-export const clipSetFavorite = (ids: number[], value: boolean): Promise<void> =>
-  call<void>("clip_set_favorite", { ids, value });
+export const clipSetFavorite = (ids: number[], value: boolean): Promise<UndoResult> =>
+  call<UndoResult>("clip_set_favorite", { ids, value });
 
 /** `clip_move_favorite` — Manual order inside the Favorites pill; `beforeId: null` = move to the end. */
-export const clipMoveFavorite = (id: number, beforeId: number | null): Promise<void> =>
-  call<void>("clip_move_favorite", { id, beforeId });
+export const clipMoveFavorite = (id: number, beforeId: number | null): Promise<UndoResult> =>
+  call<UndoResult>("clip_move_favorite", { id, beforeId });
 
-/** `clip_set_folder` — Move to a folder (`null` = remove from folder). */
+/** `clip_move_in_folder` — Manual order inside the record's folder; `beforeId: null` = move to the end. */
+export const clipMoveInFolder = (id: number, beforeId: number | null): Promise<UndoResult> =>
+  call<UndoResult>("clip_move_in_folder", { id, beforeId });
+
+/** `clip_set_folder` — Move to a folder (`null` = remove from folder); new members land at its top. */
 export const clipSetFolder = (ids: number[], folderId: number | null): Promise<UndoResult> =>
   call<UndoResult>("clip_set_folder", { ids, folderId });
 
@@ -125,9 +130,9 @@ export const clipSetFolder = (ids: number[], folderId: number | null): Promise<U
 export const clipRename = (id: number, title: string | null): Promise<Clip> =>
   call<Clip>("clip_rename", { id, title });
 
-/** `clip_update_text` — Edit the text in place (re-hash; drops html/rtf). */
-export const clipUpdateText = (id: number, text: string): Promise<Clip> =>
-  call<Clip>("clip_update_text", { id, text });
+/** `clip_update_text` — Edit the text in place (re-hash; drops html/rtf — the undo token brings them back). */
+export const clipUpdateText = (id: number, text: string): Promise<EditedClip> =>
+  call<EditedClip>("clip_update_text", { id, text });
 
 /** `clip_create_text` — New record from text (merge, transform → save); not routed through capture. */
 export const clipCreateText = (text: string, folderId: number | null = null): Promise<Clip> =>

@@ -171,6 +171,7 @@ pub fn run() {
             store::commands::clip_detail,
             store::commands::clip_set_favorite,
             store::commands::clip_move_favorite,
+            store::commands::clip_move_in_folder,
             store::commands::clip_set_folder,
             store::commands::clip_rename,
             store::commands::clip_update_text,
