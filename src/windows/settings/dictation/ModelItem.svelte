@@ -1,42 +1,42 @@
 <script lang="ts">
-  // One model: a compact row of the catalog, or (`starter`) a card of the first-run setup.
+  // One model as a quiet row: name, one line in plain words, size and the action; numbers and the
+  // small print open on demand. `advice` puts the reason it is offered first.
   import Ico from "$lib/components/Ico.svelte";
   import { getLocale, t } from "$lib/i18n/index.svelte";
   import { textCopy } from "$lib/ipc/commands";
   import type { SttModel } from "$lib/ipc/types";
   import { formatCount } from "../logic";
   import { toasts } from "../ui.svelte";
-  import { dict, langName, langTitle } from "./dict.svelte";
+  import { langName, langTitle } from "./dict.svelte";
   import { size } from "./format";
-  import { languageSummary } from "./logic";
+  import type { AdviceRole } from "./logic";
   import ModelActions from "./ModelActions.svelte";
   import ModelProgress from "./ModelProgress.svelte";
   import Scale from "./Scale.svelte";
 
   interface Props {
     model: SttModel;
-    starter?: boolean;
-    onUse?: (id: string) => void;
-    onDownload?: (id: string) => void;
+    advice?: AdviceRole;
+    /** The catalog is sorted by it, so the rating stands in the row. */
+    rating?: "accuracy" | "speed";
+    /** See ModelActions. */
+    begin?: boolean;
   }
-  let { model, starter = false, onUse, onDownload }: Props = $props();
+  let { model, advice, rating, begin = false }: Props = $props();
   const uid = $props.id();
   let open = $state(false);
 
-  const active = $derived(!starter && dict.activeId === model.id && dict.stateOf(model.id) === "ready");
-  const langs = $derived.by(() => {
-    const { codes, more } = languageSummary(model, getLocale());
-    const list = codes.map((c, i) => (i === 0 ? langTitle(c) : langName(c))).join(", ");
-    return more > 0 ? t("settings.dict.model.languagesMore", { list, n: formatCount(more, getLocale()) }) : list;
-  });
-  const tags = $derived(
-    [
-      model.reused && "reused",
-      !starter && model.recommended && "recommended",
-      model.streaming && "streaming",
-      !starter && model.gpu && "gpu",
-    ].filter((x): x is "reused" | "recommended" | "streaming" | "gpu" => !!x),
+  const codes = $derived(
+    model.languages.includes(getLocale()) ? [getLocale() as string, ...model.languages.filter((l) => l !== getLocale())] : model.languages,
   );
+  const note = $derived(getLocale() === "ru" ? model.noteRu : model.noteEn);
+  /** The reason, unless the note begins with the same words. */
+  const why = $derived.by(() => {
+    if (!advice) return null;
+    const text = t(`settings.dict.advice.${advice}`);
+    return note.toLocaleLowerCase().startsWith(text.toLocaleLowerCase()) ? null : text;
+  });
+  const tag = $derived(model.reused ? "reused" : model.streaming ? "streaming" : null);
 
   async function copyLink() {
     try {
@@ -48,35 +48,33 @@
   }
 </script>
 
-<svelte:element this={starter ? "div" : "li"} class="item squircle" class:item--on={active} class:item--card={starter} role={starter ? "group" : undefined} aria-labelledby="{uid}-n">
-  <div class="head">
-    <div class="title">
-      <span class="name" id="{uid}-n">{model.name}</span>
-      {#each tags as tag (tag)}<span class="tag" title={t(`settings.dict.tag.${tag}.desc`)}>{t(`settings.dict.tag.${tag}`)}</span>{/each}
+<li class="item" aria-labelledby="{uid}-n">
+  <div class="main">
+    <div class="text">
+      {#if why}<span class="why">{why}</span>{/if}
+      <span class="title">
+        <span class="name" id="{uid}-n">{model.name}</span>
+        {#if tag}<span class="tag" title={t(`settings.dict.tag.${tag}.desc`)}>{t(`settings.dict.tag.${tag}`)}</span>{/if}
+      </span>
+      <p class="note">{note}</p>
     </div>
-    {#if !starter}<ModelActions {model} />{/if}
-  </div>
-  <p class="note">{getLocale() === "ru" ? model.noteRu : model.noteEn}</p>
-  <div class="facts">
-    <span class="fact" title={langs}>{langs}</span>
-    <span class="fact">{size(model.sizeBytes)}</span>
-    <span class="scales">
-      <Scale label={t("settings.dict.accuracy")} value={model.accuracy} />
-      <Scale label={t("settings.dict.speed")} value={model.speed} />
-    </span>
-    {#if !starter}
-      <button type="button" class="more" aria-expanded={open} aria-controls="{uid}-d" aria-label={t("settings.dict.model.detailsName", { name: model.name })} title={t("settings.dict.model.details")} onclick={() => (open = !open)}>
-        <span class="more__chev" class:more__chev--open={open}><Ico name="chevronDown" size={14} /></span>
-      </button>
-    {/if}
+    {#if rating}<Scale label={t(`settings.dict.${rating}`)} value={model[rating]} bare />{/if}
+    <span class="size">{size(model.sizeBytes)}</span>
+    <ModelActions {model} {begin} />
+    <button type="button" class="more" aria-expanded={open} aria-controls="{uid}-d" aria-label={t("settings.dict.model.detailsName", { name: model.name })} title={t("settings.dict.model.details")} onclick={() => (open = !open)}>
+      <span class="more__chev" class:more__chev--open={open}><Ico name="chevronDown" size={14} /></span>
+    </button>
   </div>
   <ModelProgress {model} />
-  {#if starter}<ModelActions {model} starter {onUse} {onDownload} />{/if}
   {#if open}
     <dl class="details reveal" id="{uid}-d">
+      <dt>{t("settings.dict.accuracy")}</dt>
+      <dd><Scale label={t("settings.dict.accuracy")} value={model.accuracy} bare /></dd>
+      <dt>{t("settings.dict.speed")}</dt>
+      <dd><Scale label={t("settings.dict.speed")} value={model.speed} bare /></dd>
       <dt>{t("settings.dict.model.languages")}</dt>
       <dd>
-        {model.languages.map((c, i) => (i === 0 ? langTitle(c) : langName(c))).join(", ")}{model.languageCount > model.languages.length
+        {codes.map((c, i) => (i === 0 ? langTitle(c) : langName(c))).join(", ")}{model.languageCount > model.languages.length
           ? ` ${t("settings.dict.model.andMore", { n: formatCount(model.languageCount - model.languages.length, getLocale()) })}`
           : ""}
       </dd>
@@ -93,109 +91,82 @@
       </dd>
     </dl>
   {/if}
-</svelte:element>
+</li>
 
 <style>
   .item {
     display: flex;
     flex-direction: column;
-    gap: 6px;
-    padding: 10px 12px;
+    gap: 8px;
+    padding: 9px 8px 10px 12px;
     border-radius: var(--r-tile-in);
     list-style: none;
   }
-  .item--on {
-    background: var(--color-track);
-  }
-  /* A first-run card: its own tile on the window ground; the 32 px button sits 12 px from the
-     corner, close to concentric with r16. */
-  .item--card {
-    gap: 8px;
-    padding: 16px;
-    border-radius: var(--r-tile);
-    background: var(--color-tile);
-  }
-  .head {
+  .main {
     display: flex;
     align-items: center;
-    gap: 12px;
-    min-height: var(--h-md);
+    gap: 8px;
   }
-  .item--card .head {
-    min-height: 0;
+  .text {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-width: 0;
+  }
+  .why {
+    margin-bottom: 1px;
+    color: var(--color-ink-2);
+    font-size: var(--text-secondary);
+    line-height: var(--text-secondary--line-height);
   }
   .title {
     display: flex;
-    flex: 1 1 auto;
     flex-wrap: wrap;
     align-items: center;
-    gap: 4px 6px;
-    min-width: 0;
+    gap: 2px 8px;
   }
   .name {
-    margin-right: 2px;
     color: var(--color-ink);
     font-size: var(--text-row);
     font-weight: 600;
     line-height: var(--text-row--line-height);
   }
-  .item--card .name {
-    font-size: var(--text-panel);
-  }
   .tag {
     display: inline-flex;
     align-items: center;
-    height: var(--h-xs);
-    padding: 0 8px;
+    height: 18px;
+    padding: 0 7px;
     border-radius: 999px;
     background: var(--color-track);
     color: var(--color-ink-2);
     font-size: var(--text-meta);
-    font-weight: 600;
+    font-weight: 500;
     white-space: nowrap;
   }
   .note {
-    margin: 0;
-    color: var(--color-ink-2);
+    margin: 1px 0 0;
+    color: var(--color-ink-3);
     font-size: var(--text-secondary);
     line-height: var(--text-secondary--line-height);
     text-wrap: pretty;
   }
-  .facts {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 4px 16px;
-    min-height: var(--h-sm);
+  /* Sizes share a right edge, so they can be compared down the list. */
+  .size {
+    flex: 0 0 auto;
+    min-width: 56px;
+    margin-right: 4px;
     color: var(--color-ink-3);
     font-size: var(--text-secondary);
-  }
-  .fact {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  /* Catalog rows share columns, so sizes and ratings can be compared down the list. */
-  .item:not(.item--card) .facts {
-    display: grid;
-    grid-template-columns: 180px 56px max-content 1fr;
-  }
-  .scales {
-    display: inline-flex;
-    flex-wrap: wrap;
-    gap: 4px 16px;
-  }
-  .item--card .facts {
-    flex: 1 1 auto;
-    align-content: flex-start;
+    font-variant-numeric: tabular-nums;
+    text-align: right;
   }
   .more {
     display: inline-flex;
+    flex: 0 0 auto;
     align-items: center;
     justify-content: center;
-    width: var(--h-sm);
-    height: var(--h-sm);
-    margin-left: auto;
+    width: 28px;
+    height: 28px;
     border: 0;
     border-radius: 999px;
     background: transparent;
@@ -206,6 +177,9 @@
     background: var(--color-track);
     color: var(--color-ink);
   }
+  .more:active {
+    background: var(--color-selected);
+  }
   .more__chev {
     display: inline-flex;
     transition: transform var(--dur-move) var(--ease-in-out);
@@ -213,14 +187,11 @@
   .more__chev--open {
     transform: rotate(180deg);
   }
-  .more:active {
-    background: var(--color-selected);
-  }
   .details {
     display: grid;
     grid-template-columns: max-content minmax(0, 1fr);
     gap: 4px 16px;
-    margin: 4px 0 2px;
+    margin: 0 0 4px;
     font-size: var(--text-secondary);
     line-height: var(--text-secondary--line-height);
   }
@@ -228,12 +199,12 @@
     color: var(--color-ink-3);
   }
   .details dd {
+    display: flex;
+    align-items: center;
     margin: 0;
     color: var(--color-ink);
   }
   .src {
-    display: flex;
-    align-items: center;
     gap: 4px;
     min-width: 0;
   }
@@ -245,7 +216,6 @@
     white-space: nowrap;
   }
   .src .more {
-    flex: 0 0 auto;
-    margin: -2px 0;
+    margin: -5px 0;
   }
 </style>

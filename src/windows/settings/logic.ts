@@ -168,7 +168,7 @@ export function exeStem(exe: string): string {
 // ── hotkeys ──────────────────────────────────────────────────────────────────
 
 export type HotkeyAction = keyof HotkeySettings;
-/** The global actions group of the Hotkeys section. */
+/** The clipboard group of the Keys section. */
 export const HOTKEY_ACTIONS: readonly HotkeyAction[] = ["summon", "stackNext", "pauseToggle", "ignoreNext"];
 /** The "Screenshots" group (SPEC §9.1, ARCHITECTURE §18.11 slot order). */
 export const SHOT_HOTKEY_ACTIONS: readonly HotkeyAction[] = ["shotRegion", "shotScreen", "shotWindow", "shotRepeat", "shotText"];
@@ -183,9 +183,12 @@ export function hotkeyLabelKey(action: HotkeyAction): TranslationKey {
   return (isShotAction(action) ? `settings.shot.hotkey.${action}` : `settings.hotkeys.${action}`) as TranslationKey;
 }
 
-/** i18n key of an action's one-line explanation. */
-export function hotkeyDescKey(action: HotkeyAction): TranslationKey {
-  return `${hotkeyLabelKey(action)}.desc` as TranslationKey;
+/** Actions whose name alone does not tell what happens. */
+const EXPLAINED: readonly HotkeyAction[] = ["stackNext", "pauseToggle", "shotRegion", "shotScreen", "shotText"];
+
+/** i18n key of an action's one-line explanation, where it needs one. */
+export function hotkeyDescKey(action: HotkeyAction): TranslationKey | null {
+  return EXPLAINED.includes(action) ? (`${hotkeyLabelKey(action)}.desc` as TranslationKey) : null;
 }
 
 /** Defaults for "Reset to default". Kept equal to the Rust defaults by
@@ -360,11 +363,10 @@ export function stepIndex(i: number, delta: number, n: number): number {
   return (((i + delta) % n) + n) % n;
 }
 
-/** A known section key from `?section=` / `settings:navigate`, else `null`. */
-export function resolveSection<K extends string>(raw: string | null | undefined, keys: readonly K[]): K | null {
-  if (!raw) return null;
-  const k = raw.trim().toLowerCase();
-  return (keys as readonly string[]).includes(k) ? (k as K) : null;
+/** A known key from the URL, else `null`. */
+export function resolveKey<K extends string>(raw: string | null | undefined, keys: readonly K[]): K | null {
+  const k = raw?.trim().toLowerCase();
+  return keys.find((x) => x === k) ?? null;
 }
 
 /** Move `id` before `beforeId` (`null` = to the end) in an ordered id list. */

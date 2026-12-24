@@ -11,7 +11,8 @@
   // labelled by the title and described by the explanation and the error; the `control`
   // snippet also receives `{ labelledby, describedby }` so a control can point at them.
   // Geometry: the row is inset --pad-tile in the tile, so anything that fills it (hover wash,
-  // error box) uses --r-tile-in; an icon well sits ≥ 16 px from the corner → scale radius.
+  // error box) uses --r-tile-in. An `icon` is for a row that needs attention (a warning), not for
+  // decoration: labels of all rows start on one line.
   import type { Snippet } from "svelte";
   import Ico from "$lib/components/Ico.svelte";
   import type { IconName } from "$lib/icons";
@@ -53,7 +54,7 @@
 >
   <div class="row__main">
     {#if icon}<span class="row__icon squircle"><Ico name={icon} size={16} /></span>{/if}
-    <div class="row__text">
+    <div class="row__text" class:row__text--plain={!desc}>
       <div class="row__label" id="{uid}-l">{label}</div>
       {#if desc}<div class="row__desc" id="{uid}-d">{desc}</div>{/if}
     </div>
@@ -75,9 +76,9 @@
     display: flex;
     flex-direction: column;
     gap: 12px;
-    min-height: 60px;
+    min-height: 48px;
     justify-content: center;
-    padding: 12px;
+    padding: 10px 12px;
     border-radius: var(--r-tile-in);
   }
   .row__main {
@@ -98,14 +99,18 @@
     background: var(--color-track);
     color: var(--color-ink);
   }
+  /* The control goes under the text only when the text would have no room left beside it. */
   .row__text {
-    flex: 1 1 240px;
+    flex: 1 1 190px;
     min-width: 0;
+  }
+  .row__text--plain {
+    flex-basis: 110px;
   }
   .row__label {
     color: var(--color-ink);
     font-size: var(--text-row);
-    font-weight: 600;
+    font-weight: 500;
     line-height: var(--text-row--line-height);
   }
   .row__desc {
@@ -126,6 +131,9 @@
   }
   .row__below {
     min-width: 0;
+  }
+  .row__below:empty {
+    display: none;
   }
   .row__below--indent {
     padding-left: 44px;

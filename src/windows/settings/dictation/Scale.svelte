@@ -1,12 +1,13 @@
 <script lang="ts">
   // A 1–5 rating as five capsules (monochrome; the number is read out and shown on hover).
   import { t } from "$lib/i18n/index.svelte";
-  let { label, value }: { label: string; value: number } = $props();
+  /** `bare`: the label stands next to it already. */
+  let { label, value, bare = false }: { label: string; value: number; bare?: boolean } = $props();
   const text = $derived(t("settings.dict.scale", { label, n: value }));
 </script>
 
 <span class="scale" role="img" aria-label={text} title={text}>
-  <span class="scale__label">{label}</span>
+  {#if !bare}<span class="scale__label">{label}</span>{/if}
   <span class="scale__bars">
     {#each [1, 2, 3, 4, 5] as n (n)}<i class:on={n <= value}></i>{/each}
   </span>

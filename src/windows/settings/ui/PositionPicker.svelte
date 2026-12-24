@@ -63,7 +63,7 @@
   .pos {
     display: grid;
     grid-template-columns: repeat(5, minmax(0, 1fr));
-    gap: 6px;
+    gap: 4px;
   }
   .pos__item {
     display: flex;
@@ -116,10 +116,5 @@
     text-align: center;
     text-overflow: ellipsis;
     white-space: nowrap;
-  }
-  @media (max-width: 760px) {
-    .pos {
-      grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
-    }
   }
 </style>

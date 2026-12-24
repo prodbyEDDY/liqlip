@@ -1,7 +1,8 @@
 <script lang="ts">
   // Dictation → Claude: the optional cloud step. Order follows the task: what leaves the
-  // computer → the key → on → what to do with the text → see it on an example. The key goes
-  // straight to Rust (DPAPI); this page only ever knows its last four characters.
+  // computer → the key → on → what to do with the text → see it on an example. Without a key
+  // there is nothing to set yet, only the example of what it does. The key goes straight to Rust
+  // (DPAPI); this page only ever knows its last four characters.
   import Button from "$lib/components/Button.svelte";
   import Dropdown from "$lib/components/Dropdown.svelte";
   import Ico from "$lib/components/Ico.svelte";
@@ -14,6 +15,7 @@
   import { withCurrent } from "../logic";
   import { settings } from "../settings.svelte";
   import { dialogs, toasts } from "../ui.svelte";
+  import Fold from "../ui/Fold.svelte";
   import Group from "../ui/Group.svelte";
   import Row from "../ui/Row.svelte";
   import { langTitle } from "./dict.svelte";
@@ -193,7 +195,7 @@
   }
 </script>
 
-<p class="honest"><Ico name="shield" size={16} /><span><b>{t("settings.dict.claude.honest")}</b> {t("settings.dict.claude.intro", { model: claudeModelName(p.model) })}</span></p>
+<p class="honest"><span><b>{t("settings.dict.claude.honest")}</b> {t("settings.dict.claude.intro", { model: claudeModelName(p.model) })}</span></p>
 
 <Group>
   <Row
@@ -249,104 +251,117 @@
       {/if}
     {/snippet}
   </Row>
-  <Row
-    label={t("settings.dict.claude.enabled")}
-    desc={t(hasKey || keyLoad !== "ready" ? "settings.dict.claude.enabled.desc" : "settings.dict.claude.enabled.needKey")}
-    disabled={!hasKey && !p.enabled}
-    error={settings.message("dictation.polish.enabled")}
-    note={p.enabled && keyLoad === "ready" && !hasKey ? t("settings.dict.claude.enabled.noKey") : null}
-  >
-    {#snippet control(ids)}
-      <Toggle checked={p.enabled} disabled={!hasKey && !p.enabled} onChange={(v) => settings.set("dictation.polish.enabled", v)} ariaLabel={t("settings.dict.claude.enabled")} describedby={ids.describedby} />
-    {/snippet}
-  </Row>
-</Group>
-
-<Group title={t("settings.dict.claude.preset")}>
-  <!-- svelte-ignore a11y_interactive_supports_focus (roving focus: the radios are the tab stop) -->
-  <div class="presets" role="radiogroup" aria-label={t("settings.dict.claude.preset")} onkeydown={onPresetKey}>
-    {#each PRESETS as v, i (v)}
-      <button type="button" role="radio" class="preset squircle" class:preset--on={p.preset === v} aria-checked={p.preset === v} tabindex={p.preset === v ? 0 : -1} bind:this={presetEls[i]} onclick={() => settings.set("dictation.polish.preset", v)}>
-        <span class="preset__dot"></span>
-        <span class="preset__text">
-          <span class="preset__name">{t(`settings.dict.claude.preset.${v}`)}</span>
-          <span class="preset__desc">{t(`settings.dict.claude.preset.${v}.desc`)}</span>
-        </span>
-      </button>
-    {/each}
-  </div>
-  {#if p.preset === "translate"}
-    <Row label={t("settings.dict.claude.translateTo")} error={settings.message("dictation.polish.translateTo")}>
+  {#if hasKey || p.enabled}
+    <Row
+      label={t("settings.dict.claude.enabled")}
+      desc={t("settings.dict.claude.enabled.desc")}
+      error={settings.message("dictation.polish.enabled")}
+      note={p.enabled && keyLoad === "ready" && !hasKey ? t("settings.dict.claude.enabled.noKey") : null}
+    >
       {#snippet control(ids)}
-        <div class="w-dd">
-          <Dropdown options={targets} value={p.translateTo} onChange={(v) => settings.set("dictation.polish.translateTo", v)} ariaLabel={t("settings.dict.claude.translateTo")} describedby={ids.describedby} />
-        </div>
+        <Toggle checked={p.enabled} onChange={(v) => settings.set("dictation.polish.enabled", v)} ariaLabel={t("settings.dict.claude.enabled")} describedby={ids.describedby} />
       {/snippet}
     </Row>
   {/if}
-  <Row
-    label={t(p.preset === "custom" ? "settings.dict.claude.prompt.own" : "settings.dict.claude.prompt")}
-    desc={t(p.preset === "custom" ? "settings.dict.claude.prompt.own.desc" : "settings.dict.claude.prompt.desc")}
-    error={promptLong ? t("settings.dict.claude.prompt.tooLong", { max: PROMPT_MAX }) : settings.message("dictation.polish.prompt")}
-    note={p.preset === "custom" && !prompt.trim() ? t("settings.dict.claude.prompt.empty") : null}
-    stack
-  >
-    {#snippet control(ids)}
-      <textarea
-        class="area squircle selectable"
-        rows="2"
-        placeholder={t("settings.dict.claude.prompt.placeholder")}
-        aria-label={t("settings.dict.claude.prompt")}
-        aria-describedby={ids.describedby}
-        aria-invalid={promptLong || undefined}
-        bind:value={prompt}
-        oninput={onPrompt}
-        onblur={() => {
-          savePrompt();
-          typing = promptLong;
-        }}
-      ></textarea>
-    {/snippet}
-  </Row>
 </Group>
 
-<Group title={t("settings.dict.claude.sample")} desc={t("settings.dict.claude.sample.desc")} plain>
-  <div class="sample">
-    <label class="sample__label" for="{uid}-s">{t("settings.dict.claude.sample.before")}</label>
-    <textarea id="{uid}-s" class="area squircle selectable" rows="2" maxlength="2000" lang={getLocale()} bind:value={sample}></textarea>
-    <div class="sample__run">
-      <Button variant="secondary" icon="sparkles" loading={testing} disabled={!hasKey || !sample.trim() || promptLong} onclick={runSample}>{t("settings.dict.claude.sample.run")}</Button>
-      {#if !hasKey && keyLoad === "ready"}<span class="sample__hint">{t("settings.dict.claude.sample.needKey")}</span>{/if}
+{#if hasKey}
+  <Group title={t("settings.dict.claude.preset")}>
+    <!-- svelte-ignore a11y_interactive_supports_focus (roving focus: the radios are the tab stop) -->
+    <div class="presets" role="radiogroup" aria-label={t("settings.dict.claude.preset")} onkeydown={onPresetKey}>
+      {#each PRESETS as v, i (v)}
+        <button type="button" role="radio" class="preset squircle" class:preset--on={p.preset === v} aria-checked={p.preset === v} tabindex={p.preset === v ? 0 : -1} bind:this={presetEls[i]} onclick={() => settings.set("dictation.polish.preset", v)}>
+          <span class="preset__dot"></span>
+          <span class="preset__text">
+            <span class="preset__name">{t(`settings.dict.claude.preset.${v}`)}</span>
+            <span class="preset__desc">{t(`settings.dict.claude.preset.${v}.desc`)}</span>
+          </span>
+        </button>
+      {/each}
     </div>
-    <div class="sample__result" aria-live="polite">
-      {#if testError}
-        <p class="sample__err" role="alert"><Ico name="warning" size={14} />{t(testError)}</p>
-      {:else if testing}
-        <div class="sample__sk"><Skeleton width="92%" height="12px" /><Skeleton width="64%" height="12px" /></div>
-      {:else if output !== null}
-        <span class="sample__label">{t("settings.dict.claude.sample.after")}</span>
-        <p class="sample__out squircle selectable">{output}</p>
-      {/if}
-    </div>
-  </div>
-</Group>
+    {#if p.preset === "translate"}
+      <Row label={t("settings.dict.claude.translateTo")} error={settings.message("dictation.polish.translateTo")}>
+        {#snippet control(ids)}
+          <div class="w-dd">
+            <Dropdown options={targets} value={p.translateTo} onChange={(v) => settings.set("dictation.polish.translateTo", v)} ariaLabel={t("settings.dict.claude.translateTo")} describedby={ids.describedby} />
+          </div>
+        {/snippet}
+      </Row>
+    {/if}
+    <Row
+      label={t(p.preset === "custom" ? "settings.dict.claude.prompt.own" : "settings.dict.claude.prompt")}
+      desc={t(p.preset === "custom" ? "settings.dict.claude.prompt.own.desc" : "settings.dict.claude.prompt.desc")}
+      error={promptLong ? t("settings.dict.claude.prompt.tooLong", { max: PROMPT_MAX }) : settings.message("dictation.polish.prompt")}
+      note={p.preset === "custom" && !prompt.trim() ? t("settings.dict.claude.prompt.empty") : null}
+      stack
+    >
+      {#snippet control(ids)}
+        <textarea
+          class="area squircle selectable"
+          rows="2"
+          placeholder={t("settings.dict.claude.prompt.placeholder")}
+          aria-label={t("settings.dict.claude.prompt")}
+          aria-describedby={ids.describedby}
+          aria-invalid={promptLong || undefined}
+          bind:value={prompt}
+          oninput={onPrompt}
+          onblur={() => {
+            savePrompt();
+            typing = promptLong;
+          }}
+        ></textarea>
+      {/snippet}
+    </Row>
+  </Group>
 
-<Group>
-  <Row label={t("settings.dict.claude.timeout")} desc={t("settings.dict.claude.timeout.desc")} error={settings.message("dictation.polish.timeoutSec")}>
-    {#snippet control(ids)}
-      <div class="w-dd">
-        <Dropdown options={timeouts} value={String(p.timeoutSec)} onChange={(v) => settings.set("dictation.polish.timeoutSec", Number(v))} ariaLabel={t("settings.dict.claude.timeout")} describedby={ids.describedby} />
+  <Group title={t("settings.dict.claude.sample")} desc={t("settings.dict.claude.sample.desc")} plain>
+    <div class="sample">
+      <label class="sample__label" for="{uid}-s">{t("settings.dict.claude.sample.before")}</label>
+      <textarea id="{uid}-s" class="area squircle selectable" rows="2" maxlength="2000" lang={getLocale()} bind:value={sample}></textarea>
+      <div class="sample__run">
+        <Button variant="secondary" icon="sparkles" loading={testing} disabled={!sample.trim() || promptLong} onclick={runSample}>{t("settings.dict.claude.sample.run")}</Button>
       </div>
-    {/snippet}
-  </Row>
-  <Row label={t("settings.dict.claude.minWords")} desc={t("settings.dict.claude.minWords.desc")} error={settings.message("dictation.polish.minWords")}>
-    {#snippet control(ids)}
-      <div class="w-dd">
-        <Dropdown options={minWords} value={String(p.minWords)} onChange={(v) => settings.set("dictation.polish.minWords", Number(v))} ariaLabel={t("settings.dict.claude.minWords")} describedby={ids.describedby} />
+      <div class="sample__result" aria-live="polite">
+        {#if testError}
+          <p class="sample__err" role="alert"><Ico name="warning" size={14} />{t(testError)}</p>
+        {:else if testing}
+          <div class="sample__sk"><Skeleton width="92%" height="12px" /><Skeleton width="64%" height="12px" /></div>
+        {:else if output !== null}
+          <span class="sample__label">{t("settings.dict.claude.sample.after")}</span>
+          <p class="sample__out squircle selectable">{output}</p>
+        {/if}
       </div>
-    {/snippet}
-  </Row>
-</Group>
+    </div>
+  </Group>
+
+  <Fold id="claude" hint={t("settings.dict.claude.fold")}>
+  <Group>
+    <Row label={t("settings.dict.claude.timeout")} desc={t("settings.dict.claude.timeout.desc")} error={settings.message("dictation.polish.timeoutSec")}>
+      {#snippet control(ids)}
+        <div class="w-dd">
+          <Dropdown options={timeouts} value={String(p.timeoutSec)} onChange={(v) => settings.set("dictation.polish.timeoutSec", Number(v))} ariaLabel={t("settings.dict.claude.timeout")} describedby={ids.describedby} />
+        </div>
+      {/snippet}
+    </Row>
+    <Row label={t("settings.dict.claude.minWords")} desc={t("settings.dict.claude.minWords.desc")} error={settings.message("dictation.polish.minWords")}>
+      {#snippet control(ids)}
+        <div class="w-dd">
+          <Dropdown options={minWords} value={String(p.minWords)} onChange={(v) => settings.set("dictation.polish.minWords", Number(v))} ariaLabel={t("settings.dict.claude.minWords")} describedby={ids.describedby} />
+        </div>
+      {/snippet}
+    </Row>
+  </Group>
+  </Fold>
+{:else if keyLoad === "ready"}
+  <Group title={t("settings.dict.claude.example")} plain>
+    <dl class="example">
+      <dt>{t("settings.dict.claude.sample.before")}</dt>
+      <dd>{t("settings.dict.claude.sample.text")}</dd>
+      <dt>{t("settings.dict.claude.sample.after")}</dt>
+      <dd class="example__after">{t("settings.dict.claude.example.result")}</dd>
+    </dl>
+  </Group>
+{/if}
 
 <style>
   .w-dd {
@@ -354,9 +369,7 @@
     max-width: 100%;
   }
   .honest {
-    display: flex;
-    align-items: flex-start;
-    gap: 10px;
+    max-width: 66ch;
     margin: 0 4px 16px;
     color: var(--color-ink-2);
     font-size: var(--text-row);
@@ -366,10 +379,6 @@
   .honest b {
     color: var(--color-ink);
     font-weight: 600;
-  }
-  .honest :global(.ico) {
-    margin-top: 2px;
-    color: var(--color-ink);
   }
   .key {
     display: flex;
@@ -568,9 +577,23 @@
     gap: 8px 12px;
     margin: 4px 0;
   }
-  .sample__hint {
+  .example {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    gap: 10px 16px;
+    margin: 0;
+    font-size: var(--text-row);
+    line-height: 1.5;
+  }
+  .example dt {
     color: var(--color-ink-3);
-    font-size: var(--text-secondary);
+  }
+  .example dd {
+    margin: 0;
+    color: var(--color-ink-2);
+  }
+  .example .example__after {
+    color: var(--color-ink);
   }
   .sample__sk {
     display: flex;

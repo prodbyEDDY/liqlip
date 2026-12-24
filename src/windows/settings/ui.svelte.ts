@@ -2,6 +2,9 @@
 // action such as "Undo") and one modal dialog at a time (promise-based, so destructive
 // flows read top to bottom: `if (await dialogs.confirm(…)) …`). Rendered by
 // ui/ToastHost.svelte and ui/DialogHost.svelte, mounted once in Settings.svelte.
+import { openPath } from "$lib/ipc/commands";
+import { errorMessage } from "$lib/ipc/errors";
+import type { PathKind } from "$lib/ipc/types";
 import type { IconName } from "$lib/icons";
 
 export interface ToastAction {
@@ -38,6 +41,11 @@ class Toasts {
 }
 
 export const toasts = new Toasts();
+
+/** Explorer on one of Liqlip's folders; a failure is said in a toast. */
+export function openFolder(which: PathKind): void {
+  void openPath(which).catch((e) => toasts.show({ message: errorMessage(e), icon: "warning" }));
+}
 
 export interface DialogAction {
   value: string;

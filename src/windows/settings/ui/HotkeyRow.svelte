@@ -22,8 +22,8 @@
 
   interface Props {
     action: HotkeyAction;
-    /** Onboarding: no description (it shows its own copy) and no "remove" (the step is
-     *  about choosing a shortcut, not going without one). */
+    /** Onboarding: the step explains the key itself and is about choosing one, so there is no
+     *  explanation and no "remove". */
     compact?: boolean;
     /** Called after a chord is committed (onboarding re-checks). */
     onChange?: (combo: string) => void;
@@ -39,6 +39,7 @@
   let button = $state<HTMLButtonElement>();
 
   const label = $derived(t(hotkeyLabelKey(action)));
+  const descKey = $derived(compact ? null : hotkeyDescKey(action));
   const value = $derived(settings.value?.hotkeys[action] ?? "");
   const keys = $derived(comboKeys(value).map(display));
   const def = $derived(HOTKEY_DEFAULTS[action]);
@@ -58,8 +59,10 @@
   );
   // The current binding itself is taken (not a rejected new attempt): the engine keeps
   // retrying every 30 s, so say that it will start working on its own.
-  // (Not for PrtSc while Windows gives it to the Snipping Tool: only a Windows setting frees it.)
-  const retrying = $derived(taken && !rejected && !(shot && shotStatusStore.snippingKey && value.trim() === "PrtSc"));
+  // (Not for PrtSc while Windows gives it to the Snipping Tool: only a Windows setting frees it,
+  // and the warning above the row has said so — here only the free shortcuts are left to offer.)
+  const snipping = $derived(taken && !rejected && shot && shotStatusStore.snippingKey && value.trim() === "PrtSc");
+  const retrying = $derived(taken && !rejected && !snipping);
   // SPEC §4: a conflict gets a clear error AND a suggestion — free chords, one click each.
   const suggestions = $derived(
     taken && settings.value ? hotkeySuggestions(action, settings.value.hotkeys, rejected ? [...refused, rejected] : refused) : [],
@@ -137,41 +140,10 @@
   }
 
   onDestroy(stop);
-
-  /** Start recording from outside ("Assign another shortcut", W6-F): focus the keys first. */
-  export function record() {
-    button?.scrollIntoView({ block: "center" });
-    button?.focus();
-    if (!recording) start();
-  }
 </script>
 
-<Row {label} desc={compact ? null : t(hotkeyDescKey(action))} {error} note={retrying ? t("settings.hotkey.retryNote") : null} stack={compact}>
+<Row {label} desc={descKey ? t(descKey) : null} error={snipping ? null : error} note={retrying ? t("settings.hotkey.retryNote") : null}>
   {#snippet control()}
-    <button
-      type="button"
-      class="cap"
-      class:cap--rec={recording}
-      bind:this={button}
-      data-hotkey={action}
-      aria-label={t("settings.hotkey.change", { action: label })}
-      aria-pressed={recording}
-      onclick={() => (recording ? cancel() : start())}
-    >
-      {#if recording}
-        <span class="cap__rec">{t("settings.hotkey.recording")}</span>
-        <span class="cap__hint">{t("settings.hotkey.recordingHint")}</span>
-      {:else if keys.length > 0}
-        <span class="cap__keys">
-          {#each keys as k, i (k + i)}
-            {#if i > 0}<span class="cap__plus">+</span>{/if}
-            <Kbd>{k}</Kbd>
-          {/each}
-        </span>
-      {:else}
-        <span class="cap__none">{t("settings.hotkey.none")}</span>
-      {/if}
-    </button>
     <div class="tools">
       {#if def && value !== def}
         <button
@@ -196,6 +168,30 @@
         </button>
       {/if}
     </div>
+    <button
+      type="button"
+      class="cap"
+      class:cap--rec={recording}
+      bind:this={button}
+      data-hotkey={action}
+      aria-label={t("settings.hotkey.change", { action: label })}
+      aria-pressed={recording}
+      onclick={() => (recording ? cancel() : start())}
+    >
+      {#if recording}
+        <span class="cap__rec">{t("settings.hotkey.recording")}</span>
+        <span class="cap__hint">{t("settings.hotkey.recordingHint")}</span>
+      {:else if keys.length > 0}
+        <span class="cap__keys">
+          {#each keys as k, i (k + i)}
+            {#if i > 0}<span class="cap__plus">+</span>{/if}
+            <Kbd>{k}</Kbd>
+          {/each}
+        </span>
+      {:else}
+        <span class="cap__none">{t("settings.hotkey.none")}</span>
+      {/if}
+    </button>
   {/snippet}
   {#snippet footer()}
     {#if suggestions.length > 0}
@@ -325,10 +321,16 @@
     font-size: var(--text-meta);
     line-height: 1.2;
   }
+  /* On the inner side of the capsule, so that capsules end where every other control ends. */
   .tools {
     display: inline-flex;
     gap: 2px;
-    width: 66px;
+    opacity: 0;
+    transition: opacity var(--dur-press) ease;
+  }
+  :global(.row:hover) > :global(.row__main) .tools,
+  :global(.row:focus-within) > :global(.row__main) .tools {
+    opacity: 1;
   }
   .tool {
     display: inline-flex;

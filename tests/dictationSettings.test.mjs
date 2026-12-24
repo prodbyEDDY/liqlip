@@ -27,17 +27,13 @@ test("command errors: the dictation code is found in the detail or the code", ()
 
 test("catalog filters combine; the search knows languages by name", () => {
   const name = (c) => ({ ru: "русский", kk: "казахский" })[c] ?? c;
-  const f = (over, state = none) => ids(L.filterModels(catalog, { ...L.NO_FILTER, ...over }, state, name));
+  const f = (over) => ids(L.filterModels(catalog, { text: "", language: "", streaming: false, ...over }, name));
   assert.equal(f({}).length, 46);
   assert.deepEqual(f({ text: "казах" }), ["gigaam-multilingual"]);
   assert.ok(f({ text: "WHISPER turbo" }).every((id) => id.includes("turbo")));
   const ru = f({ language: "ru", streaming: true });
   assert.ok(ru.length > 0 && ru.every((id) => catalog.find((m) => m.id === id).streaming));
-  assert.deepEqual(f({ downloaded: true }), []);
-  const state = (id) => (id === "whisper-tiny" ? "paused" : id === "canary-1b-v2" ? "ready" : "none");
-  assert.deepEqual(f({ downloaded: true }, state).sort(), ["canary-1b-v2", "whisper-tiny"], "an unfinished download is findable");
-  assert.equal(L.filterActive({ ...L.NO_FILTER, text: "  " }), false);
-  assert.equal(L.filterActive({ ...L.NO_FILTER, gpu: true }), true);
+  assert.ok(L.onDisk("paused") && L.onDisk("ready") && !L.onDisk("none"), "an unfinished download is findable");
 });
 
 test("sorting is stable whatever the order of the catalog", () => {
@@ -50,16 +46,45 @@ test("sorting is stable whatever the order of the catalog", () => {
   assert.equal(rest.lastIndexOf(true) + 1, rest.filter(Boolean).length, "models that know the user's language go first");
 });
 
-test("first run: up to four, the user's language first, what is on disk before that", () => {
-  const ru = L.starterModels(catalog, "ru", none);
-  assert.equal(ru.length, 4);
-  assert.ok(ru.every((m) => m.recommended && m.languages.includes("ru")));
-  const lt = L.starterModels(catalog, "ru", (id) => (id === "parakeet-ultra" ? "ready" : "none"));
-  assert.equal(lt[0].id, "parakeet-ultra");
-  const own = L.starterModels(catalog, "en", (id) => (id === "whisper-tiny" ? "ready" : "none"));
-  assert.equal(own[0].id, "whisper-tiny", "a downloaded model is offered even when it is not recommended");
-  assert.equal(L.starterModels(catalog.map((m) => ({ ...m, recommended: false })), "en", none).length, 4);
-  assert.deepEqual(L.starterModels([], "en", none), []);
+// The numbers the advice rests on, read from the real catalog.
+const real = (await readFile(new URL("../src-tauri/src/dictation/engine/catalog_data.rs", import.meta.url), "utf8"))
+  .split(/\n    Entry \{/)
+  .slice(1)
+  .map((e) => {
+    const field = (k) => e.match(new RegExp(`\\b${k}: ([^\\n]*?),\\n`))[1];
+    return {
+      id: JSON.parse(field("id")),
+      name: JSON.parse(field("name")),
+      languages: [...field("languages").matchAll(/"(\w+)"/g)].map((m) => m[1]),
+      languageCount: Number(field("language_count")),
+      punctuation: field("punctuation") === "true",
+      recommended: field("recommended") === "true",
+      accuracy: Number(field("accuracy")),
+      speed: Number(field("speed")),
+      sizeBytes: [...e.matchAll(/\bsize: ([\d_]+)/g)].reduce((n, m) => n + Number(m[1].replaceAll("_", "")), 0),
+    };
+  });
+const PC = { gpu: true, cores: 16 };
+const advise = (models, lang, pc = PC, state = none) => L.adviseModels(models, lang, pc, state).map((a) => `${a.role}:${a.model.id}`);
+
+test("advice: one best model and at most two others, each for its own reason", () => {
+  assert.ok(real.length >= 80 && real.every((m) => m.sizeBytes > 0 && m.languages.length > 0), "the real catalog is read");
+  assert.deepEqual(advise(real, "ru"), ["best:gigaam-v4-ru-en", "light:tinyasr-en-ru-uk", "wide:parakeet-ultra"]);
+  assert.equal(advise(real, "en")[0], "best:parakeet-ultra");
+  assert.deepEqual(advise(real, "ru", { gpu: false, cores: 4 }).sort(), advise(real, "ru").sort(), "a modest computer changes the order, not the reasons");
+  for (const lang of ["de", "ja", "kk", "am", "xx"]) {
+    const list = L.adviseModels(real, lang, PC, none);
+    assert.equal(list[0].role, "best", lang);
+    assert.equal(new Set(list.map((a) => a.model.id)).size, list.length, `${lang}: no model twice`);
+    if (lang !== "xx") assert.ok(list[0].model.languages.includes(lang), `${lang}: the best one knows the language`);
+  }
+  assert.deepEqual(L.adviseModels([], "ru", PC, none), []);
+});
+
+test("advice: a model already on disk goes first — nothing to download", () => {
+  assert.equal(advise(real, "ru", PC, (id) => (id === "parakeet-ultra" ? "ready" : "none"))[0], "best:parakeet-ultra");
+  assert.equal(advise(catalog, "ru", PC, (id) => (id === "whisper-tiny" ? "ready" : "none"))[0], "best:whisper-tiny", "even when it is not recommended");
+  assert.equal(advise(catalog, "ru", PC, (id) => (id === "whisper-tiny" ? "downloading" : "none"))[0], "best:gigaam-v3-e2e-rnnt");
 });
 
 test("languages: the own one leads, the rest is a number", () => {

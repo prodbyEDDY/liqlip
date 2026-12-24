@@ -1755,8 +1755,8 @@ no-store`: это содержимое буфера, и превью удалё�
   `format.ts`/`preview.ts`.
   Как сделано в W1-E (компоненты, состояние, клавиатура, точки расширения для W2-C, мок шелфа,
   «Замер») — реверс-док [`picker.md`](picker.md).
-- **Настройки** (`windows/settings/`): `Settings.svelte` — сайдбар + секции (`sections/*.svelte`),
-  онбординг (`onboarding/*.svelte`); стор настроек — один `settings.svelte.ts` поверх
+- **Настройки** (`windows/settings/`): `SettingsWindow.svelte` — поиск и разделы слева, секции
+  (`sections/*.svelte`; прежние ключи `settings_open` — `sections.ts::ALIASES`), онбординг (`onboarding/*.svelte`); стор настроек — один `settings.svelte.ts` поверх
   `settings_get/set` + `settings:changed`.
 - **Окно настроек (W1-F, сделано)** — реверс-док [settings.md](settings.md): корень `SettingsWindow.svelte` (коллизия `Settings.svelte` ↔ `settings.svelte.ts` на регистронезависимой ФС), разделы, онбординг, общая развёртка плейсхолдеров `src/lib/snippets/expand.ts`.
 - **Тема/язык** — из `Settings.general` (бэкенд авторитетен; рассылка `settings:changed`).

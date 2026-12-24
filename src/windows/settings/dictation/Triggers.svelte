@@ -1,7 +1,8 @@
 <script lang="ts">
-  // The keys that start a dictation: a list (key · mode · remove), recording by pressing
-  // (`dictation_trigger_record` → `dictation:trigger_captured`) and one-click chips for keys a
-  // person may not have under the fingers (mouse buttons, F13).
+  // The keys that start a dictation: a list (key · mode · remove) and "Add a key". Adding records
+  // the press (`dictation_trigger_record` → `dictation:trigger_captured`) and offers one-click
+  // chips for keys a person may not have under the fingers (mouse buttons, F13) — only then, so
+  // that at rest there is nothing but the keys in use.
   import { onDestroy, tick } from "svelte";
   import Button from "$lib/components/Button.svelte";
   import Ico from "$lib/components/Ico.svelte";
@@ -13,7 +14,7 @@
   import type { TriggerMode } from "$lib/ipc/types";
   import { hotkeyLabelKey } from "../logic";
   import { settings } from "../settings.svelte";
-  import { saveList } from "./dict.svelte";
+  import { saveList, triggerLabel as label } from "./dict.svelte";
   import { QUICK_TRIGGERS, triggerIssue, triggerParts, TRIGGERS_MAX } from "./logic";
 
   const list = $derived(settings.value!.dictation.triggers);
@@ -21,13 +22,11 @@
   const full = $derived(list.length >= TRIGGERS_MAX);
   let recording = $state(false);
   let localError = $state<string | null>(null);
+  let adding = $state(false);
   let recEl = $state<HTMLButtonElement>();
+  let addEl = $state<HTMLElement>();
   const error = $derived(localError ?? settings.message("dictation.triggers"));
 
-  const label = (input: string) =>
-    triggerParts(input)
-      .map((p) => ("key" in p ? t(p.key) : p.text))
-      .join(" + ");
   const modes = $derived((["auto", "hold", "toggle"] as TriggerMode[]).map((v) => ({ value: v, label: t(`settings.dict.mode.${v}`) })));
 
   $effect(() => {
@@ -35,12 +34,14 @@
       if (!recording) return;
       stop(true);
       if (input) add(input);
+      else adding = false;
     });
     return () => void off.then((f) => f());
   });
 
   async function start() {
     localError = null;
+    adding = true;
     settings.clearError("dictation.triggers");
     recording = true;
     await tick();
@@ -64,8 +65,11 @@
   function onKey(e: KeyboardEvent) {
     if (recording) e.preventDefault();
   }
+  // A press on a chip ends the recording too, but the panel stays, so the chip still gets its click.
   function onOutside(e: PointerEvent) {
-    if (recording && e.button === 0 && !recEl?.contains(e.target as Node)) stop();
+    if (!adding || e.button !== 0 || recEl?.contains(e.target as Node)) return;
+    stop();
+    if (!addEl?.contains(e.target as Node)) adding = false;
   }
   onDestroy(() => stop());
 
@@ -77,7 +81,9 @@
       : issue.kind === "hotkey"
         ? t("settings.dict.trigger.issue.hotkey", { key: label(input), action: t(hotkeyLabelKey(issue.action)) })
         : t(`settings.dict.trigger.issue.${issue.kind}`, { key: label(input) });
-    if (!issue) saveList("triggers", [...list, { input, mode: "auto" }]);
+    if (issue) return;
+    adding = false;
+    saveList("triggers", [...list, { input, mode: "auto" }]);
   }
   function setMode(i: number, mode: string) {
     saveList("triggers", list.map((x, k) => (k === i ? { ...x, mode: mode as TriggerMode } : x)));
@@ -110,7 +116,8 @@
               <Button variant="ghost" size="sm" icon="x" aria-label={t("settings.dict.trigger.remove", { key: label(x.input) })} title={t("settings.dict.trigger.remove", { key: label(x.input) })} onclick={() => remove(i)} />
             </div>
           </div>
-          <p class="item__desc">{t(`settings.dict.mode.${x.mode}.desc`)}</p>
+          <!-- Keys that work alike share one explanation, under the last of them. -->
+          {#if list[i + 1]?.mode !== x.mode}<p class="item__desc">{t(`settings.dict.mode.${x.mode}.desc`)}</p>{/if}
         </li>
       {/each}
     </ul>
@@ -118,20 +125,23 @@
 
   {#if error}<div class="err squircle" role="alert"><Ico name="warning" size={14} /><span>{error}</span></div>{/if}
 
-  <div class="add">
-    <button type="button" class="rec" class:rec--on={recording} bind:this={recEl} aria-pressed={recording} disabled={full} onclick={() => (recording ? stop() : start())}>
-      <Ico name="keyboard" size={14} />
+  <div class="add" bind:this={addEl}>
+    <button type="button" class="rec" class:rec--on={recording} bind:this={recEl} aria-pressed={recording} disabled={full} onclick={() => (recording ? (stop(), (adding = false)) : start())}>
+      <Ico name={recording ? "keyboard" : "plus"} size={14} />
       <span aria-live="polite">{t(recording ? "settings.dict.trigger.recording" : "settings.dict.trigger.record")}</span>
     </button>
+    {#if adding}
+      {#if quick.length > 0}
+        <div class="quick reveal" role="group" aria-label={t("settings.dict.trigger.quick")}>
+          <span class="quick__label">{t("settings.dict.trigger.quick")}</span>
+          {#each quick as q (q)}
+            <button type="button" class="chip" aria-label={t("settings.dict.trigger.add", { key: label(q) })} onclick={() => add(q)}>{label(q)}</button>
+          {/each}
+        </div>
+      {/if}
+      <p class="hint">{t("settings.dict.trigger.mx")}</p>
+    {/if}
   </div>
-  {#if !full && quick.length > 0}
-    <div class="add add--quick" role="group" aria-label={t("settings.dict.trigger.quick")}>
-      {#each quick as q (q)}
-        <button type="button" class="chip" aria-label={t("settings.dict.trigger.add", { key: label(q) })} onclick={() => add(q)}><Ico name="plus" size={12} />{label(q)}</button>
-      {/each}
-    </div>
-  {/if}
-  <p class="hint"><Ico name="info" size={14} /><span>{t("settings.dict.trigger.mx")}</span></p>
 </div>
 
 <style>
@@ -139,12 +149,12 @@
     display: flex;
     flex-direction: column;
     gap: 12px;
-    padding: 12px;
+    padding: 10px 12px 12px;
   }
   .list {
     display: flex;
     flex-direction: column;
-    gap: 14px;
+    gap: 10px;
     margin: 0;
     padding: 0;
     list-style: none;
@@ -198,12 +208,20 @@
   }
   .add {
     display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+  }
+  .quick {
+    display: flex;
     flex-wrap: wrap;
+    align-items: center;
     gap: 6px;
   }
-  /* Quiet chips: their text, not their (invisible) edge, lines up with the column. */
-  .add--quick {
-    margin: -6px 0 0 -8px;
+  .quick__label {
+    margin-right: 4px;
+    color: var(--color-ink-2);
+    font-size: var(--text-secondary);
   }
   .rec,
   .chip {
@@ -223,15 +241,11 @@
     transition: var(--tr-control);
   }
   .chip {
-    background: transparent;
-    color: var(--color-ink-2);
+    padding: 0 13px;
   }
-  .rec:hover:not(:disabled) {
-    background: var(--color-hover);
-  }
+  .rec:hover:not(:disabled),
   .chip:hover {
-    background: var(--color-track);
-    color: var(--color-ink);
+    background: var(--color-hover);
   }
   .rec:active:not(:disabled),
   .chip:active {
@@ -246,17 +260,11 @@
     color: var(--color-paper);
   }
   .hint {
-    display: flex;
-    align-items: flex-start;
-    gap: 8px;
     margin: 0;
     color: var(--color-ink-3);
     font-size: var(--text-secondary);
     line-height: var(--text-secondary--line-height);
     text-wrap: pretty;
-  }
-  .hint :global(.ico) {
-    margin-top: 2px;
   }
   .err {
     display: flex;

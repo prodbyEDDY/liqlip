@@ -196,8 +196,11 @@
             ondrop={(e) => reorder.drop(e)}
             ondragend={() => reorder.end()}
           >
-            <span class="folder__grip" aria-hidden="true"><Ico name="arrowsUpDown" size={14} /></span>
-            <span class="folder__icon"><Ico name="folder" size={17} /></span>
+            <!-- The grip takes the icon's place on hover: names line up with the other rows. -->
+            <span class="folder__icon" aria-hidden="true">
+              <span class="folder__folder"><Ico name="folder" size={16} /></span>
+              <span class="folder__grip"><Ico name="arrowsUpDown" size={14} /></span>
+            </span>
             {#if editing === f.id}
               <div class="folder__edit">
                 <TextInput
@@ -255,7 +258,7 @@
     {/if}
     {#if creating}
       <div class="tile create">
-        <span class="folder__icon"><Ico name="folderPlus" size={17} /></span>
+        <span class="folder__icon"><Ico name="folderPlus" size={16} /></span>
         <div class="folder__edit">
           <TextInput
             bind:value={draft}
@@ -282,7 +285,7 @@
         <Button variant="primary" size="sm" loading={busy} disabled={!draft.trim() || !!draftIssue} onclick={create}>{t("common.add")}</Button>
       </div>
     {/if}
-    <p class="hint" id="{createId}-hint">{t("settings.list.reorderHint")}</p>
+    <p class="hint" class:hint--off={folders.length < 2} id="{createId}-hint">{t("settings.list.reorderHint")}</p>
   {/if}
 </Group>
 
@@ -299,8 +302,8 @@
     display: flex;
     align-items: center;
     gap: 10px;
-    min-height: 48px;
-    padding: 8px 8px 8px 12px;
+    min-height: 44px;
+    padding: 6px 12px;
     border-radius: var(--r-tile-in);
   }
   .tile--msg {
@@ -322,40 +325,48 @@
   .folder--drag {
     opacity: 0.5;
   }
-  .folder__grip {
-    display: inline-flex;
-    margin-left: -4px;
+  .folder__icon {
+    display: inline-grid;
+    flex: 0 0 auto;
+    place-items: center;
     color: var(--color-ink-3);
-    opacity: 0;
-    cursor: grab;
+  }
+  .folder__icon > * {
+    display: inline-flex;
+    grid-area: 1 / 1;
     transition: opacity var(--dur-press) ease;
   }
-  .folder:hover .folder__grip,
-  .folder:focus-within .folder__grip {
+  .folder__grip {
+    opacity: 0;
+    cursor: grab;
+  }
+  .folder:hover .folder__grip {
     opacity: 1;
   }
-  .folder__icon {
-    display: inline-flex;
-    color: var(--color-ink-2);
+  .folder:hover .folder__folder {
+    opacity: 0;
   }
   .folder__name {
     --press: 1;
     flex: 1 1 auto;
     min-width: 0;
-    padding: 4px 0;
+    height: var(--h-md);
+    margin-left: -8px; /* room for the focus ring, the text stays in line */
+    padding: 0 8px;
     overflow: hidden;
     border: 0;
     background: transparent;
     color: var(--color-ink);
     font: inherit;
     font-size: var(--text-row);
-    font-weight: 600;
+    font-weight: 500;
     text-align: left;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
   .folder__name:focus-visible {
-    border-radius: var(--radius-xs);
+    border-radius: var(--radius-sm);
+    outline-offset: -2px;
   }
   .folder__edit {
     display: flex;
@@ -403,6 +414,9 @@
     padding: 6px 12px 8px;
     color: var(--color-ink-3);
     font-size: var(--text-secondary);
+  }
+  .hint--off {
+    display: none;
   }
   .create {
     align-items: flex-start;
