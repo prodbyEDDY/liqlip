@@ -900,7 +900,6 @@ export const en = {
   "editor.target.last": "Applies to the last object",
   "editor.target.selection": "Selected: {n}",
   "editor.target.none": "Pick a tool or select an object",
-  "editor.crop.hint": "Enter — apply · Esc — cancel · C — the whole picture",
   "editor.color.presets": "Preset colors",
   "editor.color.red": "Red",
   "editor.color.orange": "Orange",
@@ -946,7 +945,6 @@ export const en = {
   "editor.keys.copy": "Copy the picture",
   "editor.keys.saveAs": "Save as…",
   "editor.keys.pin": "Pin to the screen",
-  "editor.keys.paste": "Paste a picture",
   "editor.keys.esc": "Step back: gesture, text, selection, tool",
   "editor.keys.help": "This list",
   "editor.action.copy": "Copy",
@@ -1224,6 +1222,17 @@ export const en = {
   // <<< screenshot capture round v1.2
 
   // >>> screenshot editor round v1.2: editor.v12.*
+  "editor.v12.crop.apply": "Crop",
+  "editor.v12.crop.full": "Whole picture",
+  "editor.v12.moreColors": "More colors",
+  "editor.v12.last.move": "adjust",
+  "editor.v12.last.remove": "remove",
+  "editor.v12.keys.hold": "While drawing: move the object",
+  "editor.v12.keys.paste": "Paste a picture or copied objects",
+  "editor.v12.toast.restored": "Your unsaved changes are back",
+  "editor.v12.toast.pasteBig": "This picture is too big to paste",
+  "editor.v12.toast.pasteBad": "Couldn't paste the picture",
+  "editor.v12.qao.hint": "Drag into a chat · click to edit",
   // <<< screenshot editor round v1.2
 } as const;
 

@@ -20,6 +20,7 @@
 //!   destroyed never clashes with a new one). Up to [`MAX_PINS`]; the next one closes the oldest.
 //!   Closing = destroying; `WindowEvent::Destroyed` drops the entry.
 
+use super::qao::clickthrough;
 use super::windows::{self as w, Mon, PxRect};
 use crate::model::PinPayload;
 use crate::store::Store;
@@ -147,8 +148,25 @@ fn open_now(app: &AppHandle, id: i64) -> Result<(), String> {
             // A DPI change deferred to the first show: re-assert the exact geometry.
             w::place(&win, r);
         }
+        watch(&app3, h, label);
     });
     posted.map_err(|e| format!("failed: {e}"))
+}
+
+/// The shadow margin around a pinned picture lets clicks through to the app below. While the pin
+/// is the active window all of it takes the mouse: its menu may open over the margin.
+fn watch(app: &AppHandle, h: isize, label: String) {
+    let app2 = app.clone();
+    clickthrough::watch(app, h, move |rect| {
+        if !with(&app2, |st| st.pins.iter().any(|p| p.label == label))? {
+            return None; // closed
+        }
+        if clickthrough::is_foreground(h) {
+            return Some(vec![rect]);
+        }
+        let scale = app2.get_webview_window(&label).and_then(|win| win.scale_factor().ok()).unwrap_or(1.0);
+        Some(vec![clickthrough::inset(rect, w::px(BLEED, scale))])
+    });
 }
 
 /// `shot_pin_get` — the record of the calling `pin-<n>` window as it is NOW (`None`: unknown

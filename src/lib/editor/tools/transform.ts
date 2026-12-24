@@ -137,9 +137,10 @@ export function zorder(objects: readonly EdObject[], ids: ReadonlySet<string>, d
 export function hasProp(o: EdObject, p: StyleProp): boolean {
   switch (p) {
     case "color":
-      return o.kind !== "spotlight" && o.kind !== "image";
+      // a pixelated / blurred area has no colour of its own, a solid bar has no strength
+      return o.kind !== "spotlight" && o.kind !== "image" && (o.kind !== "redact" || o.mode === "solid");
     case "size":
-      return o.kind !== "spotlight" && o.kind !== "image";
+      return o.kind !== "spotlight" && o.kind !== "image" && (o.kind !== "redact" || o.mode !== "solid");
     case "fill":
       return o.kind === "rect" || o.kind === "ellipse";
     case "round":

@@ -3,7 +3,9 @@
 // cell), so the result at the edges is computed from the real neighbours and every output
 // pixel is opaque — nothing of the original shows through a translucent fringe (Liquid Tools
 // defect П-3: CSS `filter: blur()` on a cropped tile). Strength: pixel cell
-// max(6, 4·TABLE[size]·unit), blur radius 3·TABLE[size]·unit (LT had 2/4/7 px and S = M).
+// max(6, 4·TABLE[size]·unit), blur radius (3·TABLE[size] + 4)·unit (LT had 2/4/7 px and S = M).
+// A plain blur is a linear filter — sharpening can bring letters back. So the area is first
+// averaged into cells (detail is thrown away for good) and only then blurred.
 // The renderer and the export call the same functions, so the export matches the preview
 // pixel for pixel. Node-tested (tests/editorEffects.test.mjs).
 import { TABLE, type Rect, type Size } from "./doc";
@@ -22,7 +24,12 @@ export function pixelCell(size: Size, unit: number): number {
 }
 
 export function blurRadius(size: Size, unit: number): number {
-  return Math.max(1, Math.round(3 * TABLE[size - 1] * unit));
+  return Math.max(1, Math.round((3 * TABLE[size - 1] + 4) * unit));
+}
+
+/** Cell the area is averaged into before a blur of `radius` (small enough to stay invisible). */
+export function blurCell(radius: number): number {
+  return Math.max(2, Math.round(radius * 0.6));
 }
 
 /** Margin of source pixels the effect needs around its rectangle. */
@@ -144,5 +151,10 @@ export function blur(src: Pixels, r: Rect, radius: number): Uint8ClampedArray {
 /** Run an effect: `src` = the area grown by `effectMargin` (clamped to the picture), `r` = the
  *  target inside it. */
 export function applyEffect(mode: EffectMode, src: Pixels, r: Rect, size: Size, unit: number): Uint8ClampedArray {
-  return mode === "blur" ? blur(src, r, blurRadius(size, unit)) : pixelate(src, r, pixelCell(size, unit));
+  if (mode === "blur") {
+    const radius = blurRadius(size, unit);
+    const coarse = pixelate(src, { x: 0, y: 0, w: src.width, h: src.height }, blurCell(radius));
+    return blur({ width: src.width, height: src.height, data: coarse }, r, radius);
+  }
+  return pixelate(src, r, pixelCell(size, unit));
 }

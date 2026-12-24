@@ -43,6 +43,13 @@
     });
   });
 
+  // the HEX field of the palette takes the focus; when the palette closes, typing goes on
+  let paletteWasOpen = false;
+  $effect(() => {
+    if (paletteWasOpen && !st.colorOpen) field?.focus({ preventScroll: true });
+    paletteWasOpen = st.colorOpen;
+  });
+
   function onKeydown(e: KeyboardEvent): void {
     switch (textKey(e)) {
       case "escape":

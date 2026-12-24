@@ -15,6 +15,7 @@ import {
   FONT_SIZES,
   insertIndex,
   newId,
+  translate,
   type EdDoc,
   type EdObject,
   type ImageObj,
@@ -28,7 +29,7 @@ import { PRESETS, pushRecent, toolOfKind, type Defaults, type StyleTool, type To
 import { dist, inRect, rectFrom } from "./geometry";
 import { cropHandleAt, handleAt, handleCursor, inMarquee, topHit, type HandleId, type HitEnv } from "./hit";
 import { emptyHistory, record, redo as histRedo, undo as histUndo, type History, type Snap } from "./history";
-import { textPadding, TEXT_LINE_HEIGHT, type MeasureText } from "./textLayout";
+import { textPadding, textShape, TEXT_LINE_HEIGHT, type MeasureText } from "./textLayout";
 import { begin, CLICK_PX, finish, update, type CreateTool, type Mods } from "./tools/create";
 import { dragCrop, fullRect, isFull, type CropGrip } from "./tools/crop";
 import { applyProp, axisLock, duplicate, hasProp, moveObjects, remove, resizeObject, styleOf, zorder, type StyleProp, type ZDir } from "./tools/transform";
@@ -89,7 +90,16 @@ export type EdEvent =
   | { type: "image"; src: string; box: Rect; time: number }
   | { type: "selectAll" }
   | { type: "delete"; time: number }
-  | { type: "saved" };
+  /** `doc` — the document that was saved (edits made while the save ran stay "unsaved") */
+  | { type: "saved"; doc?: Snap }
+  /** finish what is pending before an export: typed text, a drawn but not applied crop */
+  | { type: "settle" }
+  /** Space held / released while an object is being drawn: the drag moves it instead */
+  | { type: "hold"; on: boolean }
+  /** Ctrl+V of the objects copied with Ctrl+C */
+  | { type: "pasteObjects"; time: number }
+  /** unsaved work found after a crash: put back as ONE undoable step */
+  | { type: "restore"; snap: Snap };
 
 export type Effect = { type: "view"; action: "fit" | "actual" | "in" | "out" } | { type: "cheatsheet" };
 
@@ -101,10 +111,11 @@ export interface Result {
 }
 
 type Gesture =
-  | { kind: "create"; id: string; start: Pt; cur: Pt; travel: number; straight: boolean; before: Snap }
-  | { kind: "textPlace"; start: Pt; cur: Pt; travel: number }
+  | { kind: "create"; id: string; start: Pt; cur: Pt; travel: number; straight: boolean; before: Snap; held: Pt | null }
+  /** `ends` — the press finished another text: a click only finishes it, a drag still makes a block */
+  | { kind: "textPlace"; start: Pt; cur: Pt; travel: number; ends: boolean }
   | { kind: "move"; start: Pt; origin: EdObject[]; ids: string[]; pressed: string; travel: number; before: Snap }
-  | { kind: "resize"; id: string; handle: HandleId; start: Pt; orig: EdObject; before: Snap }
+  | { kind: "resize"; id: string; handle: HandleId; start: Pt; orig: EdObject; travel: number; before: Snap }
   | { kind: "marquee"; start: Pt; cur: Pt; base: string[] }
   | { kind: "crop"; grip: CropGrip; start: Pt; orig: Rect };
 
@@ -135,7 +146,12 @@ export interface EdState {
   baseline: Snap;
   defaults: Defaults;
   digits: { id: string; buf: string; time: number } | null;
+  /** objects copied with Ctrl+C (pasted back with Ctrl+V) and when */
+  board: { objects: EdObject[]; time: number } | null;
 }
+
+/** Less travel than this (screen px) on an existing object is a click with a shaky hand: nothing moves. */
+const DRAG_PX = 3;
 
 const NO_MODS: Mods = { shift: false, ctrl: false, alt: false };
 
@@ -158,6 +174,7 @@ export function createState(doc: EdDoc, defaults: Defaults, tool: ToolId = "arro
     baseline: snap,
     defaults,
     digits: null,
+    board: null,
   };
 }
 
@@ -166,7 +183,27 @@ export function createState(doc: EdDoc, defaults: Defaults, tool: ToolId = "arro
 export const snapOf = (doc: EdDoc): Snap => ({ objects: doc.objects, crop: doc.crop });
 
 export function isDirty(s: EdState): boolean {
-  return s.doc.objects !== s.baseline.objects || s.doc.crop !== s.baseline.crop || s.text !== null;
+  if (pendingCrop(s)) return true;
+  // a text field that was only opened (nothing typed, nothing changed) is not a change
+  const objects = s.text && !textChanged(s) ? s.text.before.objects : s.doc.objects;
+  return objects !== s.baseline.objects || s.doc.crop !== s.baseline.crop;
+}
+
+/** Did the open text session change anything (an empty new text hasn't)? */
+function textChanged(s: EdState): boolean {
+  const te = s.text;
+  const o = find(s, te?.id ?? null);
+  if (!te || o?.kind !== "text") return false;
+  if (te.isNew) return o.text.trim() !== "";
+  return JSON.stringify(te.before.objects.find((x) => x.id === te.id)) !== JSON.stringify(o);
+}
+
+/** A crop drawn in the crop tool and not applied yet. */
+export function pendingCrop(s: EdState): boolean {
+  if (s.tool !== "crop" || !s.crop) return false;
+  const a = isFull(s.crop, s.doc.w, s.doc.h) ? null : s.crop;
+  const b = s.doc.crop;
+  return a === null || b === null ? a !== b : a.x !== b.x || a.y !== b.y || a.w !== b.w || a.h !== b.h;
 }
 
 export function find(s: EdState, id: string | null): EdObject | undefined {
@@ -192,9 +229,28 @@ export function propTarget(s: EdState): "selection" | "last" | "tool" | null {
 }
 
 function targets(s: EdState): EdObject[] {
-  if (s.sel.length) return s.doc.objects.filter((o) => s.sel.includes(o.id));
-  const l = find(s, s.last);
-  return l ? [l] : [];
+  const ids = acting(s);
+  return ids.length ? s.doc.objects.filter((o) => ids.includes(o.id)) : [];
+}
+
+/** What Delete, the arrow keys, Ctrl+D and Ctrl+[ ] act on: the selection, else the object just
+ *  drawn (the same target a property change has — rule 4). */
+export function acting(s: EdState): string[] {
+  if (s.sel.length) return s.sel;
+  return s.last && find(s, s.last) ? [s.last] : [];
+}
+
+/** What is outlined with handles: the selection; while Ctrl is held over a drawing tool also the
+ *  object just drawn, so it can be adjusted at once (let go of Ctrl — drawing again). */
+export function shownSel(s: EdState): string[] {
+  if (s.sel.length || !s.mods.ctrl || s.tool === "select" || s.tool === "crop" || s.text) return s.sel;
+  const g = s.gesture;
+  return g === null || g.kind === "resize" ? acting(s) : s.sel;
+}
+
+/** Keep the target of an operation where it was: the selection, or the object just drawn. */
+function retarget(s: EdState, ids: string[]): Pick<EdState, "sel" | "last"> {
+  return s.sel.length ? { sel: ids, last: null } : { sel: [], last: ids[ids.length - 1] ?? null };
 }
 
 /** The style the properties bar shows (the target's own values). */
@@ -287,25 +343,45 @@ function done(state: EdState, handled = true, extra: Partial<Result> = {}): Resu
   return { state, handled, ...extra };
 }
 
-/** Finish a text session: kept (one history step), or removed when empty (rule 8). */
-function commitText(s: EdState): EdState {
+/** The area objects should stay in: the overlay's frame, or the (cropped) picture. */
+function areaOf(s: EdState, env: Env): Rect {
+  if (env.mode === "overlay" && env.clip) return env.clip;
+  return s.doc.crop ?? fullRect(s.doc.w, s.doc.h);
+}
+
+/** A text typed past the edge of the picture would be cut off in the result: it slides back
+ *  inside; one wider than the picture gets a block width and wraps. */
+function keepTextInside(o: TextObj, area: Rect, unit: number, measure: MeasureText): TextObj {
+  let n = o;
+  let sh = textShape(n, unit, measure);
+  if (sh.x1 <= area.x + area.w && sh.y1 <= area.y + area.h) return o;
+  if (sh.x1 - sh.x0 > area.w) {
+    n = { ...n, width: area.w };
+    sh = textShape(n, unit, measure);
+  }
+  const x = Math.max(area.x, Math.min(n.at[0], area.x + area.w - (sh.x1 - sh.x0)));
+  const y = Math.max(area.y, Math.min(n.at[1], area.y + area.h - (sh.y1 - sh.y0)));
+  return { ...n, at: [Math.min(x, Math.max(area.x, n.at[0])), Math.min(y, Math.max(area.y, n.at[1]))] };
+}
+
+/** Finish a text session: kept (one history step), or removed when empty (rule 8). A session
+ *  that changed nothing leaves the very same document (no undo step, not "unsaved"). */
+function commitText(s: EdState, env: Env): EdState {
   const te = s.text;
   if (!te) return s;
   const o = find(s, te.id) as TextObj | undefined;
   let next: EdState = { ...s, text: null };
   if (!o) return next;
-  const empty = o.text.trim() === "";
-  if (empty) {
-    next = withObjects(next, remove(s.doc.objects, new Set([te.id])));
-    if (!te.isNew) next = { ...next, hist: record(s.hist, te.before, null, 0) };
+  if (o.text.trim() === "") {
+    if (te.isNew) next = withObjects(next, te.before.objects);
+    else next = { ...withObjects(next, remove(s.doc.objects, new Set([te.id]))), hist: record(s.hist, te.before, null, 0) };
     return { ...next, sel: next.sel.filter((id) => id !== te.id), last: next.last === te.id ? null : next.last };
   }
-  const orig = te.before.objects.find((x) => x.id === te.id);
-  if (te.isNew || !orig || JSON.stringify(orig) !== JSON.stringify(o)) {
-    next = { ...next, hist: record(s.hist, te.before, null, 0) };
-    if (te.isNew) next = { ...next, last: te.id };
-  }
-  return next;
+  if (!textChanged(s)) return { ...withObjects(next, te.before.objects), last: te.id };
+  const area = areaOf(s, env);
+  const kept = inRect(o.at, area, textPadding(o.style, o.fontSize * s.doc.unit).x + 1) ? keepTextInside(o, area, s.doc.unit, env.measure) : o;
+  if (kept !== o) next = withObjects(next, replaceObj(s.doc.objects, kept));
+  return { ...next, last: te.id, hist: record(s.hist, te.before, null, 0) };
 }
 
 function startTextEdit(s: EdState, o: TextObj): EdState {
@@ -333,7 +409,9 @@ function cancelGesture(s: EdState): EdState {
 
 function setTool(s: EdState, tool: ToolId, env: Env): EdState {
   if (tool === "crop" && env.mode !== "window") return s;
-  let next = cancelGesture(commitText(s));
+  let next = cancelGesture(commitText(s, env));
+  // leaving the crop tool keeps the crop that was drawn (undoable); only Esc drops it
+  if (tool !== "crop" && pendingCrop(next)) next = { ...applyCrop(next, 0), tool: "crop" };
   if (next.tool === tool) {
     // `C` again inside the crop tool: back to the full picture
     if (tool === "crop") return { ...next, crop: fullRect(next.doc.w, next.doc.h) };
@@ -404,7 +482,8 @@ function updateHover(s: EdState, p: Pt, mods: Mods, env: Env): EdState {
   }
   if (!selecting(s, mods)) return s.hover || s.hoverHandle ? { ...s, hover: null, hoverHandle: null } : s;
   const he = hitEnv(s, env);
-  const single = s.sel.length === 1 ? find(s, s.sel[0]) : undefined;
+  const shown = shownSel({ ...s, mods });
+  const single = shown.length === 1 ? find(s, shown[0]) : undefined;
   const handle = single ? handleAt(single, p, he) : null;
   const hit = topHit(s.doc.objects, p, he, s.text?.id ?? null);
   return { ...s, hover: hit?.id ?? null, hoverHandle: handle };
@@ -420,9 +499,11 @@ function onDown(s0: EdState, e: PointerIn, env: Env): Result {
   }
   if (e.button !== 0) return done(s0, false); // right click: nothing; middle: the host pans
   if (env.mode === "overlay" && env.clip && !inRect(e.pt, env.clip)) {
-    return done(s.text ? commitText(s) : s0, !!s.text);
+    return done(s.text ? commitText(s, env) : s0, !!s.text);
   }
-  s = commitText(s);
+  // a click that finishes a typed text only finishes it: no new empty text pops up in its place
+  const ends = s.text !== null && textChanged(s);
+  s = commitText(s, env);
   const p = e.pt;
   const he = hitEnv(s, env);
 
@@ -442,10 +523,11 @@ function onDown(s0: EdState, e: PointerIn, env: Env): Result {
   }
 
   if (selecting(s, e.mods)) {
-    const single = s.sel.length === 1 ? find(s, s.sel[0]) : undefined;
+    const shown = shownSel(s);
+    const single = shown.length === 1 ? find(s, shown[0]) : undefined;
     const handle = single ? handleAt(single, p, he) : null;
     if (single && handle) {
-      return done({ ...s, last: null, gesture: { kind: "resize", id: single.id, handle, start: p, orig: single, before: snapOf(s.doc) } });
+      return done({ ...s, gesture: { kind: "resize", id: single.id, handle, start: p, orig: single, travel: 0, before: snapOf(s.doc) } });
     }
     const hit = topHit(s.doc.objects, p, he);
     if (hit) {
@@ -483,13 +565,13 @@ function onDown(s0: EdState, e: PointerIn, env: Env): Result {
       he,
     );
     if (hit && hit.kind === "text") return done(startTextEdit(s, hit));
-    return done({ ...s, gesture: { kind: "textPlace", start: at, cur: at, travel: 0 } });
+    return done({ ...s, gesture: { kind: "textPlace", start: at, cur: at, travel: 0, ends } });
   }
   const draft = begin(s.tool as CreateTool, at, style);
   const before = snapOf(s.doc);
   const straight = e.mods.shift && (draft.kind === "pen" || draft.kind === "marker");
   const next = withObjects(s, insertObj(s.doc.objects, draft));
-  return done({ ...next, gesture: { kind: "create", id: draft.id, start: at, cur: at, travel: 0, straight, before } });
+  return done({ ...next, gesture: { kind: "create", id: draft.id, start: at, cur: at, travel: 0, straight, before, held: null } });
 }
 
 function onMove(s0: EdState, e: PointerIn, env: Env): Result {
@@ -500,9 +582,17 @@ function onMove(s0: EdState, e: PointerIn, env: Env): Result {
   switch (g.kind) {
     case "create": {
       const cur = clampToClip(p, env);
-      const travel = Math.max(g.travel, dist(cur, g.start) * env.scale);
       const draft = find(s, g.id);
       if (!draft) return done({ ...s, gesture: null });
+      if (g.held) {
+        // Space held: the pointer carries the whole draft
+        const dx = p[0] - g.held[0],
+          dy = p[1] - g.held[1];
+        const start: Pt = [g.start[0] + dx, g.start[1] + dy];
+        const at: Pt = [g.cur[0] + dx, g.cur[1] + dy];
+        return done({ ...withObjects(s, replaceObj(s.doc.objects, translate(draft, dx, dy))), gesture: { ...g, start, cur: at, held: p } });
+      }
+      const travel = Math.max(g.travel, dist(cur, g.start) * env.scale);
       const next = update(draft, g.start, cur, e.mods, { unit: s.doc.unit, scale: env.scale }, g.straight);
       return done({ ...withObjects(s, replaceObj(s.doc.objects, next)), gesture: { ...g, cur, travel } });
     }
@@ -512,12 +602,15 @@ function onMove(s0: EdState, e: PointerIn, env: Env): Result {
     }
     case "move": {
       const [dx, dy] = axisLock(p[0] - g.start[0], p[1] - g.start[1], e.mods.shift);
-      const travel = Math.max(g.travel, Math.hypot(dx, dy) * env.scale);
+      const travel = Math.max(g.travel, dist(p, g.start) * env.scale);
+      if (travel < DRAG_PX) return done({ ...s, gesture: { ...g, travel } });
       return done({ ...withObjects(s, moveObjects(g.origin, new Set(g.ids), dx, dy)), gesture: { ...g, travel } });
     }
     case "resize": {
+      const travel = Math.max(g.travel, dist(p, g.start) * env.scale);
+      if (travel < DRAG_PX) return done({ ...s, gesture: { ...g, travel } });
       const next = resizeObject(g.orig, g.handle, g.start, p, e.mods, s.doc.unit, env.measure);
-      return done(withObjects(s, replaceObj(s.doc.objects, next)));
+      return done({ ...withObjects(s, replaceObj(s.doc.objects, next)), gesture: { ...g, travel } });
     }
     case "marquee": {
       const r = rectFrom(g.start, p);
@@ -556,6 +649,7 @@ function finishGesture(s0: EdState, e: PointerIn, env: Env): Result {
       const px = fontSize * s.doc.unit;
       const pad = textPadding(style.textStyle === "badge" ? "badge" : "text", px);
       const block = g.travel >= CLICK_PX;
+      if (g.ends && !block) return done(base);
       const r = rectFrom(g.start, g.cur);
       const at: Pt = block ? [r.x, r.y] : [g.start[0] - pad.x, g.start[1] - (px * TEXT_LINE_HEIGHT) / 2 - pad.y];
       const width = block ? Math.max(r.w, pad.x * 2 + px) : null;
@@ -565,7 +659,7 @@ function finishGesture(s0: EdState, e: PointerIn, env: Env): Result {
       return done({ ...next, text: { id: o.id, isNew: true, before } });
     }
     case "move": {
-      if (g.travel < 1) {
+      if (g.travel < DRAG_PX) {
         // Alt-click without a drag: drop the copies again
         if (g.origin !== g.before.objects) return done({ ...withObjects(base, g.before.objects), sel: [] });
         // a click on one member of a multi-selection selects just it
@@ -584,6 +678,8 @@ function finishGesture(s0: EdState, e: PointerIn, env: Env): Result {
   }
 }
 
+const DRAG_ONLY: ReadonlySet<ToolId> = new Set<ToolId>(["arrow", "line", "rect", "ellipse", "marker", "redact", "spotlight"]);
+
 function onDbl(s: EdState, e: PointerIn, env: Env): Result {
   if (s.text || s.gesture) return done(s, false);
   if (selecting(s, e.mods)) {
@@ -591,6 +687,11 @@ function onDbl(s: EdState, e: PointerIn, env: Env): Result {
     if (hit?.kind === "text") return done(startTextEdit(s, hit));
     if (!hit && env.mode === "overlay" && env.intents && s.tool === "select") return done(s, true, { intent: "done" });
     return done(s, false);
+  }
+  // tools whose click creates nothing: a double click on a text edits it, as everywhere else
+  if (DRAG_ONLY.has(s.tool)) {
+    const hit = topHit(s.doc.objects, e.pt, hitEnv(s, env));
+    if (hit?.kind === "text") return done(startTextEdit(s, hit));
   }
   return done(s, s.tool === "text");
 }
@@ -648,22 +749,26 @@ function onKey(s: EdState, k: KeyIn, env: Env): Result {
       case "KeyA":
         return done({ ...setTool(s, "select", env), sel: s.doc.objects.map((o) => o.id) });
       case "KeyD": {
-        if (!s.sel.length) return done(s, true);
+        const ids = acting(s);
+        if (!ids.length) return done(s, true);
         const off = 10 * s.doc.unit;
         const before = snapOf(s.doc);
-        const d = duplicate(s.doc.objects, new Set(s.sel), off, off);
-        return done({ ...withObjects(s, d.objects), sel: d.ids, hist: record(s.hist, before, null, k.time) });
+        const d = duplicate(s.doc.objects, new Set(ids), off, off);
+        return done({ ...withObjects(s, d.objects), ...retarget(s, d.ids), hist: record(s.hist, before, null, k.time) });
       }
       case "BracketRight":
       case "BracketLeft": {
-        if (!s.sel.length) return done(s, true);
+        const ids = acting(s);
+        if (!ids.length) return done(s, true);
         const dir: ZDir = k.code === "BracketRight" ? (k.shift ? "top" : "up") : k.shift ? "bottom" : "down";
-        const objects = zorder(s.doc.objects, new Set(s.sel), dir);
+        const objects = zorder(s.doc.objects, new Set(ids), dir);
         const moved = objects.some((o, i) => o !== s.doc.objects[i]);
         return done(moved ? { ...withObjects(s, objects), hist: record(s.hist, snapOf(s.doc), null, k.time) } : s);
       }
       case "KeyC":
-        return intent(s, env, "copy");
+        // the picture always goes to the clipboard; selected objects are also remembered, so
+        // Ctrl+V in the editor brings them back as objects
+        return intent(s.sel.length ? { ...s, board: { objects: targets(s), time: k.time } } : s, env, "copy");
       case "KeyS":
         return intent(s, env, k.shift ? "save_as" : "save");
       case "KeyP":
@@ -719,17 +824,18 @@ function onKey(s: EdState, k: KeyIn, env: Env): Result {
     return intent(s, env, "done");
   }
   if (code === "Delete" || code === "Backspace") {
-    if (!s.sel.length) return done(s, false);
-    return done(deleteSelection(s, k.time));
+    if (!acting(s).length) return done(s, false);
+    return done(deleteActing(s, k.time));
   }
   if (code.startsWith("Arrow")) {
-    if (!s.sel.length) return done(s, false);
+    const ids = acting(s);
+    if (!ids.length) return done(s, false);
     const step = k.shift ? 10 : 1;
     const dx = code === "ArrowLeft" ? -step : code === "ArrowRight" ? step : 0;
     const dy = code === "ArrowUp" ? -step : code === "ArrowDown" ? step : 0;
     const before = snapOf(s.doc);
-    const next = withObjects(s, moveObjects(s.doc.objects, new Set(s.sel), dx, dy));
-    return done({ ...next, hist: record(s.hist, before, `nudge:${s.sel.join(",")}`, k.time) });
+    const next = withObjects(s, moveObjects(s.doc.objects, new Set(ids), dx, dy));
+    return done({ ...next, hist: record(s.hist, before, `nudge:${ids.join(",")}`, k.time) });
   }
   if (code === "Space") return done(s, env.mode === "window");
   if (code === "KeyF") {
@@ -755,6 +861,8 @@ function onKey(s: EdState, k: KeyIn, env: Env): Result {
 
 function doUndo(s: EdState): EdState {
   if (s.gesture) return cancelGesture(s);
+  // a crop drawn but not applied is the latest thing done: it goes first
+  if (pendingCrop(s)) return { ...s, crop: s.doc.crop ?? fullRect(s.doc.w, s.doc.h), hoverHandle: null };
   const r = histUndo(s.hist, snapOf(s.doc));
   if (!r) return s;
   return restore(s, r.snap, r.history);
@@ -780,16 +888,16 @@ function restore(s: EdState, snap: Snap, hist: History): EdState {
   };
 }
 
-function deleteSelection(s: EdState, time: number): EdState {
+function deleteActing(s: EdState, time: number): EdState {
   const before = snapOf(s.doc);
-  const next = withObjects(s, remove(s.doc.objects, new Set(s.sel)));
+  const next = withObjects(s, remove(s.doc.objects, new Set(acting(s))));
   return { ...next, sel: [], last: null, hover: null, hoverHandle: null, hist: record(s.hist, before, null, time) };
 }
 
 function applyCrop(s: EdState, time: number): EdState {
   const r = s.crop;
   const crop = !r || isFull(r, s.doc.w, s.doc.h) ? null : r;
-  const same = crop === s.doc.crop || (crop && s.doc.crop && crop.x === s.doc.crop.x && crop.y === s.doc.crop.y && crop.w === s.doc.crop.w && crop.h === s.doc.crop.h);
+  const same = !pendingCrop(s);
   let next: EdState = { ...s, tool: s.prevTool, crop: null, hover: null, hoverHandle: null };
   if (!same) next = { ...next, doc: { ...s.doc, crop }, hist: record(s.hist, snapOf(s.doc), null, time) };
   return next;
@@ -797,9 +905,9 @@ function applyCrop(s: EdState, time: number): EdState {
 
 /** One step of the Esc ladder (SPEC §9.2): gesture → text → crop → selection → Select tool.
  *  `handled: false` — nothing left to unwind (the host decides about closing). */
-export function escapeStep(s: EdState): Result {
+export function escapeStep(s: EdState, env: Env): Result {
   if (s.gesture) return done(cancelGesture(s));
-  if (s.text) return done(commitText(s));
+  if (s.text) return done(commitText(s, env));
   if (s.tool === "crop") return done({ ...s, tool: s.prevTool, crop: null, hoverHandle: null });
   if (s.sel.length) return done({ ...s, sel: [], last: null, digits: null });
   const cleared = { ...s, last: null };
@@ -862,15 +970,15 @@ export function dispatch(s: EdState, e: EdEvent, env: Env): Result {
     case "key":
       return onKey(s, e, env);
     case "escape":
-      return escapeStep(s);
+      return escapeStep(s, env);
     case "tool":
       return done(setTool(s, e.tool, env));
     case "prop":
       return done(s.text ? setTextProp(s, e.prop, e.value, e.recent ?? true) : setProp(s, e.prop, e.value, e.time, e.recent ?? true));
     case "undo":
-      return done(doUndo(commitText(s)));
+      return done(doUndo(commitText(s, env)));
     case "redo":
-      return done(doRedo(commitText(s)));
+      return done(doRedo(commitText(s, env)));
     case "text": {
       if (!s.text) return done(s, false);
       const o = find(s, s.text.id);
@@ -878,9 +986,35 @@ export function dispatch(s: EdState, e: EdEvent, env: Env): Result {
       return done(withObjects(s, replaceObj(s.doc.objects, { ...o, text: e.value })));
     }
     case "textCommit":
-      return done(commitText(s));
+      return done(commitText(s, env));
+    case "settle": {
+      const s1 = cancelGesture(commitText(s, env));
+      return done(pendingCrop(s1) ? applyCrop(s1, 0) : s1);
+    }
+    case "hold": {
+      const g = s.gesture;
+      if (g?.kind !== "create" || !s.pointer || !!g.held === e.on) return done(s, g?.kind === "create");
+      return done({ ...s, gesture: { ...g, held: e.on ? s.pointer : null } });
+    }
+    case "pasteObjects": {
+      if (!s.board) return done(s, false);
+      const s1 = setTool(s, s.tool === "crop" ? s.prevTool : s.tool, env);
+      const off = 10 * s.doc.unit;
+      // each paste steps further, so repeated pastes don't pile up in one spot
+      const copies = s.board.objects.map((o) => ({ ...translate(o, off, off), id: newId() }) as EdObject);
+      const objects = copies.reduce(insertObj, s1.doc.objects);
+      return done({
+        ...withObjects(s1, objects),
+        sel: copies.map((o) => o.id),
+        last: null,
+        board: { objects: copies, time: s.board.time },
+        hist: record(s1.hist, snapOf(s1.doc), null, e.time),
+      });
+    }
+    case "restore":
+      return done({ ...s, doc: { ...s.doc, objects: e.snap.objects, crop: e.snap.crop }, sel: [], last: null, hist: record(s.hist, snapOf(s.doc), null, 0) });
     case "image": {
-      const s1 = cancelGesture(commitText(s));
+      const s1 = cancelGesture(commitText(s, env));
       const o: ImageObj = { id: newId(), kind: "image", r: e.box, src: e.src };
       const before = snapOf(s1.doc);
       const next = withObjects(s1, insertObj(s1.doc.objects, o));
@@ -889,8 +1023,8 @@ export function dispatch(s: EdState, e: EdEvent, env: Env): Result {
     case "selectAll":
       return done({ ...setTool(s, "select", env), sel: s.doc.objects.map((o) => o.id) });
     case "delete":
-      return s.sel.length ? done(deleteSelection(s, e.time)) : done(s, false);
+      return acting(s).length ? done(deleteActing(s, e.time)) : done(s, false);
     case "saved":
-      return done({ ...s, baseline: snapOf(s.doc) });
+      return done({ ...s, baseline: e.doc ? { objects: e.doc.objects as EdObject[], crop: e.doc.crop } : snapOf(s.doc) });
   }
 }

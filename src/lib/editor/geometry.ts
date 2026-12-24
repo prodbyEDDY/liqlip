@@ -36,7 +36,7 @@ export function arrowHead(s: ArrowGeometry): [Point, Point] | null {
     dy = s.y1 - s.y0;
   }
   const angle = Math.atan2(dy, dx),
-    size = Math.min(length * 0.4, Math.max(10, s.width * 3.5));
+    size = Math.min(length * 0.4, Math.max(10, s.width * 4.5));
   return [-1, 1].map(
     (sign) => [s.x1 - Math.cos(angle + (sign * Math.PI) / 6) * size, s.y1 - Math.sin(angle + (sign * Math.PI) / 6) * size] as Point,
   ) as [Point, Point];

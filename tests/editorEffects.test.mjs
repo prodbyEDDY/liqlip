@@ -39,6 +39,22 @@ test("blur hides a sharp detail: a 1 px line spreads out", () => {
   assert.ok(Math.max(...row) < 80, `the line is no longer readable (peak ${Math.max(...row)})`);
 });
 
+test("blur can't be undone: detail finer than a cell is gone BEFORE the blur, not just spread", () => {
+  // two different fine patterns with the same average in every cell → the same blurred pixels
+  const size = 3, unit = 1, W = 200, H = 40, cell = E.blurCell(E.blurRadius(size, unit));
+  const make = (f) => {
+    const data = new Uint8ClampedArray(W * H * 4).fill(255);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) data.fill(f(x % cell, y % cell) ? 0 : 200, (y * W + x) * 4, (y * W + x) * 4 + 3);
+    return { width: W, height: H, data };
+  };
+  const r = { x: 60, y: 10, w: 60, h: 20 };
+  const a = E.applyEffect("blur", make((x) => x === 0), r, size, unit);
+  const b = E.applyEffect("blur", make((x) => x === cell - 1), r, size, unit);
+  assert.ok(cell >= 6);
+  // same averages per whole cell; the last partial column of cells is outside the target's reach
+  assert.deepEqual(a, b);
+});
+
 test("pixelate: opaque, cells anchored at the area, edge cells as coarse as inner ones", () => {
   const src = pic(40, 40, (x, y) => [(x * 7) % 256, (y * 11) % 256, 128]);
   const r = { x: 10, y: 10, w: 13, h: 9 };
@@ -170,7 +186,7 @@ test("a blur being reshaped previews with the canvas filter; at rest (and in the
   const filterOf = () => logs.flat().find((c) => c[0] === "=filter");
   R.drawDoc(recorder([]), doc, { ...env, live: new Set(["b"]) });
   assert.equal(filterOf()?.[1], `blur(${R.blurSigma(3, 1)}px)`, "live: the GPU filter, σ of the three box passes");
-  assert.ok(Math.abs(R.blurSigma(3, 1) - Math.sqrt(72)) < 1e-9, "radius 15 → box radius 8 → σ² = 3·(17²−1)/12");
+  assert.ok(Math.abs(R.blurSigma(3, 1) - Math.sqrt(110)) < 1e-9, "radius 19 → box radius 10 → σ² = 3·(21²−1)/12");
   logs.length = 0;
   R.drawDoc(recorder([]), doc, env);
   assert.equal(filterOf(), undefined, "at rest: no filter — the exact pixels (tile computed from the source)");
