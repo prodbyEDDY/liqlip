@@ -41,8 +41,8 @@ Press `PrtSc` and it takes a screenshot. Click a window or drag an area, draw ar
 text right on the frozen screen, and press `Enter`. The shot is on the clipboard at once, saved
 as a file, and kept in the same history, with annotations you can still move later.
 
-It is free, open source, and makes no network requests. Copies from password managers are never
-recorded.
+It is free, open source, and works offline: your clipboard and screenshots never leave the PC.
+Copies from password managers are never recorded.
 
 Liqlip started as the clipboard part of Liquid Tools and was rebuilt as a standalone app.
 Version 1.1 added screenshots.
@@ -343,8 +343,14 @@ Liqlip is private by default. Every protection below is on out of the box:
 - **Out of other apps' recordings.** The capture overlay and the thumbnails are excluded from
   screen recording and screen sharing by other apps. Pinned pictures stay visible, since you pin
   them to show them.
-- **Local only.** History lives in a SQLite database in `%APPDATA%\com.liqlip.app`. Liqlip makes
-  no network requests, and its logs never contain what you copy.
+- **Local only.** History lives in a SQLite database in `%APPDATA%\com.liqlip.app`. Its logs
+  never contain what you copy or dictate.
+- **When the network is used.** Only for dictation, which is off by default. Speech is recognized
+  on your PC; downloading a speech model fetches its files. If you also turn on clean-up with
+  Claude and add your own Anthropic API key, the **text** of a dictation, your clean-up
+  instructions and your vocabulary are sent to `api.anthropic.com`. Audio and clipboard history
+  are never sent. The key is encrypted for your Windows account (DPAPI) and is not included in
+  backups.
 
 ## Install
 

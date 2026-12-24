@@ -22,8 +22,22 @@ Examples of issues that matter:
 - clipboard content that should have been excluded by a privacy marker, the ignore list or the
   secret detector, but was saved;
 - clipboard content written to logs, or left on disk after a deletion;
+- the Anthropic API key or dictated text in logs, backups or error messages, or sent to any host
+  other than `api.anthropic.com`;
 - input sent to a window other than the confirmed paste target;
 - a way for web content in Liqlip's windows to reach the IPC layer or the file system.
+
+## What leaves the computer
+
+Liqlip goes online only for dictation, which is off by default:
+- **Speech models** are downloaded when you ask for one. Nothing about you is sent.
+- **Clean-up with Claude** (optional, needs your own Anthropic API key) sends the recognized text of
+  a dictation, your instructions and your vocabulary to `api.anthropic.com` over HTTPS. Audio,
+  clipboard history and screenshots are never sent. Opening the connection early sends no text and
+  no key.
+
+The API key is encrypted with Windows DPAPI for the current user, is never shown again in full,
+and is kept out of settings, backups and logs.
 
 ## Supported versions
 
