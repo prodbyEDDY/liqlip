@@ -403,9 +403,7 @@
     background: transparent;
     color: var(--color-ink-3);
     opacity: 0;
-    transition:
-      opacity var(--dur-fast) var(--ease-out-soft),
-      background-color var(--dur-fast) var(--ease-out-soft);
+    transition: var(--tr-control);
   }
   .row:hover .row__x,
   .row--active .row__x,
@@ -443,9 +441,7 @@
     font: inherit;
     font-size: var(--text-secondary);
     font-weight: 600;
-    transition:
-      background-color var(--dur-fast) var(--ease-out-soft),
-      color var(--dur-fast) var(--ease-out-soft);
+    transition: var(--tr-control);
   }
   .sep:hover {
     background: var(--color-track);

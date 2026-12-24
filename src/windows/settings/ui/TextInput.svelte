@@ -70,7 +70,7 @@
     font: inherit;
     font-size: var(--text-row);
     outline: none;
-    transition: background-color var(--dur-fast) var(--ease-out-soft);
+    transition: var(--tr-control);
   }
   .input::placeholder {
     color: var(--color-ink-3);

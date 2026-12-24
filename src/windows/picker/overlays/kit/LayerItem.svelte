@@ -88,6 +88,7 @@
 
 <style>
   .item {
+    --press: 1; /* a wide row answers with its fill */
     display: flex;
     flex: none;
     align-items: center;
@@ -171,7 +172,7 @@
     height: 16px;
     border-radius: 999px;
     background: var(--color-toggle-track);
-    transition: background-color var(--dur-fast) var(--ease-out-soft);
+    transition: var(--tr-control);
   }
   .item__knob {
     position: absolute;
@@ -182,7 +183,7 @@
     border-radius: 999px;
     background: var(--color-raised);
     box-shadow: var(--shadow-on-lift);
-    transition: transform var(--dur-base) var(--ease-pill);
+    transition: transform var(--dur-move) var(--ease-in-out);
   }
   .item__switch--on {
     background: var(--color-ink);

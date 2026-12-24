@@ -191,7 +191,7 @@
     left: 50%;
     max-width: none;
     transform-origin: center;
-    transition: transform 90ms var(--ease-out-soft);
+    transition: transform var(--dur-live) var(--ease-out);
     user-select: none;
   }
   .stage--dragging img {
@@ -235,9 +235,7 @@
     background: transparent;
     color: var(--color-ink-2);
     font: inherit;
-    transition:
-      background-color var(--dur-fast) var(--ease-out-soft),
-      color var(--dur-fast) var(--ease-out-soft);
+    transition: var(--tr-control);
   }
   .zoom button:hover:not(:disabled) {
     background: var(--color-track);

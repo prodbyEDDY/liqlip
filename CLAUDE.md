@@ -79,8 +79,9 @@ Liquid Tools after the W1 design review) and the audit [`docs/design-audit.md`](
   edges fade with a mask.
 - **Type:** Inter for UI; JetBrains Mono only for functional mono (kbd, code, hex, numbers);
   labels ≥ 12 px, `--text-micro` 11 px only for service marks.
-- **Motion:** 150–250 ms ease-out; liquid easing `cubic-bezier(.34,1.24,.44,1)`; honour
-  `prefers-reduced-motion`. Motion conveys state, not decoration.
+- **Motion:** tokens only (`--dur-*`, `--ease-*`, `--tr-control`; `docs/design-system.md` §6), exits
+  faster than entrances, transitions rather than keyframes. What answers a key is never animated.
+  Honour `prefers-reduced-motion`. Motion conveys state, not decoration.
 - Shelf layers are built from `src/windows/picker/overlays/kit/` (`LayerSurface`, `LayerHeader`,
   `LayerItem`, `LayerFooter`) — see `docs/picker.md` §5.1.
 

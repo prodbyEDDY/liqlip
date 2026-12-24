@@ -28,6 +28,8 @@
 </script>
 
 <div class="tabs" role="tablist" tabindex="-1" aria-label={ariaLabel} onkeydown={onKeydown}>
+  <!-- The tabs are equal, so the thumb needs no measuring: one step is its own width. -->
+  <span class="thumb" style:width="calc((100% - 6px) / {tabs.length})" style:transform="translateX({tabs.findIndex((x) => x.key === value) * 100}%)" aria-hidden="true"></span>
   {#each tabs as tab, i (tab.key)}
     <button
       type="button"
@@ -46,6 +48,7 @@
 
 <style>
   .tabs {
+    position: relative;
     display: flex;
     height: var(--h-lg);
     margin-bottom: 20px;
@@ -53,7 +56,18 @@
     border-radius: 999px;
     background: var(--color-track);
   }
+  .thumb {
+    position: absolute;
+    top: 3px;
+    bottom: 3px;
+    left: 3px;
+    border-radius: 999px;
+    background: var(--color-thumb);
+    box-shadow: var(--shadow-on-lift);
+    transition: transform var(--dur-move) var(--ease-in-out);
+  }
   .tab {
+    position: relative;
     flex: 1 1 0;
     min-width: 0;
     padding: 0 12px;
@@ -67,20 +81,13 @@
     font-weight: 600;
     text-overflow: ellipsis;
     white-space: nowrap;
-    transition:
-      background-color var(--dur-base) var(--ease-out-soft),
-      color var(--dur-base) var(--ease-out-soft);
+    transition: var(--tr-control);
   }
   .tab:hover {
     color: var(--color-ink);
   }
-  .tab:active:not(.tab--on) {
-    background: var(--color-track);
-  }
   .tab--on {
-    background: var(--color-thumb);
     color: var(--color-ink);
-    box-shadow: var(--shadow-on-lift);
   }
   .tab:focus-visible {
     outline-offset: 0;

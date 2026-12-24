@@ -50,7 +50,7 @@
     <span>{t("settings.dict.advanced")}</span>
   </button>
   {#if open}
-    <div id={uid} class="adv__body">
+    <div id={uid} class="adv__body reveal">
       <Group>
         <Row label={t("settings.dict.device")} desc={t("settings.dict.device.desc")} error={settings.message("dictation.device")} note={dict.active && !dict.active.gpu && d.device !== "cpu" ? t("settings.dict.device.cpuOnly") : null}>
           {#snippet control(ids)}
@@ -108,7 +108,7 @@
     font: inherit;
     font-size: var(--text-row);
     font-weight: 600;
-    transition: background-color var(--dur-fast) var(--ease-out-soft);
+    transition: var(--tr-control);
   }
   .fold:hover {
     background: var(--color-track);
@@ -119,7 +119,7 @@
   .fold__chev {
     display: inline-flex;
     color: var(--color-ink-3);
-    transition: transform var(--dur-base) var(--ease-out-soft);
+    transition: transform var(--dur-move) var(--ease-in-out);
   }
   .fold__chev--open {
     transform: rotate(90deg);

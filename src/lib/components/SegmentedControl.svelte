@@ -140,8 +140,8 @@
   }
   .seg__thumb--armed {
     transition:
-      transform var(--dur-pill) var(--ease-pill),
-      width var(--dur-pill) var(--ease-pill);
+      transform var(--dur-move) var(--ease-in-out),
+      width var(--dur-move) var(--ease-in-out); /* the segments differ in width */
   }
   .seg__opt {
     position: relative;
@@ -158,7 +158,7 @@
     font-size: var(--text-secondary);
     font-weight: 600;
     white-space: nowrap;
-    transition: color var(--dur-base) var(--ease-out-soft);
+    transition: var(--tr-control);
   }
   .seg__opt:hover:not(.seg__opt--active):not(:disabled) {
     color: var(--color-ink);

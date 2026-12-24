@@ -42,7 +42,7 @@
   {...rest}
 >
   {#if loading}
-    <span class="btn__spin"><Ico name="loaderCircle" size={size === "sm" ? 14 : 16} /></span>
+    <span class="btn__spin spin"><Ico name="loaderCircle" size={size === "sm" ? 14 : 16} /></span>
   {:else if icon}
     <span class="btn__icon"><Ico name={icon} size={size === "sm" ? 14 : 16} /></span>
   {/if}
@@ -62,14 +62,7 @@
     font: inherit;
     font-weight: 600;
     white-space: nowrap;
-    transition:
-      background-color var(--dur-fast) var(--ease-out-soft),
-      color var(--dur-fast) var(--ease-out-soft),
-      transform var(--dur-fast) var(--ease-out-soft),
-      opacity var(--dur-fast) var(--ease-out-soft);
-  }
-  .btn:active:not(:disabled) {
-    transform: scale(0.97);
+    transition: var(--tr-control);
   }
   .btn--md {
     height: var(--h-lg);
@@ -153,12 +146,16 @@
     display: inline-flex;
     flex: 0 0 auto;
   }
+  /* Icon → spinner: two different pictures; a breath of blur makes the swap one change. */
   .btn__spin {
-    animation: btn-spin 0.8s linear infinite;
+    transition:
+      opacity var(--dur-press) var(--ease-out),
+      filter var(--dur-press) var(--ease-out);
   }
-  @keyframes btn-spin {
-    to {
-      transform: rotate(360deg);
+  @starting-style {
+    .btn__spin {
+      opacity: 0;
+      filter: blur(2px);
     }
   }
 </style>

@@ -12,8 +12,8 @@
 //!     │ · CursorLeft(passive hover) · CloseRequested(Alt+F4) · ShowSettings
 //!     │                                                               HideNow (paste: native hide now)
 //!     ▼                                                                      │
-//!   Closing ── 260 ms (HideTimer, same generation) ──▶ Armed if hover is on, else Hidden
-//!     └── Summon inside the 260 ms cancels the hide (generation bump) and re-opens
+//!   Closing ── 200 ms (HideTimer, same generation) ──▶ Armed if hover is on, else Hidden
+//!     └── Summon inside the 200 ms cancels the hide (generation bump) and re-opens
 //!
 //!   Open{Summon, passive} ── Summon(repeat) ──▶ activate: ok → interactive, refused → Closing
 //! ```
@@ -28,7 +28,7 @@ pub enum Phase {
     /// the frontend's closed state; the poll watches the docked edge.
     Armed,
     Open { mode: PickerMode, interactive: bool },
-    /// `picker:close` sent, click-through; the native hide (or re-arm) follows in 260 ms.
+    /// `picker:close` sent, click-through; the native hide (or re-arm) follows in 200 ms.
     Closing,
 }
 

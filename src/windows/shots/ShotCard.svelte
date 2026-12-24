@@ -11,6 +11,7 @@
   import Ico from "$lib/components/Ico.svelte";
   import type { IconName } from "$lib/icons";
   import { t, type TranslationKey } from "$lib/i18n/index.svelte";
+  import { drift } from "$lib/motion";
   import type { OcrGate, Qao, ShotCmd } from "./qao";
   import { progress, type Shot } from "./stack";
 
@@ -201,7 +202,7 @@
   {/if}
 
   {#if shot.toast}
-    <div class="toast-dock">
+    <div class="toast-dock" out:drift={{ y: 8 }}>
       <div class="toast" class:toast--error={shot.toast.error} role={shot.toast.error ? "alert" : "status"}>
         <Ico name={shot.toast.icon} size={14} />
         <span class="toast__text">{t(shot.toast.key)}</span>
@@ -229,13 +230,14 @@
     border-radius: var(--r-card);
     background: var(--color-raised);
     box-shadow: var(--shadow-pop);
-    transition: opacity var(--dur-fast) var(--ease-out-soft);
+    transition: opacity var(--dur-press) ease;
   }
   .card--dragging {
     opacity: 0.45;
   }
 
   .thumb {
+    --press: 1; /* pressed to be dragged out: the picture stays put */
     position: relative;
     display: block;
     width: 100%;
@@ -257,12 +259,7 @@
     position: absolute;
     inset: 0;
     background: var(--color-track);
-    animation: pulse 1.4s var(--ease-in-out) infinite;
-  }
-  @keyframes pulse {
-    50% {
-      opacity: 0.5;
-    }
+    animation: pulse var(--dur-pulse) ease-in-out infinite;
   }
   .shot {
     display: block;
@@ -270,7 +267,7 @@
     height: 100%;
     opacity: 0;
     pointer-events: none;
-    transition: opacity var(--dur-base) var(--ease-out-soft);
+    transition: opacity var(--dur-press) ease;
   }
   .shot--in {
     opacity: 1;
@@ -302,7 +299,7 @@
     background: var(--color-scrim);
     opacity: 0;
     pointer-events: none;
-    transition: opacity var(--dur-fast) var(--ease-out-soft);
+    transition: opacity var(--dur-press) ease;
   }
   .card:hover .veil,
   .card:focus-within .veil {
@@ -315,7 +312,7 @@
   .caption {
     opacity: 0;
     pointer-events: none;
-    transition: opacity var(--dur-fast) var(--ease-out-soft);
+    transition: opacity var(--dur-press) ease;
   }
   .card:hover .tools,
   .card:focus-within .tools,
@@ -362,11 +359,7 @@
     border-radius: 999px;
     background: transparent;
     color: color-mix(in srgb, var(--color-paper) 78%, transparent);
-    transition:
-      background-color var(--dur-fast) var(--ease-out-soft),
-      color var(--dur-fast) var(--ease-out-soft),
-      transform var(--dur-fast) var(--ease-out-soft),
-      opacity var(--dur-fast) var(--ease-out-soft);
+    transition: var(--tr-control);
   }
   .tool {
     width: 32px;
@@ -382,7 +375,7 @@
   }
   .tool:active:not(:disabled),
   .close:active {
-    transform: scale(0.9);
+    --press: 0.95;
   }
   .tool:disabled {
     opacity: 0.45;
@@ -396,15 +389,6 @@
   .close:focus-visible {
     outline-color: var(--color-paper);
     outline-offset: -2px;
-  }
-  .spin {
-    display: inline-flex;
-    animation: spin 0.9s linear infinite;
-  }
-  @keyframes spin {
-    to {
-      transform: rotate(360deg);
-    }
   }
 
   /* × — an ink circle 24 px in the top-left corner, inset 4 (12 + 4 = 16: concentric). */
@@ -449,7 +433,7 @@
     border-radius: 999px;
     background: var(--color-ink);
     transform-origin: left center;
-    transition: transform 100ms linear;
+    transition: transform var(--dur-live) linear; /* = the tick in Shots.svelte */
   }
 
   /* What the thing under the pointer does — a 24 px capsule where the toast appears. */
@@ -504,7 +488,9 @@
     font-size: var(--text-secondary);
     font-weight: 600;
     white-space: nowrap;
-    animation: toast-in var(--dur-base) var(--ease-liquid);
+    transition:
+      opacity var(--dur-notice) var(--ease-out),
+      transform var(--dur-notice) var(--ease-out);
   }
   .toast--error :global(.ico) {
     color: var(--color-danger);
@@ -514,10 +500,11 @@
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  @keyframes toast-in {
-    from {
+  @starting-style {
+    .toast,
+    .notice {
       opacity: 0;
-      transform: translateY(6px) scale(0.96);
+      transform: translateY(8px) scale(0.97);
     }
   }
 
@@ -541,7 +528,9 @@
     color: var(--color-ink);
     font-size: var(--text-secondary);
     font-weight: 600;
-    animation: toast-in var(--dur-base) var(--ease-liquid);
+    transition:
+      opacity var(--dur-notice) var(--ease-out),
+      transform var(--dur-notice) var(--ease-out);
   }
   .notice__msg {
     display: inline-flex;
@@ -561,16 +550,13 @@
     color: var(--color-paper);
     font: inherit;
     font-weight: 600;
-    transition:
-      background-color var(--dur-fast) var(--ease-out-soft),
-      transform var(--dur-fast) var(--ease-out-soft);
+    transition: var(--tr-control);
   }
   .notice__action:hover {
     background: var(--color-ink-hover);
   }
   .notice__action:active {
     background: var(--color-ink-active);
-    transform: scale(0.97);
   }
   .notice__action:focus-visible {
     outline-offset: 2px;

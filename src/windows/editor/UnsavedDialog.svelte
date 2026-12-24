@@ -28,7 +28,7 @@
 
 <dialog
   bind:this={el}
-  class="dlg"
+  class="dlg modal"
   aria-labelledby={titleId}
   oncancel={(e) => {
     e.preventDefault();
@@ -57,18 +57,6 @@
     background: var(--color-raised);
     color: var(--color-ink);
     box-shadow: var(--shadow-card-lg);
-  }
-  .dlg[open] {
-    animation: dlg-in var(--dur-slow) var(--ease-liquid);
-  }
-  .dlg::backdrop {
-    background: rgb(0 0 0 / 0.32);
-  }
-  @keyframes dlg-in {
-    from {
-      opacity: 0;
-      transform: scale(0.96);
-    }
   }
   .dlg__text {
     padding: 10px 8px 4px;

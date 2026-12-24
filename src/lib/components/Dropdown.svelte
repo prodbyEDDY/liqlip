@@ -68,7 +68,7 @@
     font: inherit;
     font-size: var(--text-row);
     font-weight: 500;
-    transition: background-color var(--dur-fast) var(--ease-out-soft);
+    transition: var(--tr-control);
   }
   :global(.dd-trigger:hover:not(:disabled)) {
     background: var(--color-hover);
@@ -91,7 +91,7 @@
   :global(.dd-trigger__chev) {
     flex: 0 0 auto;
     color: var(--color-ink-3);
-    transition: transform var(--dur-base) var(--ease-out-soft);
+    transition: transform var(--dur-move) var(--ease-in-out);
   }
   :global(.dd-trigger[data-state="open"] .dd-trigger__chev) {
     transform: rotate(180deg);
@@ -108,13 +108,22 @@
     background: var(--color-raised);
     box-shadow: var(--shadow-pop);
     transform-origin: var(--bits-select-content-transform-origin);
-    animation: dd-in var(--dur-base) var(--ease-out-soft);
+    transition:
+      opacity var(--dur-pop) var(--ease-out),
+      transform var(--dur-pop) var(--ease-out);
   }
-  @keyframes dd-in {
-    from {
+  @starting-style {
+    :global(.dd-content) {
       opacity: 0;
-      transform: translateY(-4px) scale(0.98);
+      transform: scale(0.96);
     }
+  }
+  /* Leaving (bits-ui keeps the list until its transitions end): faster, and out of the way. */
+  :global(.dd-content[data-state="closed"]) {
+    opacity: 0;
+    transform: scale(0.98);
+    pointer-events: none;
+    transition-duration: min(var(--dur-exit), var(--dur-pop));
   }
   :global(.dd-viewport) {
     display: flex;

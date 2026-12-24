@@ -10,10 +10,6 @@
     describedby?: string;
   }
   let { checked, onChange, disabled = false, ariaLabel, id, describedby }: Props = $props();
-
-  // Only animate the knob's liquid squash AFTER a real interaction — never on
-  // the initial render (no page-load choreography).
-  let touched = $state(false);
 </script>
 
 <button
@@ -25,13 +21,8 @@
   aria-describedby={describedby}
   class="toggle"
   class:toggle--on={checked}
-  class:toggle--anim={touched}
-  data-on={checked}
   {disabled}
-  onclick={() => {
-    touched = true;
-    onChange?.(!checked);
-  }}
+  onclick={() => onChange?.(!checked)}
 >
   <span class="toggle__knob"></span>
 </button>
@@ -46,7 +37,7 @@
     border: 0;
     border-radius: 999px;
     background: var(--color-toggle-track);
-    transition: background-color var(--dur-base) var(--ease-out-soft);
+    transition: var(--tr-control);
   }
   .toggle:hover:not(:disabled) {
     background: color-mix(in srgb, var(--color-ink) 28%, transparent);
@@ -70,8 +61,9 @@
     border-radius: 999px;
     background: #ffffff; /* light: a white knob on both tracks */
     box-shadow: var(--shadow-on-lift);
-    transform-origin: center;
-    transition: transform var(--dur-base) var(--ease-liquid);
+    transition:
+      transform var(--dur-move) var(--ease-in-out),
+      scale var(--dur-press) var(--ease-out);
   }
   .toggle--on .toggle__knob {
     transform: translateX(16px);
@@ -83,39 +75,9 @@
   :global([data-theme="dark"]) .toggle--on .toggle__knob {
     background: var(--color-paper);
   }
+  /* Held: the knob stretches a little under the finger. Transitions only — a switch flipped
+     back half-way turns around where it is. */
   .toggle:active:not(:disabled) .toggle__knob {
-    width: 23px;
-  }
-  .toggle--on:active:not(:disabled) .toggle__knob {
-    transform: translateX(13px);
-  }
-  /* On a real toggle, the knob stretches toward travel then settles (liquid). */
-  .toggle--anim[data-on="true"] .toggle__knob {
-    animation: knob-on var(--dur-base) var(--ease-out-soft);
-  }
-  .toggle--anim[data-on="false"] .toggle__knob {
-    animation: knob-off var(--dur-base) var(--ease-out-soft);
-  }
-  @keyframes knob-on {
-    0% {
-      transform: translateX(0) scaleX(1);
-    }
-    55% {
-      transform: translateX(10px) scaleX(1.16);
-    }
-    100% {
-      transform: translateX(16px) scaleX(1);
-    }
-  }
-  @keyframes knob-off {
-    0% {
-      transform: translateX(16px) scaleX(1);
-    }
-    55% {
-      transform: translateX(6px) scaleX(1.16);
-    }
-    100% {
-      transform: translateX(0) scaleX(1);
-    }
+    scale: 1.15 1;
   }
 </style>

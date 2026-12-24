@@ -392,7 +392,7 @@
     flex: 1 1 260px;
     min-width: 0;
     outline: none;
-    transition: background-color var(--dur-fast) var(--ease-out-soft);
+    transition: var(--tr-control);
   }
   .key__input::placeholder,
   .area::placeholder {
@@ -474,7 +474,7 @@
     color: var(--color-ink);
     font: inherit;
     text-align: left;
-    transition: background-color var(--dur-fast) var(--ease-out-soft);
+    transition: var(--tr-control);
   }
   .preset:hover {
     background: var(--color-track);
@@ -546,7 +546,7 @@
     outline: none;
     resize: none;
     field-sizing: content;
-    transition: background-color var(--dur-fast) var(--ease-out-soft);
+    transition: var(--tr-control);
   }
   .sample {
     display: flex;

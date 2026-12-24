@@ -220,9 +220,7 @@
     font-size: var(--text-secondary);
     font-weight: 600;
     white-space: nowrap;
-    transition:
-      background-color var(--dur-fast) var(--ease-out-soft),
-      color var(--dur-fast) var(--ease-out-soft);
+    transition: var(--tr-control);
   }
   .chip {
     background: transparent;

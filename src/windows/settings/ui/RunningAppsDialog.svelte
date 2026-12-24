@@ -66,7 +66,7 @@
 
 <dialog
   bind:this={el}
-  class="dlg"
+  class="dlg modal"
   aria-labelledby={titleId}
   oncancel={(e) => {
     e.preventDefault();
@@ -125,8 +125,10 @@
 <style>
   /* Dialog geometry: r28 · pad 12; list rows (r16) and the Done capsule (32 px) sit 12 px
      from the edges → concentric. */
-  .dlg {
+  .dlg[open] {
     display: flex;
+  }
+  .dlg {
     flex-direction: column;
     width: min(480px, calc(100vw - 32px));
     max-height: min(560px, calc(100vh - 48px));
@@ -138,21 +140,6 @@
     background: var(--color-raised);
     color: var(--color-ink);
     box-shadow: var(--shadow-card-lg);
-  }
-  .dlg:not([open]) {
-    display: none;
-  }
-  .dlg[open] {
-    animation: dlg-in var(--dur-slow) var(--ease-liquid);
-  }
-  .dlg::backdrop {
-    background: rgb(0 0 0 / 0.32);
-  }
-  @keyframes dlg-in {
-    from {
-      opacity: 0;
-      transform: scale(0.96);
-    }
   }
   .dlg__head {
     padding: 10px 8px 0;
@@ -200,6 +187,7 @@
     list-style: none;
   }
   .app {
+    --press: 1; /* a wide row answers with its fill */
     display: flex;
     align-items: center;
     gap: 12px;
@@ -212,7 +200,7 @@
     color: var(--color-ink);
     font: inherit;
     text-align: left;
-    transition: background-color var(--dur-fast) var(--ease-out-soft);
+    transition: var(--tr-control);
   }
   .app:hover:not(:disabled) {
     background: var(--color-track);

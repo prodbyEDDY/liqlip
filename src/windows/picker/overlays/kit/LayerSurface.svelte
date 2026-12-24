@@ -61,11 +61,14 @@
   const depth = getContext<(() => number) | undefined>(LAYER_DEPTH);
   const z = $derived(40 + 2 * (depth?.() ?? 0));
   let pos = $state<{ x: number; y: number } | null>(null);
+  /** The anchor inside the surface: it grows out of the pointer or the button that opened it. */
+  let origin = "0 0";
 
   onMount(() => {
     if (!anchored) return;
     const panel = shelf.panelEl?.getBoundingClientRect();
-    const box = el?.getBoundingClientRect();
+    // Layout size, not the bounding box: the surface waits at 96 % of its scale.
+    const box = el && { width: el.offsetWidth, height: el.offsetHeight };
     const pad = 8;
     if (!panel || !box) {
       pos = { x: pad, y: pad };
@@ -81,7 +84,11 @@
       const above = y - box.height - 8;
       y = above >= pad ? above : panel.height - pad - box.height;
     }
-    pos = { x: Math.max(pad, x), y: Math.max(pad, y) };
+    x = Math.max(pad, x);
+    y = Math.max(pad, y);
+    const clamp = (v: number, max: number) => Math.min(max, Math.max(0, v));
+    origin = `${clamp(a.x - panel.left - x, box.width)}px ${clamp(a.y - panel.top - y, box.height)}px`;
+    pos = { x, y };
   });
 
   const style = $derived.by(() => {
@@ -89,7 +96,7 @@
     if (width !== undefined) parts.push(`width:${typeof width === "number" ? `${width}px` : width}`);
     // Before it is measured and placed the surface is transparent, not hidden: its content
     // can take focus right away (a menu's filter field focuses on mount).
-    if (anchored) parts.push(pos ? `left:${pos.x}px;top:${pos.y}px` : "left:0;top:0;opacity:0");
+    if (anchored) parts.push(pos ? `left:${pos.x}px;top:${pos.y}px;transform-origin:${origin}` : "left:0;top:0;opacity:0");
     return parts.join(";");
   });
 </script>
@@ -133,12 +140,7 @@
   }
   .scrim--dim {
     background: var(--color-scrim);
-    animation: fade-in var(--dur-base) var(--ease-out-soft);
-  }
-  @keyframes fade-in {
-    from {
-      opacity: 0;
-    }
+    transition: opacity var(--dur-modal) var(--ease-out);
   }
 
   .layer {
@@ -156,17 +158,28 @@
     box-shadow: var(--shadow-pop);
     color: var(--color-ink);
     outline: none;
+    /* Pointer only: from the keyboard (Ctrl+K, Space) the durations are 0 (app.css). There is no
+       exit: a closed layer is gone, and the next key already belongs to the shelf. */
+    transition:
+      opacity var(--dur-pop) var(--ease-out),
+      transform var(--dur-pop) var(--ease-out);
   }
   .layer:focus-visible {
     outline: none;
   }
-  .layer--placed {
-    animation: layer-in var(--dur-base) var(--ease-out-soft);
+  .layer:not(.layer--placed) {
+    transform: scale(0.96);
   }
-  @keyframes layer-in {
-    from {
+  @starting-style {
+    .scrim--dim {
       opacity: 0;
-      transform: translateY(-4px) scale(0.98);
+    }
+    .layer--dock-end,
+    .layer--dock-start,
+    .layer--sheet,
+    .layer--dialog {
+      opacity: 0;
+      transform: scale(0.96);
     }
   }
 
@@ -196,31 +209,13 @@
     left: var(--pad-panel);
     transform-origin: bottom left;
   }
-  .layer--dock-end.layer--placed,
-  .layer--dock-start.layer--placed {
-    animation-name: layer-up;
-  }
-  @keyframes layer-up {
-    from {
-      opacity: 0;
-      transform: translateY(6px) scale(0.98);
-    }
-  }
 
   .layer--sheet {
     --layer-r: var(--r-sheet);
     --layer-pad: var(--pad-sheet);
     inset: var(--inset-sheet);
     box-shadow: var(--shadow-card-lg);
-    animation-name: sheet-in;
-    animation-duration: var(--dur-slow);
-    animation-timing-function: var(--ease-liquid);
-  }
-  @keyframes sheet-in {
-    from {
-      opacity: 0;
-      transform: scale(0.97);
-    }
+    transition-duration: var(--dur-modal);
   }
 
   .layer--dialog {
@@ -231,15 +226,7 @@
     width: min(360px, calc(100% - 32px));
     max-height: calc(100% - 32px);
     box-shadow: var(--shadow-card-lg);
-    transform: translate(-50%, -50%);
-    animation-name: dialog-in;
-    animation-duration: var(--dur-slow);
-    animation-timing-function: var(--ease-liquid);
-  }
-  @keyframes dialog-in {
-    from {
-      opacity: 0;
-      transform: translate(-50%, -50%) scale(0.95);
-    }
+    translate: -50% -50%;
+    transition-duration: var(--dur-modal);
   }
 </style>

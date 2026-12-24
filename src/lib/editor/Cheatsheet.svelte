@@ -68,12 +68,7 @@
     place-items: center;
     padding: 16px;
     background: var(--color-scrim);
-    animation: cs-fade var(--dur-base) var(--ease-out-soft);
-  }
-  @keyframes cs-fade {
-    from {
-      opacity: 0;
-    }
+    transition: opacity var(--dur-modal) var(--ease-out);
   }
   .cs__card {
     display: flex;
@@ -86,11 +81,14 @@
     border-radius: var(--r-dialog);
     background: var(--color-raised);
     box-shadow: var(--shadow-card-lg);
-    animation: cs-in var(--dur-slow) var(--ease-liquid);
+    transition: transform var(--dur-modal) var(--ease-out);
   }
-  @keyframes cs-in {
-    from {
-      transform: translateY(6px) scale(0.98);
+  @starting-style {
+    .cs {
+      opacity: 0;
+    }
+    .cs__card {
+      transform: scale(0.97);
     }
   }
   .cs__head {
@@ -114,6 +112,7 @@
     border-radius: 999px;
     background: var(--color-track);
     color: var(--color-ink-2);
+    transition: var(--tr-control);
   }
   .cs__close:hover {
     background: var(--color-hover);

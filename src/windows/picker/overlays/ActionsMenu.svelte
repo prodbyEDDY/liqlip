@@ -614,15 +614,13 @@
     background: var(--color-raised);
     box-shadow: var(--shadow-on-lift);
     color: var(--color-ink);
-    transition:
-      background-color var(--dur-fast) var(--ease-out-soft),
-      transform var(--dur-fast) var(--ease-out-soft);
+    transition: var(--tr-control);
   }
   .search__back:hover {
     background: var(--color-card-hover);
   }
   .search__back:active {
-    transform: scale(0.92);
+    --press: 0.95;
   }
   .search__crumb {
     flex: 0 1 auto;

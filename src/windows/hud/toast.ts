@@ -3,7 +3,7 @@
 import type { HudKind, HudShow } from "$lib/ipc/types";
 
 /** How long the toast stays before its exit transition. Rust hides the native window at
- *  1.66 s (`picker/hud.rs::HIDE_AFTER`), after the ~180 ms exit has finished. */
+ *  1.66 s (`picker/hud.rs::HIDE_AFTER`), after the exit (`--dur-exit`, 140 ms) has finished. */
 export const VISIBLE_MS = 1400;
 
 /** `countdown` · `shot_failed` · `text_copied` · `text_empty` — W5 (screenshots, ARCHITECTURE §18.10):

@@ -513,10 +513,7 @@
     font-size: var(--text-meta);
     font-weight: 600;
     cursor: pointer;
-    transition:
-      background-color var(--dur-fast) var(--ease-out-soft),
-      color var(--dur-fast) var(--ease-out-soft),
-      transform var(--dur-fast) var(--ease-out-soft);
+    transition: var(--tr-control);
   }
   .chip:hover {
     background: var(--color-hover);
@@ -524,7 +521,6 @@
   }
   .chip:active {
     background: var(--color-selected);
-    transform: scale(0.97);
   }
   .name__preview {
     display: flex;

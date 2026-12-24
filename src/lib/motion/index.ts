@@ -1,30 +1,20 @@
-// Ported from Liquid Tools `src/lib/motion/index.ts` (dictation-cap duration and the
-// launcher-only `panelSlide` dropped). Mirrors the --ease-* / --dur-* tokens in app.css.
-import { cubicOut } from "svelte/easing";
+// The JS side of the motion tokens (src/app.css, docs/design-system.md §6) — for Svelte
+// transitions, which cannot read CSS variables. tests/motion.test.mjs keeps the two equal.
+import { quintOut } from "svelte/easing";
 import type { TransitionConfig } from "svelte/transition";
 
-/** CSS easing strings (BUILD-PROMPT §motion). Mirrored in app.css as --ease-*. */
-export const easing = {
-  /** Liquid slide with a pronounced overshoot — the signature panel motion. */
-  liquid: "cubic-bezier(0.34, 1.24, 0.44, 1)",
-  /** Sliding pills — a gentler overshoot (used many times/session, so restrained). */
-  pill: "cubic-bezier(0.34, 1.12, 0.42, 1)",
-  /** Soft decelerate for fades / content swaps. */
-  outSoft: "cubic-bezier(0.22, 1, 0.36, 1)",
-  /** Strong decelerate, no overshoot — emphasis without bounce. */
-  emphasized: "cubic-bezier(0.2, 0, 0, 1)",
-  /** Symmetric ease-in-out. */
-  inOut: "cubic-bezier(0.65, 0, 0.35, 1)",
+/** Durations, ms (`--dur-*`). */
+export const duration = {
+  /** A neighbour taking a new place. */
+  move: 200,
+  /** What comes by itself: toasts, HUD, QAO cards, the hover shelf. */
+  notice: 240,
+  /** Anything leaving: always faster than it came. */
+  exit: 140,
 } as const;
 
-/** State-motion durations. Keep transitions in the 150–250 ms band. */
-export const duration = {
-  fast: 150,
-  base: 200,
-  slow: 250,
-  /** Sliding-pill travel. */
-  pill: 240,
-} as const;
+/** Before the first tooltip of a group, ms (`--tip-delay`). */
+export const TIP_DELAY = 450;
 
 /** True when the user asked the OS to reduce motion. */
 export function prefersReducedMotion(): boolean {
@@ -34,37 +24,24 @@ export function prefersReducedMotion(): boolean {
   );
 }
 
-/** A duration that collapses to 0 when reduced motion is requested. */
+/** Duration of a movement: 0 when reduced motion is requested. */
 export function motionDuration(ms: number): number {
   return prefersReducedMotion() ? 0 : ms;
 }
 
 /**
- * Directional crossfade for a panel that swaps content (e.g. Quick Look moving to
- * the next record). Fade + a small vertical translate + a hair of blur so the swap
- * reads as one liquid motion, never a hard cut. Use with stacked items so in/out
- * genuinely overlap:
- *   in:panelContent={{ dir: 1 }}  out:panelContent={{ dir: -1 }}
- * `dir` is the travel direction (enter rises into place, leave continues upward).
- * `u` is 1−t, so the effect is full at the far end of the transition and 0 at rest.
+ * A fade with a short travel, for `in:` / `out:` of what comes and goes by itself (toasts, QAO
+ * cards). Under reduced motion only the fade is left. `translate` (not `transform`) composes with
+ * the element's own transform. `quintOut` is `--ease-out`.
  */
-export function panelContent(
-  node: Element,
-  {
-    duration: d = duration.base,
-    y = 8,
-    dir = 1,
-    blur = 1.4,
-  }: { duration?: number; y?: number; dir?: number; blur?: number } = {},
+export function drift(
+  _node: Element,
+  { x = 0, y = 0, duration: d = duration.exit }: { x?: number; y?: number; duration?: number } = {},
 ): TransitionConfig {
-  void node;
-  if (prefersReducedMotion()) return { duration: 0 };
+  const still = prefersReducedMotion();
   return {
     duration: d,
-    easing: cubicOut,
-    css: (t, u) =>
-      `opacity:${t};` +
-      `transform:translateY(${(u * y * dir).toFixed(2)}px);` +
-      `filter:blur(${(u * blur).toFixed(2)}px);`,
+    easing: quintOut,
+    css: (t, u) => `opacity:${t};${still ? "" : `translate:${u * x}px ${u * y}px;`}`,
   };
 }

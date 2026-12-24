@@ -198,10 +198,7 @@
     border-radius: 999px;
     background: transparent;
     color: var(--color-ink-2);
-    transition:
-      background-color var(--dur-fast) var(--ease-out-soft),
-      color var(--dur-fast) var(--ease-out-soft),
-      transform var(--dur-fast) var(--ease-out-soft);
+    transition: var(--tr-control);
   }
   .pb__btn:hover {
     background: var(--color-track);
@@ -209,7 +206,7 @@
   }
   .pb__btn:active {
     background: var(--color-hover);
-    transform: scale(0.94);
+    --press: 0.95;
   }
   .pb__btn.is-on {
     background: var(--color-selected);
@@ -247,19 +244,15 @@
     border-radius: 999px;
     background: var(--sw);
     box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-ink) 16%, transparent);
-    transition: transform var(--dur-fast) var(--ease-liquid);
+    transition: transform var(--dur-press) var(--ease-out);
   }
-  .pb__preset:hover .pb__chip,
+  @media (hover: hover) and (pointer: fine) {
+    .pb__preset:hover .pb__chip {
+      transform: scale(1.15);
+    }
+  }
   .pb__preset.is-on .pb__chip {
     transform: scale(1.35);
-  }
-  .pb__preset:active .pb__chip {
-    transform: scale(1.1);
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .pb__chip {
-      transition: none;
-    }
   }
   .pb__size {
     min-width: 92px;
@@ -283,15 +276,10 @@
     font-size: var(--text-secondary);
     font-weight: 600;
     white-space: nowrap;
-    transition:
-      background-color var(--dur-fast) var(--ease-out-soft),
-      transform var(--dur-fast) var(--ease-out-soft);
+    transition: var(--tr-control);
   }
   .pb__text:hover {
     background: var(--color-hover);
-  }
-  .pb__text:active {
-    transform: scale(0.97);
   }
   .pb__text--main {
     background: var(--color-ink);

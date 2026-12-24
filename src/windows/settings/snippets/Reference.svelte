@@ -41,7 +41,7 @@
     <span class="ref__chev" class:ref__chev--open={open}><Ico name="chevronDown" size={15} /></span>
   </button>
   {#if open}
-    <ul class="ref__list" {id}>
+    <ul class="ref__list reveal" {id}>
       {#each ROWS as [text, desc, showExample] (text)}
         <li>
           <button
@@ -68,6 +68,7 @@
     gap: 6px;
   }
   .ref__head {
+    --press: 1;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -88,7 +89,7 @@
   .ref__chev {
     display: inline-flex;
     color: var(--color-ink-3);
-    transition: transform var(--dur-base) var(--ease-out-soft);
+    transition: transform var(--dur-move) var(--ease-in-out);
   }
   .ref__chev--open {
     transform: rotate(180deg);
@@ -102,6 +103,7 @@
     list-style: none;
   }
   .ph {
+    --press: 1; /* a wide row answers with its fill */
     display: grid;
     grid-template-columns: max-content minmax(0, 1fr);
     grid-template-areas: "code ex" "desc desc";
@@ -115,7 +117,7 @@
     color: var(--color-ink);
     font: inherit;
     text-align: left;
-    transition: background-color var(--dur-fast) var(--ease-out-soft);
+    transition: var(--tr-control);
   }
   .ph:hover {
     background: var(--color-track);

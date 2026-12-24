@@ -78,6 +78,7 @@
   /* 36 px capsules. Chosen = the raised surface of the window (a lifted pill), ink label and
      icon — a clear state without a ring or a stroke. */
   .nav__item {
+    --press: 1; /* a wide row answers with its fill */
     display: flex;
     align-items: center;
     gap: 10px;
@@ -90,10 +91,7 @@
     color: var(--color-ink-2);
     font: inherit;
     text-align: left;
-    transition:
-      background-color var(--dur-fast) var(--ease-out-soft),
-      box-shadow var(--dur-fast) var(--ease-out-soft),
-      color var(--dur-fast) var(--ease-out-soft);
+    transition: var(--tr-control);
   }
   .nav__item:hover {
     background: var(--color-track);

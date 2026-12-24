@@ -61,7 +61,7 @@
 <div class="setup">
   <div class="meta">
     <span class="count">{t("onboarding.progress", { n: index + 1, total: STEPS.length })}</span>
-    <span class="meter" aria-hidden="true"><span style:width="{((index + 1) / STEPS.length) * 100}%"></span></span>
+    <span class="meter" aria-hidden="true"><span style:transform="translateX({((index + 1) / STEPS.length - 1) * 100}%)"></span></span>
   </div>
   <h2 class="title" tabindex="-1" bind:this={titleEl}>{t(`settings.dict.setup.${setup.step}`)}</h2>
   <p class="desc">{setup.step === "model" && fromLt ? t("settings.dict.setup.model.reused", { name: fromLt.name }) : t(`settings.dict.setup.${setup.step}.desc`)}</p>
@@ -137,7 +137,7 @@
     height: 100%;
     border-radius: 999px;
     background: var(--color-ink);
-    transition: width var(--dur-slow) var(--ease-out-soft);
+    transition: transform var(--dur-move) var(--ease-in-out);
   }
   .title {
     margin: 12px 0 0;

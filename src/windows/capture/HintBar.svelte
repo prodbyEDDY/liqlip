@@ -60,7 +60,7 @@
     font-size: var(--text-secondary);
     transform: translateX(-50%);
     pointer-events: none;
-    transition: opacity var(--dur-base) var(--ease-out-soft);
+    transition: opacity var(--dur-press) ease;
     white-space: nowrap;
   }
   .hints--top {

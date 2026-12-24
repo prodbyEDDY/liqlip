@@ -16,7 +16,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 use tauri::{AppHandle, Manager, PhysicalPosition, PhysicalSize, WebviewWindow};
 
-/// Visible time. The frontend starts its exit transition 200 ms before (src/windows/hud).
+/// Visible time. The frontend starts its 140 ms exit 200 ms before (`VISIBLE_MS`, src/windows/hud).
 const HUD_MS: u64 = 1600;
 /// Native hide a little after the frontend's exit has finished.
 const HIDE_AFTER: Duration = Duration::from_millis(HUD_MS + 60);
