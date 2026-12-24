@@ -1,16 +1,18 @@
 <script lang="ts">
-  // Pills (32 px capsules, control wash → ink when active, quiet counters) — built-ins, then
+  // Pills (32 px capsules, control wash → ink when active; the number of records is in the tooltip —
+  // on the row it only pushed Favorites and the folders out of sight) — built-ins, then
   // folders. The row scrolls sideways (wheel included) out to the panel edges; the side(s)
   // with more pills fade out (mask), and the active pill is kept clear of the fade. Folders: "+" → inline name field (Enter /
   // Esc; "exists" explained inline), double click or the context menu → rename inline, drag a
   // folder pill to reorder (`folder_move`), delete from the context menu with a confirmation
   // (SPEC §3.9). While a card is dragged, Favorites and folders lift as drop targets.
   import Ico from "$lib/components/Ico.svelte";
-  import { t, type TranslationKey } from "$lib/i18n/index.svelte";
+  import { getLocale, t, type TranslationKey } from "$lib/i18n/index.svelte";
   import { shelf, type FolderError } from "./shelf.svelte";
   import { overlays } from "./overlays.svelte";
   import { toasts } from "./toasts.svelte";
   import { drag } from "./drag.svelte";
+  import { pluralCategory } from "./format";
   import { folderDropBefore, pillLabelKey, type BuiltinPill, type Pill } from "./pills";
 
   let strip = $state<HTMLDivElement | null>(null);
@@ -236,6 +238,12 @@
     const rest = folderOrder().filter((id) => id !== reorder!.id);
     return { before: rest[reorder.to] ?? null, last: rest[rest.length - 1] ?? null };
   });
+
+  function tooltip(pill: Pill): string | undefined {
+    const count = shelf.counts ? t(`picker.count.items.${pluralCategory(pill.count, getLocale())}` as TranslationKey, { n: pill.count }) : "";
+    if (pill.folderId === null) return count || undefined;
+    return [count, t("picker.folder.hint")].filter(Boolean).join("\n");
+  }
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -287,7 +295,7 @@
           class:pill--dragging={reorder?.id === pill.folderId && pill.folderId !== null}
           data-pill={pill.id}
           data-drop={droppable ? pill.id : undefined}
-          title={pill.folderId !== null ? t("picker.folder.hint") : undefined}
+          title={tooltip(pill)}
           onmousedown={(e) => e.preventDefault()}
           onpointerdown={(e) => onPillDown(pill, e)}
           onclick={() => onPillClick(pill)}
@@ -303,7 +311,6 @@
           {#if pill.id === "favorites"}<Ico name="heart" size={14} />{/if}
           {#if pill.folderId !== null}<Ico name="folder" size={14} />{/if}
           <span class="pill__label">{label(pill)}</span>
-          {#if shelf.counts}<span class="pill__count">{pill.count}</span>{/if}
         </button>
       {/if}
     </div>
@@ -426,16 +433,6 @@
   }
   .pill:disabled {
     opacity: 0.45;
-  }
-  /* Row count — a quieter tone of the same label, tabular. */
-  .pill__count {
-    color: var(--color-ink-3);
-    font-variant-numeric: tabular-nums;
-    font-weight: 500;
-  }
-  .pill--active .pill__count,
-  .pill--dropover .pill__count {
-    color: color-mix(in srgb, var(--color-paper) 62%, transparent);
   }
   /* Drop target while a card is dragged: droppable pills lift slightly; the one under the
      cursor inverts to ink (the monochrome "armed" state). */

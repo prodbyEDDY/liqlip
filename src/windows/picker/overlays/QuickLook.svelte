@@ -33,8 +33,8 @@
   import { view } from "../view.svelte";
   import { toasts } from "../toasts.svelte";
   import { copySnippet, pasteSnippet, runAction } from "../actions.svelte";
-  import { colorValue, formatSize, hostPath, linkHost, pluralCategory, relativeTime } from "../format";
-  import { baseName, entryFormat, fileIcon, pathTail } from "../preview";
+  import { colorValue, formatSize, linkHost, pluralCategory, relativeTime } from "../format";
+  import { baseName, fileIcon, pathTail } from "../preview";
   import ViewText from "./ViewText.svelte";
   import ImageStage from "./ImageStage.svelte";
   import { focusLayer, focusOnce, trapTab } from "./focus";
@@ -257,9 +257,11 @@
       const live = scope.filter((x) => feed.index.has(x));
       return t("picker.ql.position", { i: live.indexOf(id) + 1, n: live.length });
     }
+    // The feed loads by pages: without a search the pill knows how many there are; with one, the
+    // number is named only once all of them are here.
     const i = feed.indexOf(id);
-    if (i < 0) return null;
-    return t(feed.hasMore ? "picker.ql.positionMore" : "picker.ql.position", { i: i + 1, n: feed.count });
+    const total = feed.hasMore ? (shelf.searchEmpty ? (shelf.activePill?.count ?? 0) : 0) : feed.count;
+    return i < 0 || total <= i ? null : t("picker.ql.position", { i: i + 1, n: total });
   });
 
   // ── actions ──
@@ -461,7 +463,8 @@
   // ── info table ──
   const locale = $derived(getLocale());
   const dateTime = (at: number) => new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(at);
-  const plural = (key: string, n: number) => t(`${key}.${pluralCategory(n, locale)}` as TranslationKey, { n: n.toLocaleString(locale) });
+  /** The number and its word stay on one line. */
+  const plural = (key: string, n: number) => t(`${key}.${pluralCategory(n, locale)}` as TranslationKey, { n: n.toLocaleString(locale) }).replace(/ /g, "\u00a0");
   const sizeText = (bytes: number | null | undefined) => {
     const s = formatSize(bytes);
     return s ? t(`common.size.${s.unit}` as TranslationKey, { n: s.n }) : null;
@@ -481,24 +484,19 @@
 
   const info: InfoRow[] = $derived.by(() => {
     if (snippet) {
-      const rows: InfoRow[] = [{ label: t("picker.ql.type"), value: t("picker.ql.snippet") }];
-      rows.push({ label: t("picker.ql.text"), value: plural("picker.ql.chars", [...snippet.body].length) });
-      rows.push({
-        label: t("picker.ql.used"),
-        value: snippet.useCount > 0 ? plural("picker.ql.times", snippet.useCount) : t("picker.ql.usedNever"),
-      });
+      const rows: InfoRow[] = [{ label: t("picker.ql.text"), value: plural("picker.ql.chars", [...snippet.body].length) }];
+      if (snippet.useCount > 0) rows.push({ label: t("picker.ql.used"), value: plural("picker.ql.times", snippet.useCount) });
       rows.push({ label: t("picker.ql.updated"), value: dateTime(snippet.updatedAt) });
       return rows;
     }
     const d = detail;
     if (!d) return [];
     const now = Date.now();
-    const rows: InfoRow[] = [
-      { label: t("picker.ql.source"), value: app?.name ?? t("picker.ql.unknownApp"), icon: app?.iconUrl ?? null, appIcon: true },
-      { label: t("picker.ql.type"), value: `${t(`common.kind.${d.kind}` as TranslationKey)} · ${entryFormat(d)}` },
-    ];
-    if (d.formats.length > 1) {
-      rows.push({ label: t("picker.ql.formats"), value: d.formats.map((f: Format) => t(`picker.menu.format.${f}` as TranslationKey)).join(", ") });
+    const rows: InfoRow[] = [];
+    // Only what is known and not already in sight: the kind is the header, the value is the preview.
+    if (app) rows.push({ label: t("picker.ql.source"), value: app.name, icon: app.iconUrl ?? null, appIcon: true });
+    if (textual && d.formats.length > 1) {
+      rows.push({ label: t("picker.ql.formats"), value: d.formats.map((f: Format) => (f === "rtf" ? "RTF" : t(`picker.menu.format.${f}` as TranslationKey))).join(", ") });
     }
     if (isImageKind(d.kind)) {
       const px = d.width && d.height ? t("picker.ql.pixels", { w: d.width, h: d.height }) : null;
@@ -518,14 +516,11 @@
       // FIX-08: the folder of the first file — its tail, the full path on hover.
       const tail = pathTail(d.meta.dir);
       if (tail) rows.push({ label: t("picker.ql.location"), value: tail, title: d.meta.dir });
-    } else {
-      const s = sizeText(d.size);
-      if (s) rows.push({ label: t("picker.ql.size"), value: s });
     }
-    if (TEXT_KINDS.includes(d.kind) && d.charCount !== null) {
+    if (textual && d.charCount !== null) {
       const parts = [plural("picker.ql.chars", d.charCount)];
-      if (d.wordCount !== null) parts.push(plural("picker.ql.words", d.wordCount));
-      if (d.lineCount !== null) parts.push(plural("picker.ql.lines", d.lineCount));
+      if (d.kind === "text" && d.wordCount !== null) parts.push(plural("picker.ql.words", d.wordCount));
+      if (d.kind === "code" && d.lineCount !== null) parts.push(plural("picker.ql.lines", d.lineCount));
       rows.push({ label: t("picker.ql.text"), value: parts.join(" · ") });
     }
     rows.push({
@@ -533,15 +528,10 @@
       value: dateTime(d.createdAt),
       sub: d.copyCount > 1 || d.copiedAt - d.createdAt > 60_000 ? t("picker.ql.copiedAgain", { when: relativeTime(d.copiedAt, now, locale), times: plural("picker.ql.times", d.copyCount) }) : undefined,
     });
-    rows.push({
-      label: t("picker.ql.used"),
-      value:
-        d.useCount > 0 && d.usedAt !== null
-          ? t("picker.ql.usedLast", { times: plural("picker.ql.times", d.useCount), when: relativeTime(d.usedAt, now, locale) })
-          : t("picker.ql.usedNever"),
-    });
+    if (d.useCount > 0 && d.usedAt !== null) {
+      rows.push({ label: t("picker.ql.used"), value: t("picker.ql.usedLast", { times: plural("picker.ql.times", d.useCount), when: relativeTime(d.usedAt, now, locale) }) });
+    }
     if (d.folderId !== null) rows.push({ label: t("picker.ql.folder"), value: shelf.folderName(d.folderId) || "—" });
-    if (d.favorite) rows.push({ label: t("picker.ql.favorite"), value: t("picker.ql.favoriteYes") });
     return rows;
   });
 
@@ -551,29 +541,39 @@
     const d = detail ?? (id !== null ? feed.clip(id) : undefined);
     if (!d) return t("picker.preview.label");
     if (d.title) return d.title;
-    switch (d.kind) {
-      case "link":
-        return hostPath(d.meta.url ?? d.preview);
-      case "file":
-        return baseName(d.preview.split("\n")[0] ?? d.preview);
-      case "color":
-      case "contact":
-        return d.preview;
-      default:
-        return t(`common.kind.${d.kind}` as TranslationKey);
-    }
+    // One file is named; everything else says what it is — the content stands right below.
+    if (d.kind === "file") return (d.fileCount ?? 1) > 1 ? plural("picker.ql.files", d.fileCount!) : baseName(d.preview.split("\n")[0] ?? d.preview);
+    return t(`common.kind.${d.kind}` as TranslationKey);
   });
   const kind = $derived(detail?.kind ?? (id !== null ? feed.clip(id)?.kind : undefined));
   const textual = $derived(detail?.kind === "text" || detail?.kind === "code");
 
+  /** Where Enter goes: the live target, else (no window, an administrator's one) the clipboard. */
+  const pastes = $derived(!!shelf.target && !shelf.target.elevated);
+
+  // What has no button of its own in the footer.
   const hints = $derived.by((): [string, string][] => {
-    if (editing) return [["Ctrl S", t("common.save")], ["Esc", t("common.cancel")]];
-    const h: [string, string][] = [["↵", t("picker.preview.paste")], ["← →", t("picker.preview.browse")]];
+    if (editing) return [["Esc", t("common.cancel")]];
+    const h: [string, string][] = [["← →", t("picker.preview.browse")]];
     if (canEdit || snippet) h.push(["Ctrl E", t("picker.ql.hint.edit")]);
     else if (picture) h.push(["E", t("picker.shot.ql.hintEdit")]);
     h.push(["Ctrl K", t("picker.ql.hint.actions")]);
     return h;
   });
+
+  /** Long code lines run past the well: the side that hides more of them fades. */
+  function fadeX(node: HTMLElement) {
+    const sync = () => {
+      node.classList.toggle("fade-l", node.scrollLeft > 1);
+      node.classList.toggle("fade-r", node.scrollLeft + node.clientWidth < node.scrollWidth - 1);
+    };
+    const watch = new ResizeObserver(sync);
+    watch.observe(node);
+    if (node.firstElementChild) watch.observe(node.firstElementChild);
+    node.addEventListener("scroll", sync, { passive: true });
+    sync();
+    return { destroy: () => (watch.disconnect(), node.removeEventListener("scroll", sync)) };
+  }
 
   const ocrEnabled = $derived(shelf.settings?.ocr.enabled ?? true);
 </script>
@@ -582,25 +582,42 @@
   {#snippet header()}
     <LayerHeader title={title} id="{uid}-title" icon={snippet ? "document" : kind ? KIND_ICON[kind] : undefined} count={position} onclose={editing ? cancelEdit : close}>
       {#snippet tools()}
-        {#if !editing && textual}
-          <Button
-            variant="ghost"
-            size="sm"
-            icon={qlPrefs.invisibles ? "eye" : "eyeOff"}
-            title={t("picker.ql.invisibles")}
-            aria-label={t("picker.ql.invisibles")}
-            aria-pressed={qlPrefs.invisibles}
-            onmousedown={(e: MouseEvent) => e.preventDefault()}
-            onclick={() => (qlPrefs.invisibles = !qlPrefs.invisibles)}
-          />
-        {/if}
-        {#if !editing && (canEdit || snippet)}
-          <Button variant="ghost" size="sm" icon="edit" title={t("picker.ql.edit")} aria-label={t("picker.ql.edit")} onmousedown={(e: MouseEvent) => e.preventDefault()} onclick={startEdit} />
-        {:else if !editing && picture}
-          <Button variant="ghost" size="sm" icon="edit" title={t("picker.shot.ql.edit")} aria-label={t("picker.shot.ql.edit")} onmousedown={(e: MouseEvent) => e.preventDefault()} onclick={editPicture} />
-        {/if}
-        {#if !editing && detail && (detail.kind === "link" || detail.kind === "file" || isImageKind(detail.kind))}
-          <Button variant="ghost" size="sm" icon="external" title={t("picker.ql.open")} aria-label={t("picker.ql.open")} onmousedown={(e: MouseEvent) => e.preventDefault()} onclick={() => id !== null && void runAction("open", [id])} />
+        {#if !editing}
+          {#if textual}
+            <!-- The pilcrow is what Word's own button for this shows. -->
+            <button
+              type="button"
+              class="marks"
+              class:marks--on={qlPrefs.invisibles}
+              title={t("picker.ql.invisibles")}
+              aria-label={t("picker.ql.invisibles")}
+              aria-pressed={qlPrefs.invisibles}
+              onmousedown={(e) => e.preventDefault()}
+              onclick={() => (qlPrefs.invisibles = !qlPrefs.invisibles)}>¶</button
+            >
+          {/if}
+          {#if canEdit || snippet}
+            <Button variant="ghost" size="sm" icon="edit" title={t("picker.ql.edit")} aria-label={t("picker.ql.edit")} onmousedown={(e: MouseEvent) => e.preventDefault()} onclick={startEdit} />
+          {:else if picture}
+            <Button variant="ghost" size="sm" icon="edit" title={t("picker.shot.ql.edit")} aria-label={t("picker.shot.ql.edit")} onmousedown={(e: MouseEvent) => e.preventDefault()} onclick={editPicture} />
+          {/if}
+          {#if detail && (detail.kind === "file" || picture)}
+            <Button variant="ghost" size="sm" icon="external" title={t("picker.ql.open")} aria-label={t("picker.ql.open")} onmousedown={(e: MouseEvent) => e.preventDefault()} onclick={() => id !== null && void runAction("open", [id])} />
+          {/if}
+          {#if detail}
+            <span class="fav" class:fav--on={detail.favorite}>
+              <Button
+                variant="ghost"
+                size="sm"
+                icon="heart"
+                title={t(detail.favorite ? "picker.card.unfavorite" : "picker.card.favoriteAdd")}
+                aria-label={t(detail.favorite ? "picker.card.unfavorite" : "picker.card.favoriteAdd")}
+                aria-pressed={detail.favorite}
+                onmousedown={(e: MouseEvent) => e.preventDefault()}
+                onclick={toggleFavorite}
+              />
+            </span>
+          {/if}
         {/if}
       {/snippet}
     </LayerHeader>
@@ -659,7 +676,7 @@
               <Ico name="ocr" size={15} />
               <span class="ocr__title">{t("picker.ocr.title")}</span>
               <span class="ocr__state">
-                {#if detail.ocrText}{plural("picker.ql.chars", detail.ocrText.length)}{:else if detail.ocrText === ""}{t("picker.ocr.empty")}{:else if detail.ocr === "pending"}{t("picker.ocr.pending")}{:else}{t("picker.ocr.none")}{/if}
+                {#if qlPrefs.ocrOpen && !detail.ocrText}<!-- said below -->{:else if detail.ocrText}{plural("picker.ql.chars", detail.ocrText.length)}{:else if detail.ocrText === ""}{t("picker.ocr.empty")}{:else if detail.ocr === "pending"}{t("picker.ocr.pending")}{:else}{t("picker.ocr.none")}{/if}
               </span>
               <span class="ocr__chev"><Ico name={qlPrefs.ocrOpen ? "chevronDown" : "chevronRight"} size={14} /></span>
             </button>
@@ -696,11 +713,10 @@
           </div>
         {:else if detail.kind === "link"}
           {@const url = detail.meta.url ?? detail.text ?? detail.preview}
-          <div class="well well--center">
-            <span class="mono-badge" aria-hidden="true">{(linkHost(detail).replace(/^www\./, "")[0] ?? "?").toUpperCase()}</span>
-            <span class="link__host">{linkHost(detail)}</span>
-            <div class="link__url selectable"><ViewText text={url} terms={shelf.terms} /></div>
-            <Button variant="secondary" size="sm" icon="external" onclick={() => id !== null && void runAction("open", [id])}>{t("picker.menu.open")}</Button>
+          <div class="well well--value scroll">
+            <span class="value"><ViewText text={linkHost(detail).replace(/^www\./, "")} terms={shelf.terms} /></span>
+            <div class="value__rest selectable"><ViewText text={url} terms={shelf.terms} /></div>
+            <Button variant="secondary" size="sm" icon="external" title={t("picker.ql.open")} onclick={() => id !== null && void runAction("open", [id])}>{t("picker.v12.ql.openLink")}</Button>
           </div>
         {:else if detail.kind === "file"}
           <ul class="well files scroll">
@@ -718,14 +734,15 @@
             {/each}
           </ul>
         {:else if detail.kind === "contact"}
-          <div class="well well--center">
-            <span class="mono-badge mono-badge--icon" aria-hidden="true"><Ico name={detail.meta.contact === "phone" ? "phone" : "mail"} size={20} /></span>
-            <span class="contact selectable"><ViewText text={detail.text ?? detail.preview} terms={shelf.terms} /></span>
+          <div class="well well--value scroll">
+            <span class="value selectable"><ViewText text={detail.text ?? detail.preview} terms={shelf.terms} /></span>
           </div>
         {:else}
           {@const full = detail.text ?? detail.preview}
-          <div class="well well--text scroll">
-            <ViewText text={full} terms={shelf.terms} invisibles={qlPrefs.invisibles} mono={detail.kind === "code"} wrap={detail.kind !== "code"} />
+          <div class="well well--run">
+            <div class="run scroll" use:fadeX>
+              <ViewText text={full} terms={shelf.terms} invisibles={qlPrefs.invisibles} mono={detail.kind === "code"} wrap={detail.kind !== "code"} />
+            </div>
           </div>
           {#if detail.meta.truncated}
             <p class="note"><Ico name="info" size={14} />{t("picker.ql.truncated")}</p>
@@ -770,11 +787,14 @@
     <LayerFooter {hints}>
         {#snippet actions()}
           {#if editing}
-            <Button variant="ghost" size="sm" onclick={cancelEdit}>{t("common.cancel")}</Button>
-            <Button variant="primary" size="sm" icon="check" loading={saving} onclick={() => void save()}>{t("common.save")}</Button>
+            <Button variant="primary" size="sm" icon="check" loading={saving} onclick={() => void save()}>{t("common.save")}<span class="key">Ctrl S</span></Button>
           {:else}
-            <Button variant="secondary" size="sm" icon="copy" disabled={id === null} onclick={copy}>{t("common.copy")}</Button>
-            <Button variant="primary" size="sm" icon="paste" disabled={id === null} onclick={() => paste(false)}>{t("common.paste")}</Button>
+            {#if pastes}
+              <Button variant="secondary" size="sm" icon="copy" title={t("picker.card.copy")} disabled={id === null} onclick={copy}>{t("common.copy")}</Button>
+            {/if}
+            <Button variant="primary" size="sm" icon={pastes ? "paste" : "copy"} title={pastes ? `${t("picker.hint.pasteInto")} ${shelf.target?.name}` : undefined} disabled={id === null} onclick={() => paste(false)}
+              >{pastes ? t("common.paste") : t("common.copy")}<span class="key">Enter</span></Button
+            >
           {/if}
         {/snippet}
     </LayerFooter>
@@ -782,18 +802,51 @@
 </LayerSurface>
 
 <style>
+  /* Header tools beside the icon buttons: ¶ and the heart that shows its state. */
+  .marks {
+    width: var(--h-md);
+    height: var(--h-md);
+    padding: 0;
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    color: var(--color-ink-2);
+    font: inherit;
+    font-size: 15px;
+    line-height: 1;
+    transition: var(--tr-control);
+  }
+  .marks:hover {
+    background: var(--color-track);
+    color: var(--color-ink);
+  }
+  .marks--on,
+  .marks--on:hover {
+    background: var(--color-selected);
+    color: var(--color-ink);
+  }
+  .fav {
+    display: inline-flex;
+  }
+  .fav--on :global(.btn) {
+    color: var(--color-ink);
+  }
+  .fav--on :global(path) {
+    fill: currentColor;
+  }
+
   /* The body: preview + table side by side when the sheet is wide, stacked when narrow. */
   .wrap {
     container-type: inline-size;
     display: flex;
     flex: 1 1 auto;
     min-height: 0;
-    margin-top: 6px;
+    margin: 8px 0 2px;
   }
   .ql {
     display: grid;
     flex: 1 1 auto;
-    grid-template-columns: minmax(0, 1fr) 216px;
+    grid-template-columns: minmax(0, 1fr) 204px;
     grid-template-rows: minmax(0, 1fr);
     gap: 8px 16px;
     min-height: 0;
@@ -825,11 +878,29 @@
   .scroll {
     overflow: auto;
   }
+  .scroll:global(.fade-r) {
+    mask-image: linear-gradient(to left, transparent 0, #000 28px);
+  }
+  .scroll:global(.fade-l) {
+    mask-image: linear-gradient(to right, transparent 0, #000 28px);
+  }
+  .scroll:global(.fade-l.fade-r) {
+    mask-image: linear-gradient(to right, transparent 0, #000 28px, #000 calc(100% - 28px), transparent 100%);
+  }
   .well--text {
     padding: 12px 14px;
   }
-  .well--state,
-  .well--center {
+  /* The scroller inside the well: a fade eats the text, not the well's edge. */
+  .well--run {
+    display: flex;
+    overflow: hidden;
+  }
+  .run {
+    flex: 1 1 auto;
+    min-width: 0;
+    padding: 12px 14px;
+  }
+  .well--state {
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -859,10 +930,7 @@
     flex: 0 0 auto;
     padding: 0 4px;
     color: var(--color-ink-3);
-    font-size: var(--text-meta);
-    font-weight: 600;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
+    font-size: var(--text-secondary);
   }
   .note {
     display: flex;
@@ -1038,6 +1106,7 @@
   }
   .chip {
     display: inline-flex;
+    flex: 1 1 auto;
     align-items: center;
     gap: 8px;
     height: var(--h-md);
@@ -1047,6 +1116,7 @@
     background: var(--color-track);
     color: var(--color-ink-3);
     font: inherit;
+    text-align: left;
     transition: var(--tr-control);
   }
   .chip:hover {
@@ -1062,48 +1132,35 @@
     letter-spacing: 0.04em;
   }
   .chip__value {
+    flex: 1 1 auto;
     color: var(--color-ink);
     font-family: var(--font-mono);
     font-size: var(--text-secondary);
   }
 
-  /* Link / contact: a centred card in the well. */
-  .mono-badge {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 48px;
-    height: 48px;
-    border-radius: 999px;
-    background: var(--color-hover);
-    color: var(--color-ink);
-    font-size: 20px;
-    font-weight: 650;
+  /* Link / contact: the value itself, large, from the corner where text starts. */
+  .well--value {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+    padding: 14px 16px;
   }
-  .link__host {
-    color: var(--color-ink);
-    font-size: var(--text-panel);
-    font-weight: 600;
-  }
-  .link__url {
+  .value,
+  .value__rest {
     max-width: 100%;
-    max-height: 40%;
-    overflow: auto;
-    color: var(--color-ink-2);
-    word-break: break-all;
-  }
-  .link__url :global(.text) {
-    font-size: var(--text-secondary);
-  }
-  .contact {
-    max-width: 100%;
-    color: var(--color-ink);
     overflow-wrap: anywhere;
   }
-  .contact :global(.text) {
-    font-size: 18px;
+  .value :global(.text) {
+    font-size: 20px;
     font-weight: 600;
-    line-height: 1.4;
+    line-height: 1.35;
+  }
+  .value__rest {
+    margin-bottom: 8px;
+  }
+  .value__rest :global(.text) {
+    color: var(--color-ink-2);
   }
 
   /* Files: rows r12 inside the r16 well with 4 px padding (concentric). */
@@ -1176,25 +1233,22 @@
     font-weight: 600;
   }
 
-  /* Info table: label over value, quiet labels. */
+  /* Info table: a quiet label over its value. */
   .info {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    row-gap: 10px;
+    row-gap: 12px;
     margin: 0;
   }
   .info__row {
     display: flex;
     flex-direction: column;
-    gap: 3px;
+    gap: 2px;
     min-width: 0;
   }
   .info__row dt {
     color: var(--color-ink-3);
-    font-size: var(--text-meta);
-    font-weight: 600;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
+    font-size: var(--text-secondary);
   }
   .info__row dd {
     display: flex;
@@ -1209,7 +1263,7 @@
     gap: 6px;
     min-width: 0;
     color: var(--color-ink);
-    font-size: var(--text-secondary);
+    font-size: var(--text-row);
     overflow-wrap: anywhere;
   }
   .info__app {

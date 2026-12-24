@@ -93,7 +93,7 @@ test("folders submenu: current folder checked, New folder…, Remove from folder
 
 test("selection of several: batch items, remembered separator checked, Delete N", () => {
   const menu = buildMenu({ ...base, separator: "tab", clips: [clip({ id: 1 }), clip({ id: 2, favorite: true }), clip({ id: 3, kind: "image" })] });
-  assert.deepEqual(ids(menu), ["pasteAll", "pasteAllWith", "copyAll", "merge", "favorite", "folder", "stack", "showStack", "shotCapture", "delete"]);
+  assert.deepEqual(ids(menu), ["pasteAll", "pasteAllWith", "copyAll", "merge", "favorite", "folder", "stack", "showStack", "delete"]);
   assert.equal(find(menu, "pasteAll").arg, "tab");
   assert.equal(find(menu, "pasteAll").hint, "picker.menu.sep.tab");
   assert.deepEqual(

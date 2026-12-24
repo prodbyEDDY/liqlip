@@ -9,7 +9,7 @@
   // Variants (radius = 16 + padding, so corner content is a 32 px capsule or an r16 well):
   //   menu     r22 · pad 6   anchored at a viewport point, clamped inside the panel
   //   popover  r24 · pad 8   anchored (or docked bottom-end above the hint row)
-  //   sheet    r24 · pad 8   covers the panel, inset 4 px (concentric with the panel)
+  //   sheet    r28 · pad 12  takes the panel's place: its surface, radius and padding, no scrim
   //   dialog   r28 · pad 12  centred, dim scrim
   import { getContext, onMount, type Snippet } from "svelte";
   import { shelf } from "../../shelf.svelte";
@@ -21,7 +21,7 @@
     anchor?: { x: number; y: number } | null;
     /** `popover` without an anchor: dock to the bottom-right corner above the hint row. */
     dock?: "bottom-end" | "bottom-start" | null;
-    /** Dim the panel behind the layer (default: sheet / dialog dim, menu / popover don't). */
+    /** Dim the panel behind the layer (default: only a dialog does). */
     dim?: boolean;
     role?: string;
     label?: string;
@@ -42,7 +42,7 @@
     variant = "menu",
     anchor = null,
     dock = null,
-    dim = variant === "sheet" || variant === "dialog",
+    dim = variant === "dialog",
     role = variant === "menu" ? "menu" : "dialog",
     label,
     labelledby,
@@ -176,16 +176,18 @@
     }
     .layer--dock-end,
     .layer--dock-start,
-    .layer--sheet,
     .layer--dialog {
       opacity: 0;
       transform: scale(0.96);
+    }
+    .layer--sheet {
+      opacity: 0;
     }
   }
 
   .layer--menu {
     min-width: 220px;
-    max-width: min(320px, calc(100% - 16px));
+    max-width: min(344px, calc(100% - 16px));
     max-height: calc(100% - 16px);
     overflow-y: auto;
   }
@@ -213,9 +215,11 @@
   .layer--sheet {
     --layer-r: var(--r-sheet);
     --layer-pad: var(--pad-sheet);
+    --layer-head-x: 5px; /* the header's icon stands where the search icon stood */
+    --layer-foot-x: 4px; /* the hints where the shelf's hints were */
     inset: var(--inset-sheet);
-    box-shadow: var(--shadow-card-lg);
-    transition-duration: var(--dur-modal);
+    background: var(--color-paper);
+    box-shadow: none;
   }
 
   .layer--dialog {

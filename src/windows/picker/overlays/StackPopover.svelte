@@ -6,11 +6,13 @@
   //     × / Delete removes one
   //   · Reverse order · Clear (undo from the toast — the stack lives in memory, so undo adds
   //     the same records back in the same order)
+  //   · the "paste next" hotkey — the way to use the stack: one item at a time, in any window
   //   · Paste all with the remembered separator (Enter); the separator is chosen next to it
   // Lives on `stack:changed` (shelf.stack) and `capture:status` (shelf.capture).
   import { tick } from "svelte";
   import Ico from "$lib/components/Ico.svelte";
   import Button from "$lib/components/Button.svelte";
+  import Kbd from "$lib/components/Kbd.svelte";
   import { LayerFooter, LayerHeader, LayerItem, LayerSurface } from "./kit";
   import { captureSetCollect, stackAdd, stackClear, stackMove, stackPasteAll, stackRemove, stackReverse } from "$lib/ipc/commands";
   import { errorMessage } from "$lib/ipc/errors";
@@ -22,7 +24,8 @@
   import { toasts } from "../toasts.svelte";
   import { reportOutcome } from "../actions.svelte";
   import { SEPARATOR_TEXT, separatorPref } from "./separator.svelte";
-  import { SEPARATORS } from "./menuModel";
+  import { menuKeys, SEPARATORS } from "./menuModel";
+  import { keyLabel } from "../keyNames";
   import type { MenuEntry } from "./MenuLayer.svelte";
   import { focusOnce, trapTab } from "./focus";
 
@@ -113,6 +116,9 @@
       toasts.error(errorMessage(e));
     }
   }
+
+  /** The "paste next" hotkey, if there is one. */
+  const nextKey = $derived(keyLabel(menuKeys(shelf.settings?.hotkeys.stackNext ?? "")));
 
   function chooseSeparator(e: MouseEvent) {
     const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
@@ -206,7 +212,7 @@
 
 <LayerSurface variant="popover" dock="bottom-end" width="min(372px, calc(100% - 24px))" labelledby="{uid}-title" bind:el={surface} onclose={close}>
   {#snippet header()}
-    <LayerHeader title={t("picker.stack.title")} id="{uid}-title" icon="stack" count={items.length} onclose={close}>
+    <LayerHeader title={t("picker.stack.title")} id="{uid}-title" icon="stack" count={items.length || null} onclose={close}>
       {#snippet tools()}
         <Button
           variant="ghost"
@@ -274,10 +280,13 @@
         </li>
       {/each}
     </ol>
-    {#if items.length > 1}<p class="caption">{t("picker.stack.dragHint")}</p>{/if}
+  {/if}
+  {#if nextKey}
+    <p class="caption"><Kbd size="sm">{nextKey}</Kbd><span>{t("picker.v12.stack.next")}</span></p>
   {/if}
 
   {#snippet footer()}
+    {#if items.length}
     <LayerFooter>
       {#snippet actions()}
         <button type="button" class="sep" title={t("picker.stack.separator")} aria-haspopup="menu" onmousedown={(e) => e.preventDefault()} onclick={chooseSeparator}>
@@ -288,6 +297,7 @@
         <Button variant="primary" size="sm" icon="paste" disabled={items.length === 0} onclick={() => void pasteAll()}>{t("picker.stack.pasteAll")}</Button>
       {/snippet}
     </LayerFooter>
+    {/if}
   {/snippet}
 </LayerSurface>
 
@@ -417,8 +427,12 @@
   .row__x:focus-visible {
     outline-offset: -2px;
   }
+  /* How the stack is used: the hotkey that pastes its items one by one, anywhere. */
   .caption {
-    margin: 6px 0 0;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 8px 0 4px;
     padding: 0 10px;
     color: var(--color-ink-3);
     font-size: var(--text-secondary);

@@ -36,7 +36,7 @@
     align-items: center;
     gap: 8px;
     min-height: var(--h-md);
-    padding-left: 10px;
+    padding-left: var(--layer-head-x, 10px);
   }
   .head:not(:has(.head__close)) {
     padding-right: 10px;

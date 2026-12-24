@@ -37,8 +37,10 @@
     const [r, g, b, a] = c;
     const mix = (v: number) => v * a + 255 * (1 - a);
     const L = 0.2126 * lin(mix(r)) + 0.7152 * lin(mix(g)) + 0.0722 * lin(mix(b));
-    // WCAG contrast against black vs against white: pick the larger.
-    return (L + 0.05) / 0.05 > 1.05 / (L + 0.05);
+    // White wherever it comes to 4.5:1 (on a saturated blue it reads better than the formula says);
+    // below that, whichever contrasts more.
+    const white = 1.05 / (L + 0.05);
+    return white < 4.45 && (L + 0.05) / 0.05 > white;
   });
 </script>
 
@@ -60,21 +62,20 @@
   }
   .swatch {
     display: flex;
-    align-items: flex-end;
+    align-items: flex-start;
     width: 100%;
     height: 100%;
-    padding: 10px 12px;
+    padding: 11px 12px;
   }
   /* Over user colour: pinned black / white in both themes (functional, not decoration). */
   .value {
     max-width: 100%;
-    overflow: hidden;
     color: #ffffff;
     font-family: var(--font-mono);
-    font-size: var(--text-row);
+    font-size: var(--text-panel);
     font-weight: 600;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
   }
   .value--dark {
     color: #000000;

@@ -172,7 +172,7 @@ async function countRecent(minutes: number): Promise<{ n: number; more: boolean 
 }
 
 /** "Delete recent ▸ N minutes" — hard delete without undo (SPEC §2.4.6): always confirmed,
- *  with the number of records that will go. */
+ *  with the number of records that will go. "Cancel" is focused: a second Enter must not erase. */
 export function confirmDeleteRecent(minutes: number): void {
   const ctx: ConfirmCtx = {
     title: t(`picker.recent.title.${minutes}` as TranslationKey),
@@ -187,7 +187,6 @@ export function confirmDeleteRecent(minutes: number): void {
         label: t("picker.recent.confirm"),
         variant: "danger",
         icon: "trash",
-        autofocus: true,
         run: () => void deleteRecent(minutes),
       },
     ],
@@ -226,7 +225,7 @@ export function confirmFolderDelete(folderId: number): void {
   overlays.open("confirm", ctx);
 }
 
-/** Snippet deletion — permanent (the store keeps no undo for snippets). */
+/** Snippet deletion — permanent (the store keeps no undo for snippets): "Cancel" is focused. */
 export function confirmSnippetDelete(s: Snippet): void {
   const ctx: ConfirmCtx = {
     title: t("settings.snippets.deleteTitle", { name: s.name }),
@@ -237,7 +236,6 @@ export function confirmSnippetDelete(s: Snippet): void {
         label: t("settings.snippets.delete"),
         variant: "danger",
         icon: "trash",
-        autofocus: true,
         run: async () => {
           try {
             await snippetDelete(s.id);

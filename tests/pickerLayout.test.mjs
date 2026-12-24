@@ -88,3 +88,14 @@ test("scrollFor brings a tile fully into view and leaves visible tiles alone", (
   assert.equal(scrollFor(g, 40, 0, 480), far.y + far.height - 480);
   assert.equal(scrollFor(g, 0, 900, 480), 0);
 });
+
+test("the card under the cursor stays clear of the edge fades", () => {
+  const strip = geometry(20, 800, 260, true);
+  const at = (i, offset) => scrollFor(strip, i, offset, 800, 28);
+  assert.equal(at(0, 500), 0, "the first card needs no room before it");
+  const next = at(6, 0);
+  const t = tileRect(strip, 6);
+  assert.equal(next + 800 - (t.x + t.width), 28, "28 px to the right edge");
+  assert.equal(t.x - at(6, 5000), 28, "28 px to the left edge");
+  assert.equal(at(6, next), next, "already in view: nothing moves");
+});

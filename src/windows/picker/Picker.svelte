@@ -53,6 +53,22 @@
     }
   });
 
+  // Which hand is on the shelf: a real pointer move (not the synthetic one a browser sends when
+  // content appears under a resting cursor) turns hover and the mouse hints on, a key turns them off.
+  let last: { x: number; y: number } | null = null;
+  $effect(() => {
+    if (!shelf.open) last = null;
+  });
+  function onPointerMove(e: PointerEvent) {
+    if (last && Math.abs(e.screenX - last.x) + Math.abs(e.screenY - last.y) > 2) shelf.pointing = true;
+    last ??= { x: e.screenX, y: e.screenY };
+    if (shelf.pointing) last = { x: e.screenX, y: e.screenY };
+  }
+  function onKeydown(e: KeyboardEvent) {
+    if (e.key !== "Control" && e.key !== "Shift" && e.key !== "Alt") shelf.pointing = false;
+    keyboard.onKeydown(e);
+  }
+
   const pausedText = $derived.by(() => {
     const until = shelf.capture.pausedUntil;
     if (until === null) return "";
@@ -62,7 +78,8 @@
 
 <!-- nothing drops on the shelf: a card dragged out and released back over it is a cancelled drag (W7-R4) -->
 <svelte:window
-  onkeydown={keyboard.onKeydown}
+  onkeydown={onKeydown}
+  onpointermove={onPointerMove}
   onkeyup={keyboard.onKeyup}
   onblur={keyboard.releaseCtrl}
   ondragenter={refuseDrop}
@@ -93,7 +110,7 @@
         </button>
       </div>
     {/if}
-    <Pills />
+    {#if !shelf.untouched}<Pills />{/if}
     <Grid />
     {#if shelf.settings?.picker.hints ?? true}
       <Footer />

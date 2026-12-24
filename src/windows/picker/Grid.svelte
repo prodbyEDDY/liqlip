@@ -165,7 +165,17 @@
       >
         {#each indices as i (feed.idAt(i))}
           {@const r = tileRect(g, i)}
-          <div class="tile" role="presentation" style={tileStyle(r.x, r.y, r.width, r.height)}>
+          {@const id = feed.idAt(i)}
+          <!-- Hover belongs to the whole tile: the tools lie beside the card, not inside it. -->
+          <div
+            class="tile"
+            role="presentation"
+            style={tileStyle(r.x, r.y, r.width, r.height)}
+            onpointerenter={() => (shelf.hoveredId = id)}
+            onpointerleave={() => {
+              if (shelf.hoveredId === id) shelf.hoveredId = null;
+            }}
+          >
             {#if feed.mode === "snippets"}
               <Card snippet={feed.snippets[i]} digit={digits?.get(i) ?? null} />
             {:else}

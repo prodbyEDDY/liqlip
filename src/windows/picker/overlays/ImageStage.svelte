@@ -121,7 +121,7 @@
 </script>
 
 <div
-  class="stage checker"
+  class="stage"
   class:stage--zoomed={zoom > 1}
   class:stage--dragging={dragging}
   bind:this={box}
@@ -143,7 +143,9 @@
       draggable="false"
       width={nw || undefined}
       height={nh || undefined}
+      class="checker"
       class:pixelated={scale >= 2}
+      style:--tile="{16 / scale}px"
       style:transform="translate(-50%, -50%) translate({tx}px, {ty}px) scale({scale})"
       onload={(e) => {
         const img = e.currentTarget as HTMLImageElement;
@@ -172,12 +174,14 @@
     min-height: 0;
     overflow: hidden;
     border-radius: var(--layer-r-in);
+    background: var(--color-track);
     touch-action: none;
   }
+  /* Under the picture only (it shows through transparent pixels), 16 px at any zoom. */
   .checker {
     background-color: var(--color-paper);
     background-image: conic-gradient(var(--color-checker) 25%, transparent 0 50%, var(--color-checker) 0 75%, transparent 0);
-    background-size: 16px 16px;
+    background-size: var(--tile, 16px) var(--tile, 16px);
   }
   .stage--zoomed {
     cursor: grab;

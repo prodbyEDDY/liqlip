@@ -420,6 +420,43 @@ export function suggest(word: string, ctx: SuggestContext, limit = 8): Suggestio
     .map((x) => (typed && x.r === 0 ? { ...x.s, prefix: true } : x.s));
 }
 
+/** Cyrillic spelling of a Latin app name ("телеграм" → "telegram"), letter by letter. */
+const CYRILLIC: Record<string, string> = {
+  а: "a", б: "b", в: "v", г: "g", д: "d", е: "e", ё: "e", ж: "zh", з: "z", и: "i", й: "y", к: "k", л: "l", м: "m", н: "n", о: "o", п: "p",
+  р: "r", с: "s", т: "t", у: "u", ф: "f", х: "h", ц: "ts", ч: "ch", ш: "sh", щ: "sch", ъ: "", ы: "y", ь: "", э: "e", ю: "yu", я: "ya",
+};
+
+/**
+ * A plain word that happens to name a filter — "telegram", "вчера", "ссылки", a folder's name: the
+ * search offers that filter (Tab), which is how people learn that filters exist. From four letters
+ * on, a prefix is enough; shorter words must match whole. `null` = an ordinary word.
+ */
+export function filterForWord(word: string, ctx: SuggestContext): Suggestion | null {
+  const w = lower(word.trim());
+  if (w.length < 2 || /[:"]/.test(w) || w.startsWith("-")) return null;
+  const hit = (label: string) => {
+    const l = lower(label);
+    return l === w || (w.length >= 4 && l.startsWith(w));
+  };
+  const latin = [...w].map((c) => CYRILLIC[c] ?? c).join("");
+  const folder = ctx.folders.find((f) => hit(f.name));
+  if (folder) return { key: "in", value: folder.name, insert: serializeToken("in", folder.name), label: folder.name };
+  const app = ctx.apps.find((a) => {
+    const names = [a.name, exeBase(a.exe), ...a.name.split(/\s+/)];
+    return names.some((n) => hit(n) || (latin !== w && w.length >= 4 && lower(n).startsWith(latin)));
+  });
+  if (app) {
+    const value = exeBase(app.exe) || lower(app.name);
+    return { key: "app", value, insert: serializeToken("app", value), label: app.name, icon: app.iconUrl ?? null };
+  }
+  const lookups: [TokenKey, Record<string, string>][] = [["date", DATE_ALIASES], ["is", IS_ALIASES], ["type", KIND_ALIASES]];
+  for (const [key, aliases] of lookups) {
+    const alias = Object.keys(aliases).find(hit);
+    if (alias) return { key, value: aliases[alias], insert: serializeToken(key, aliases[alias]) };
+  }
+  return null;
+}
+
 /** Space after an unfinished token (`type:te `): the first suggestion when the typed value
  *  is a prefix of it — the token completes instead of turning into search text. */
 export function completeToken(word: string, ctx: SuggestContext): string | null {

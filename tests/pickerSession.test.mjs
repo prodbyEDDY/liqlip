@@ -142,3 +142,26 @@ test("the 'New items' plaque goes away once the new rows are shown", async () =>
   await until("caught up", () => !shelf.pendingNew);
   await close();
 });
+
+test("the word is an app's name and nothing contains it: Enter shows what was copied there", async () => {
+  await open();
+  shelf.clearSearch();
+  await until("ready", () => !shelf.stale && shelf.apps.size > 0);
+  shelf.setDraft("телеграм");
+  await until("nothing found", () => !shelf.stale && feed.status === "ready" && feed.count === 0);
+  assert.equal(shelf.offeredFilter?.key, "app");
+  shelf.setPill("image");
+  assert.equal(shelf.offeredFilter?.key, "app", "an app goes with any pill");
+  shelf.setDraft("ссылки");
+  assert.equal(shelf.offeredFilter, null, "links on the Images pill would show nothing");
+  shelf.setPill("all");
+  shelf.setDraft("телеграм");
+  await until("nothing found again", () => !shelf.stale && feed.status === "ready" && feed.count === 0);
+  press("Enter");
+  await until("the filter applied", () => shelf.chips.length === 1 && !shelf.stale && feed.count > 0);
+  assert.equal(shelf.draft, "");
+  const app = [...shelf.apps.values()].find((a) => a.name === "Telegram");
+  assert.ok(feed.items.every((c) => c.appId === app.id));
+  shelf.clearSearch();
+  await close();
+});

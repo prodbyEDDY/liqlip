@@ -1,8 +1,8 @@
 <script lang="ts">
-  // Hover / selection tools (SPEC §3.2): Copy · Favorite · ⋯ — an ink capsule (Liquid Tools'
-  // "black capsule with round actions") of 24 px circles in the card's top-right corner,
-  // inset 4 px: concentric with the card (12 + 4 = 16). It exists in the DOM only for the
-  // hovered / current card.
+  // Hover tools (SPEC §3.2): Copy · Favorite · ⋯ at the end of the card's meta row — over the
+  // quiet fact, never over the content. Only for the card under a moving pointer: the keyboard has
+  // its keys (hint row). Plain icons on a card, paper icons on the current card's ink capsule; the
+  // pressable area is the full height of the row (28 × 32).
   import Ico from "$lib/components/Ico.svelte";
   import { t } from "$lib/i18n/index.svelte";
 
@@ -10,16 +10,18 @@
     favorite: boolean;
     /** Snippets have no favorite flag. */
     canFavorite?: boolean;
+    /** Over the ink capsule of the current card. */
+    inverse?: boolean;
     oncopy: () => void;
     onfavorite?: () => void;
     onmore: (e: MouseEvent) => void;
   }
-  let { favorite, canFavorite = true, oncopy, onfavorite, onmore }: Props = $props();
+  let { favorite, canFavorite = true, inverse = false, oncopy, onfavorite, onmore }: Props = $props();
 
   const favLabel = $derived(t(favorite ? "picker.card.unfavorite" : "picker.card.favoriteAdd"));
 </script>
 
-<div class="actions" role="toolbar" aria-label={t("picker.card.actions")}>
+<div class="actions" class:actions--inverse={inverse} role="toolbar" aria-label={t("picker.card.actions")}>
   <button type="button" title={t("picker.card.copy")} aria-label={t("picker.card.copy")} onmousedown={(e) => e.preventDefault()} onclick={oncopy}>
     <Ico name="copy" size={14} />
   </button>
@@ -44,45 +46,71 @@
 <style>
   .actions {
     position: absolute;
-    top: var(--pad-card);
     right: var(--pad-card);
+    bottom: 0;
     z-index: 2;
     display: flex;
     align-items: center;
-    height: calc(2 * var(--r-card-in));
-    border-radius: 999px;
-    background: var(--color-ink);
-    box-shadow: var(--shadow-on-lift);
+    height: 32px; /* = layout.ts CARD_FOOTER */
   }
   .actions button {
+    position: relative;
     display: flex;
     flex: 0 0 auto;
     align-items: center;
     justify-content: center;
-    width: calc(2 * var(--r-card-in));
-    height: calc(2 * var(--r-card-in));
+    width: 28px;
+    height: 100%;
     padding: 0;
     border: 0;
+    background: transparent;
+    color: var(--color-ink-2);
+  }
+  /* The visible answer is a 24 px circle: concentric in the card's corner (12 + 4 = 16). */
+  .actions button::before {
+    position: absolute;
+    top: 4px;
+    left: 2px;
+    width: 24px;
+    height: 24px;
     border-radius: 999px;
     background: transparent;
-    color: color-mix(in srgb, var(--color-paper) 78%, transparent);
+    content: "";
     transition: var(--tr-control);
   }
+  .actions button :global(.ico) {
+    position: relative;
+  }
   .actions button:hover {
-    background: color-mix(in srgb, var(--color-paper) 18%, transparent);
-    color: var(--color-paper);
+    color: var(--color-ink);
+  }
+  .actions button:hover::before {
+    background: var(--color-hover);
   }
   .actions button:active {
     --press: 0.95;
   }
   .actions button:focus-visible {
-    outline-color: var(--color-paper);
-    outline-offset: -2px;
+    border-radius: 999px;
+    outline-offset: -4px;
   }
   .actions .active {
-    color: var(--color-paper);
+    color: var(--color-ink);
   }
   .actions .active :global(path) {
     fill: currentColor;
+  }
+  .actions--inverse button {
+    color: color-mix(in srgb, var(--color-paper) 78%, transparent);
+  }
+  .actions--inverse button:hover,
+  .actions--inverse .active {
+    color: var(--color-paper);
+  }
+  .actions--inverse button:hover::before {
+    background: color-mix(in srgb, var(--color-paper) 20%, transparent);
+  }
+  .actions--inverse button:focus-visible {
+    outline-color: var(--color-paper);
   }
 </style>
