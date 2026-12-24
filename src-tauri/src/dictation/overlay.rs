@@ -1,4 +1,4 @@
-//! The dictation overlay window (label `dictation`): the liquid cap and the live text
+//! The dictation overlay window (label `dictation`): the capsule with the liquid and the live text
 //! (docs/dictation.md §6). Pre-created hidden, never activated, never takes a click, physically
 //! hidden (SW_HIDE) whenever no dictation runs.
 //!
@@ -17,8 +17,11 @@ use std::time::{Duration, Instant};
 use tauri::{AppHandle, Listener, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent};
 use w::PxRect;
 
-/// Logical size: the 36 px cap 12 px from the edge, the text capsule beside it, their shadows.
-const SIZE: (f64, f64) = (480.0, 136.0);
+/// Logical size: the 400 × 44 px capsule 24 px from the edge; the rest is room for its shadow, the
+/// light that runs around it and the overshoot of its springs.
+const SIZE: (f64, f64) = (480.0, 96.0);
+/// The check mark and its exit (`DONE_MS` in src/lib/overlay/view.ts) and a little more.
+const EXIT_DONE: Duration = Duration::from_millis(1600);
 /// The page's exit animation (`EXIT_MS` in src/lib/overlay/view.ts) and a little more.
 const EXIT: Duration = Duration::from_millis(360);
 /// An error or a notice stays this long to be read (`READ_MS` there).
@@ -34,6 +37,8 @@ struct Life {
     phase: DictationPhase,
     phase_at: Instant,
     notice: bool,
+    /// The text was inserted: the page plays the check mark.
+    done: bool,
     supervised: bool,
     /// The monitor picked at `show`; followed until the end of the dictation.
     monitor: isize,
@@ -48,6 +53,7 @@ impl Life {
             phase: DictationPhase::Idle,
             phase_at: now,
             notice: false,
+            done: false,
             supervised: false,
             monitor: 0,
         }
@@ -57,11 +63,12 @@ impl Life {
     fn deadline(&self) -> Option<Instant> {
         let reads = self.phase == DictationPhase::Error || (self.phase == DictationPhase::Idle && self.notice);
         let text_end = self.phase_at + if reads { READ } else { Duration::ZERO };
+        let exit = if self.phase == DictationPhase::Idle && self.done { EXIT_DONE } else { EXIT };
         if let Some(asked) = self.hide_asked {
-            return Some(asked.max(if reads { text_end } else { asked }) + EXIT);
+            return Some(asked.max(if reads { text_end } else { asked }) + exit);
         }
         matches!(self.phase, DictationPhase::Idle | DictationPhase::Error)
-            .then(|| text_end.max(self.shown_at) + EXIT + GRACE)
+            .then(|| text_end.max(self.shown_at) + exit + GRACE)
     }
 }
 
@@ -112,7 +119,7 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
     app.listen_any(events::DICTATION_STATE, |e| {
         if let Ok(s) = serde_json::from_str::<DictationState>(e.payload()) {
             with_life(|l, now| {
-                (l.phase, l.phase_at, l.notice) = (s.phase, now, s.notice.is_some());
+                (l.phase, l.phase_at, l.notice, l.done) = (s.phase, now, s.notice.is_some(), s.done);
             });
             CHANGED.notify_all();
         }
@@ -249,7 +256,7 @@ struct Screen {
     dpi: u32,
 }
 
-/// Centred on the work area, flush with its bottom (top) edge: the page keeps the 12 px gap.
+/// Centred on the work area, flush with its bottom (top) edge: the page keeps the 24 px gap.
 fn place(s: &Screen, top: bool) -> PxRect {
     let scale = f64::from(s.dpi.max(96)) / 96.0;
     let (width, height) = (w::px(SIZE.0, scale).min(s.work.w), w::px(SIZE.1, scale).min(s.work.h));
@@ -448,6 +455,12 @@ mod tests {
             l.hide_asked = Some(t + S(5000));
             assert_eq!(l.deadline(), Some(t + S(5000) + EXIT));
         }
+        // The check mark plays to its end, but only after an insertion.
+        let (mut l, t) = life(DictationPhase::Idle, false);
+        (l.hide_asked, l.done) = (Some(t), true);
+        assert_eq!(l.deadline(), Some(t + EXIT_DONE));
+        l.phase = DictationPhase::Listening;
+        assert_eq!(l.deadline(), Some(t + EXIT));
         // `hide` in the middle of a phase (cancel): just the animation.
         let (mut l, t) = life(DictationPhase::Listening, false);
         l.hide_asked = Some(t);
@@ -470,18 +483,18 @@ mod tests {
     #[test]
     fn docks_to_the_work_area_of_any_monitor() {
         let full = (0, 0, 1920, 1080);
-        assert_eq!(place(&screen((0, 0, 1920, 1032), full, 96), false), PxRect { x: 720, y: 896, w: 480, h: 136 });
-        assert_eq!(place(&screen((0, 0, 1920, 1032), full, 96), true), PxRect { x: 720, y: 0, w: 480, h: 136 });
+        assert_eq!(place(&screen((0, 0, 1920, 1032), full, 96), false), PxRect { x: 720, y: 936, w: 480, h: 96 });
+        assert_eq!(place(&screen((0, 0, 1920, 1032), full, 96), true), PxRect { x: 720, y: 0, w: 480, h: 96 });
         // Taskbar on the left: centred in what is left of the screen.
-        assert_eq!(place(&screen((80, 0, 1840, 1080), full, 96), false), PxRect { x: 760, y: 944, w: 480, h: 136 });
+        assert_eq!(place(&screen((80, 0, 1840, 1080), full, 96), false), PxRect { x: 760, y: 984, w: 480, h: 96 });
         // A monitor to the left at 150 %.
         let left = screen((-2560, 200, 2560, 1368), (-2560, 200, 2560, 1440), 144);
-        assert_eq!(place(&left, false), PxRect { x: -1640, y: 1364, w: 720, h: 204 });
+        assert_eq!(place(&left, false), PxRect { x: -1640, y: 1424, w: 720, h: 144 });
         // Auto-hidden bars are kept clear.
         let auto = Screen { bars: (40, 48), ..screen(full, full, 96) };
-        assert_eq!((place(&auto, false).y, place(&auto, true).y), (1080 - 48 - 136, 40));
+        assert_eq!((place(&auto, false).y, place(&auto, true).y), (1080 - 48 - 96, 40));
         // A tiny (remote) screen.
-        let tiny = place(&screen((0, 0, 400, 100), (0, 0, 400, 100), 96), false);
-        assert_eq!(tiny, PxRect { x: 0, y: 0, w: 400, h: 100 });
+        let tiny = place(&screen((0, 0, 400, 80), (0, 0, 400, 80), 96), false);
+        assert_eq!(tiny, PxRect { x: 0, y: 0, w: 400, h: 80 });
     }
 }

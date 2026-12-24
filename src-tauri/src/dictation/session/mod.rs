@@ -229,6 +229,7 @@ fn idle_state() -> DictationState {
         trigger_mode: TriggerMode::Auto,
         started_at: None,
         notice: None,
+        done: false,
     }
 }
 
@@ -437,6 +438,7 @@ impl Hub {
                 Notice::PolishTimeout => "polish_timeout".into(),
                 Notice::Polish => self.polish_notice.lock().clone().unwrap_or_else(|| "polish_failed".into()),
             }),
+            done: v.done,
         };
         events::dictation_state(&self.app, &state);
     }

@@ -1411,6 +1411,9 @@ pub struct DictationState {
     pub started_at: Option<i64>,
     /// non-fatal: `"polish_failed"`, `"polish_timeout"`, `"copied"`
     pub notice: Option<String>,
+    /// with `idle` only: the text of the last dictation was inserted and there is no remark
+    #[serde(default)]
+    pub done: bool,
 }
 
 /// `dictation:partial` — live text.

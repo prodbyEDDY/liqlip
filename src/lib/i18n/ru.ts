@@ -1569,7 +1569,6 @@ export const ru: Record<TranslationKey, string> = {
   // <<< dictation settings UI
 
   // >>> dictation overlay: dictation.*
-  "dictation.polishing": "Claude приводит текст в порядок…",
   "dictation.notice.polishFailed": "Claude не ответил — вставили как есть",
   "dictation.notice.polishTimeout": "Claude не успел — вставили как есть",
   "dictation.notice.copied": "Текст скопирован — нажмите Ctrl+V",

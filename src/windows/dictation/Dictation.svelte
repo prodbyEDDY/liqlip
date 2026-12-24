@@ -1,10 +1,9 @@
 <script lang="ts">
-  // Dictation overlay (docs/dictation.md §6): the liquid cap at the screen edge, the live text or
-  // one sentence next to it. The window never takes a click or the focus; Rust shows and hides it
-  // (`dictation/overlay.rs`), this page only plays the entry and the exit. Between dictations
-  // nothing runs here: no loop, no timer, no animation.
-  // In a browser (mock) the state switcher `DevStage.svelte` sends the events.
-  import { onMount, type Component } from "svelte";
+  // Dictation overlay (docs/dictation.md §6): the parts and the events. All motion is
+  // `$lib/overlay/stage.ts`. The window never takes a click or the focus; Rust shows and hides it
+  // (`dictation/overlay.rs`). Between dictations nothing runs here: no loop, no timer.
+  // In a browser (mock) the scenario buttons are `DevStage.svelte`.
+  import { flushSync, onMount, type Component } from "svelte";
   import { isBrowserShortcut } from "$lib/browserKeys";
   import Ico from "$lib/components/Ico.svelte";
   import { t } from "$lib/i18n/index.svelte";
@@ -12,76 +11,48 @@
   import { onDictationLevel, onDictationPartial, onDictationState, onSettingsChanged } from "$lib/ipc/events";
   import { isTauri } from "$lib/ipc/runtime";
   import type { DictationState, Settings } from "$lib/ipc/types";
-  import Cap from "$lib/overlay/Cap.svelte";
-  import LiveText from "$lib/overlay/LiveText.svelte";
-  import { EXIT_MS, READ_MS, capState, isTimed, isVisible, messageOf, type Message } from "$lib/overlay/view";
+  import { prefersReducedMotion } from "$lib/motion";
+  import { Stage, type Parts } from "$lib/overlay/stage";
+  import { messageOf, type Message } from "$lib/overlay/view";
 
-  /** The last state worth showing; it stays while the overlay leaves. */
-  let state_ = $state<DictationState | null>(null);
-  /** In place (true) or gone / leaving (false). */
-  let present = $state(false);
-  /** Something is on screen, the exit included. */
-  let awake = $state(false);
-  let level = $state(0);
-  let text = $state({ committed: "", tentative: "" });
+  const el = $state({} as Parts);
   /** Kept through the fade-out. */
   let message = $state<Message | null>(null);
   let top = $state(false);
   let Dev = $state<Component | null>(null);
 
-  let timer: ReturnType<typeof setTimeout> | undefined;
-
-  function leave(): void {
-    if (!present) return;
-    present = false;
-    clearTimeout(timer);
-    timer = setTimeout(() => {
-      awake = false;
-      text = { committed: "", tentative: "" };
-      level = 0;
-      state_ = null;
-    }, EXIT_MS);
-  }
-
-  function onState(s: DictationState): void {
-    if (!isVisible(s)) return leave();
-    clearTimeout(timer);
-    if (state_?.session !== s.session) {
-      text = { committed: "", tentative: "" };
-      level = 0;
-    }
-    state_ = s;
-    message = messageOf(s) ?? message;
-    awake = present = true;
-    if (isTimed(s)) timer = setTimeout(leave, READ_MS);
-  }
-
   onMount(() => {
-    const place = (s: Settings) => (top = s.dictation.overlay === "top");
+    const stage = new Stage({ ...el }, prefersReducedMotion());
+    let seen = false;
+    const show = (s: DictationState) => {
+      seen = true;
+      stage.setState(s, () => {
+        message = messageOf(s);
+        flushSync();
+        return el.message.offsetWidth;
+      });
+    };
+    const place = (s: Settings) => {
+      top = s.dictation.overlay === "top";
+      stage.setTop(top);
+    };
     const off = [
-      onDictationState(onState),
-      onDictationLevel((l) => {
-        if (present && l.session === state_?.session) level = l.level;
-      }),
-      onDictationPartial((p) => {
-        if (present && p.session === state_?.session) text = { committed: p.committed, tentative: p.tentative };
-      }),
+      onDictationState(show),
+      onDictationLevel((l) => stage.setLevel(l.session, l.level)),
+      onDictationPartial((p) => stage.setText(p.session, p.committed + p.tentative)),
       onSettingsChanged(place),
     ];
     void settingsGet().then(place).catch(() => {});
     // Fonts load on first use: have both alphabets ready before the first dictation.
-    void document.fonts.load('500 14px "Inter Variable"', "Aя").catch(() => {});
+    void document.fonts.load('450 14px "Inter Variable"', "Aя").catch(() => {});
     // A dictation that started before this page was ready.
-    if (isTauri()) void dictationState().then((s) => !awake && onState(s)).catch(() => {});
+    if (isTauri()) void dictationState().then((s) => !seen && show(s)).catch(() => {});
     else void import("./DevStage.svelte").then((m) => (Dev = m.default));
     return () => {
-      clearTimeout(timer);
+      stage.destroy();
       for (const p of off) void p.then((f) => f());
     };
   });
-
-  const talking = $derived(state_ !== null && messageOf(state_) !== null);
-  const live = $derived(!talking && (text.committed + text.tentative).trim() !== "");
 
   /** The overlay is never focused; should it ever get a key, no browser feature runs. */
   function onKeydown(e: KeyboardEvent): void {
@@ -93,20 +64,37 @@
 
 {#if Dev}<Dev />{/if}
 
-<div class="stage" class:stage--top={top} class:stage--awake={awake}>
-  <div class="words" role="status">
-    <div class="capsule capsule--live" class:on={present && live}>
-      <LiveText committed={text.committed} tentative={text.tentative} />
+<div class="group" class:group--top={top} bind:this={el.group}>
+  <canvas class="halo" bind:this={el.halo}></canvas>
+  <div class="half half--left"><div class="pill" bind:this={el.leftPill}></div></div>
+  <div class="half half--right"><div class="pill" bind:this={el.rightPill}></div></div>
+  <div class="text" bind:this={el.textRight}>
+    <div class="text-start" bind:this={el.textLeft}>
+      <span class="line" bind:this={el.line}></span>
+      <div class="beam" bind:this={el.beam}></div>
+      <div class="veil veil--start" bind:this={el.startVeil}></div>
     </div>
-    <div class="capsule capsule--message" class:on={present && talking}>
-      {#if message}
-        <Ico name={message.icon} size={16} />
-        <span class="sentence">{t(message.key)}</span>
-      {/if}
+    <div class="veil veil--end" bind:this={el.endVeil}></div>
+  </div>
+
+  <canvas class="rim" bind:this={el.rim}></canvas>
+  <div class="disc" bind:this={el.disc}><canvas bind:this={el.liquid}></canvas></div>
+
+  <div class="clip" bind:this={el.messageRight}>
+    <div class="clip" bind:this={el.messageLeft}>
+      <div class="message" role="status" bind:this={el.message}>
+        {#if message}
+          <Ico name={message.icon} size={16} />
+          <span class="sentence">{t(message.key)}</span>
+        {/if}
+      </div>
     </div>
   </div>
-  <div class="dock" class:on={present}>
-    <Cap phase={state_ ? capState(state_.phase) : "idle"} {level} icon={state_?.target?.iconUrl} active={awake} />
+
+  <div class="check" bind:this={el.check}>
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <path d="M2 8.6 6.1 12.7 14 3.6" pathLength="1" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" bind:this={el.tick} />
+    </svg>
   </div>
 </div>
 
@@ -117,103 +105,187 @@
     overflow: hidden;
     user-select: none;
   }
-  /* The window (overlay.rs SIZE 480 × 136) is flush with the work area: 12 px gap, cap 36,
-     8 px, capsule 36; the rest is room for --shadow-lift. */
-  .stage {
+  /* The window (overlay.rs SIZE 480 × 96) is flush with the work area: a 24 px gap, the 44 px
+     capsule, the rest is room for the shadow and the light. The capsule is a dark object in both
+     themes, like the cap of Liquid Tools: it is read over any window. */
+  .group {
+    --body: var(--color-ink);
+    --light: var(--color-ink);
+    --lift: 0 2px 6px rgb(0 0 0 / 0.06), 0 8px 20px rgb(0 0 0 / 0.12);
     position: fixed;
-    inset: 0;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: flex-end;
-    gap: 8px;
-    padding: 12px 40px;
+    left: calc(50% - 200px);
+    bottom: 24px;
+    width: 400px;
+    height: 44px;
+    color: var(--color-white);
     pointer-events: none;
-  }
-  .stage--top {
-    flex-direction: column-reverse;
-  }
-  /* Out of the screen edge and back into it. */
-  .dock {
-    --from: 48px;
-    transform: translate3d(0, var(--from), 0) scale(0.6);
-    transform-origin: 50% 100%;
-    opacity: 0;
-    transition:
-      transform 260ms var(--ease-in-out),
-      opacity 200ms var(--ease-in-out) 60ms;
-  }
-  .dock.on {
-    transform: none;
-    opacity: 1;
-    transition:
-      transform 320ms var(--ease-pill),
-      opacity 160ms var(--ease-out-soft);
-  }
-  .stage--top .dock {
-    --from: -48px;
-    transform-origin: 50% 0;
-  }
-  .stage--awake .dock {
     will-change: transform, opacity;
   }
-  .words {
-    display: grid;
-    /* One column of exactly the stage width: a long text must not widen it. */
-    grid-template-columns: minmax(0, 1fr);
-    width: 100%;
-    justify-items: center;
+  .group--top {
+    top: 24px;
+    bottom: auto;
   }
-  .capsule {
-    grid-area: 1 / 1;
+  :global([data-theme="dark"]) .group {
+    --body: var(--color-card-lift);
+    --light: var(--color-white);
+    --lift: 0 2px 6px rgb(0 0 0 / 0.3), 0 8px 20px rgb(0 0 0 / 0.4);
+  }
+  .halo {
+    position: absolute;
+    inset: -24px;
+    width: 448px;
+    height: 92px;
+    color: var(--light);
+  }
+  /* Two halves of one pill, each seen up to the centre: apart = narrow, together = full. */
+  .half {
+    position: absolute;
+    top: -28px;
+    bottom: -28px;
+    width: 240px;
+    overflow: hidden;
+  }
+  .half--left {
+    left: -40px;
+  }
+  .half--right {
+    left: 200px;
+  }
+  .pill {
+    position: absolute;
+    top: 28px;
+    width: 400px;
+    height: 44px;
+    border-radius: 999px;
+    background: var(--body);
+    box-shadow: var(--lift);
+    will-change: transform;
+  }
+  .half--left .pill {
+    left: 40px;
+  }
+  .half--right .pill {
+    left: -200px;
+  }
+  /* Over the text, so the fading edges do not cut it. */
+  .rim {
+    position: absolute;
+    inset: 0;
+    width: 400px;
+    height: 44px;
+  }
+  /* Wider than the text by 4 px a side: the overshoot and the blur of a letter are not cut. */
+  .text {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 360px;
+    height: 44px;
+    overflow: hidden;
+    font-size: var(--text-panel);
+    color: color-mix(in srgb, var(--color-white) 88%, var(--body));
+    font-weight: 450;
+    line-height: 44px;
+    will-change: transform, opacity;
+  }
+  .text-start {
+    position: absolute;
+    inset: 0 0 0 14px;
+    overflow: hidden;
+    will-change: transform;
+  }
+  .line {
+    position: absolute;
+    left: 4px;
+    top: 0;
+    white-space: pre;
+    will-change: transform;
+  }
+  .line:global([dir="rtl"]) {
+    left: auto;
+    right: 4px;
+  }
+  /* The body's own colour over the line: a fading edge without a mask layer. */
+  .veil {
+    position: absolute;
+    top: 10px;
+    bottom: 10px;
+    width: 26px;
+    opacity: 0;
+  }
+  .veil--start {
+    left: 0;
+    background: linear-gradient(to right, var(--body), transparent);
+  }
+  .veil--end {
+    right: 0;
+    background: linear-gradient(to left, var(--body), transparent);
+  }
+  /* Claude reads the line: dimmed, except under the light. */
+  .beam {
+    position: absolute;
+    left: -396px;
+    top: 10px;
+    bottom: 10px;
+    width: 1138px;
+    opacity: 0;
+    background: linear-gradient(
+      to right,
+      color-mix(in srgb, var(--body) 52%, transparent) calc(50% - 110px),
+      transparent calc(50% - 24px),
+      transparent calc(50% + 24px),
+      color-mix(in srgb, var(--body) 52%, transparent) calc(50% + 110px)
+    );
+    will-change: transform, opacity;
+  }
+  .disc {
+    position: absolute;
+    right: 8px;
+    top: 8px;
+    width: 28px;
+    height: 28px;
+    border-radius: 999px;
+    background: rgb(255 255 255 / 0.13);
+    will-change: transform, opacity;
+  }
+  .disc canvas {
+    display: block;
+    width: 28px;
+    height: 28px;
+  }
+  .clip {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+  }
+  .message {
+    position: absolute;
+    left: 0;
+    top: 0;
     display: flex;
     align-items: center;
     gap: 8px;
     box-sizing: border-box;
-    height: 36px;
-    max-width: 100%;
-    padding: 0 16px;
-    border-radius: 999px;
-    background: var(--color-raised);
-    color: var(--color-ink);
-    box-shadow: var(--shadow-lift);
-    font-size: var(--text-panel);
+    height: 44px;
+    max-width: 400px;
+    padding: 0 18px 0 14px;
+    font-size: var(--text-row);
     font-weight: 500;
     line-height: 20px;
     white-space: nowrap;
-    opacity: 0;
-    transform: translate3d(0, 10px, 0) scale(0.96);
-    transition:
-      transform 200ms var(--ease-out-soft),
-      opacity 160ms var(--ease-out-soft);
-  }
-  .stage--top .capsule {
-    transform: translate3d(0, -10px, 0) scale(0.96);
-  }
-  .capsule.on,
-  .stage--top .capsule.on {
-    opacity: 1;
-    transform: none;
-  }
-  .capsule--live {
-    width: 100%;
-  }
-  .capsule--message {
-    padding-left: 12px;
-    font-size: var(--text-row);
   }
   .sentence {
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  @media (prefers-reduced-motion: reduce) {
-    .dock,
-    .dock.on,
-    .capsule,
-    .capsule.on,
-    .stage--top .capsule {
-      transform: none;
-    }
+  .check {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+  }
+  .check path {
+    stroke-dasharray: 1;
   }
 </style>
