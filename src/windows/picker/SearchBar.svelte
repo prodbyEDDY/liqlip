@@ -399,6 +399,10 @@
     overflow-y: hidden;
     scrollbar-width: none;
   }
+  /* The same for WebKit before Safari 18.2 (macOS), which has no scrollbar-width. */
+  .field::-webkit-scrollbar {
+    display: none;
+  }
   .searchrow__input {
     flex: 1 1 auto;
     min-width: 80px;

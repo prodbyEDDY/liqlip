@@ -275,6 +275,10 @@
     scrollbar-gutter: auto;
     scrollbar-width: none;
   }
+  /* The same for WebKit before Safari 18.2 (macOS), which has no scrollbar-width. */
+  .list-wrap--row::-webkit-scrollbar {
+    display: none;
+  }
   .list-wrap--row.list-wrap--fade-start {
     mask-image: linear-gradient(to right, transparent 0, #000 var(--fade), #000 100%);
   }

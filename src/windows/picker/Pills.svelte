@@ -429,6 +429,10 @@
     scrollbar-width: none;
     scroll-padding-inline: calc(var(--pad-panel) + var(--fade));
   }
+  /* The same for WebKit before Safari 18.2 (macOS), which has no scrollbar-width. */
+  .tabs::-webkit-scrollbar {
+    display: none;
+  }
   .tabs--fade-start {
     mask-image: linear-gradient(to right, transparent 0, #000 var(--fade), #000 100%);
   }

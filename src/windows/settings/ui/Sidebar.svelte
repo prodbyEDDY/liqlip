@@ -142,6 +142,11 @@
     overflow-y: auto;
     scrollbar-width: none;
   }
+  /* The same for WebKit before Safari 18.2 (macOS), which has no scrollbar-width. */
+  nav::-webkit-scrollbar,
+  .found::-webkit-scrollbar {
+    display: none;
+  }
   .clusters {
     display: flex;
     flex-direction: column;
