@@ -24,8 +24,8 @@ const ASK_AT: [usize; 7] = [ms(500), ms(700), ms(1000), ms(1500), ms(2000), ms(3
 /// Until then words in a doubtful language are not shown: they would be replaced.
 const DOUBT: usize = ms(1200);
 
-/// Silence before the first sample: with it the first word comes 0.16 s sooner (the median of 46
-/// recordings that begin with speech).
+/// Silence before the first sample. Without it the model may lose a whole sentence that begins
+/// right away, and live the first word comes 0.16 s later (the median of 46 recordings).
 const LEAD: usize = ms(400);
 /// The model may go blank for a moment over a short sound: the words on the screen stay.
 const BLANK: usize = ms(600);
@@ -97,6 +97,7 @@ impl Tiny {
     fn decode(&self, audio: &[f32], lang: &str) -> Result<Transcription<'_>, String> {
         let mut t = Transcription::new(&self.models, lang, DEFAULT_BEAM)?;
         t.set_context_phrases(&self.words(), WORDS_SCORE);
+        t.push(&[0.0; LEAD]);
         t.push(audio);
         t.finish();
         Ok(t)
@@ -114,13 +115,16 @@ impl Tiny {
             lang = l;
         }
         let mut text = Text::default();
+        // Where the piece before ended: a wrong language may skip words, so not at its first word.
+        let mut from = 0;
         for piece in self.decode(audio, &lang)? {
             if gone() {
                 break;
             }
             // A sentence in another language.
-            let at = |s: f32| ((s * RATE as f32) as usize).min(audio.len());
-            let part = &audio[at(piece.first().map_or(0.0, |w| w.start - 0.3))..at(piece.last().map_or(0.0, |w| w.end + 0.3))];
+            let end = piece.last().map_or(0, |w| (w.end * RATE as f32) as usize).saturating_sub(LEAD);
+            let part = &audio[from..(end + ms(300)).clamp(from, audio.len())];
+            from = end.clamp(from, audio.len());
             match other(&lang, part, Ask::SentenceEnd) {
                 Some(l) => self.decode(part, &l)?.for_each(|p| text.add(&p)),
                 None => text.add(&piece),
