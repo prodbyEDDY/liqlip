@@ -155,6 +155,11 @@ Off by default. Turn it on in the onboarding or in Settings → Dictation and pi
   Optionally, Claude can tidy the text up with your own Anthropic key.
 - What you dictate is kept in the same history, so nothing is lost if you click away.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/media/dictation-dark.png">
+  <img src="docs/media/dictation-light.png" width="760" alt="Dictation settings: the list of speech models with sizes and Download buttons">
+</picture>
+
 ### Screenshots
 
 **Capture**
