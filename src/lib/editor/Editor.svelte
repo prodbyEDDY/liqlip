@@ -8,7 +8,9 @@
   // `EdEvent`s in source px and paints what comes back. API for hosts: see index.ts.
   import { onMount, untrack } from "svelte";
   import type { AnnotDoc, Rect } from "$lib/ipc/types";
-  import { loadDoc, type EdDoc, type Pt, type ToolId } from "./doc";
+  import { loadDoc, MARKER_SCALE, nextNumber, strokePx, type EdDoc, type Pt, type ToolId } from "./doc";
+  import { nibCursor, type Nib } from "./cursors";
+  import { counterRadius } from "./hit";
   import { cursorFor, find, liveIds, secondaryPress, shownSel, type EditorIntent, type Mods } from "./interaction";
   import { resetLayout } from "./textLayout";
   import { createEditorState, type EditorState } from "./state.svelte";
@@ -61,7 +63,32 @@
 
   const ed = $derived(st.ed);
   const editing = $derived(ed.text ? find(ed, ed.text.id) : undefined);
-  const cursor = $derived(pan ? "grabbing" : spaceHeld ? "grab" : cursorFor(ed));
+  const cursor = $derived.by(() => {
+    if (pan) return "grabbing";
+    if (spaceHeld) return "grab";
+    const css = cursorFor(ed);
+    const nib = css === "crosshair" ? nibOf() : null;
+    return nib ? nibCursor(nib) : css;
+  });
+  /** Window: where the picture lies (CSS px) — it casts a shadow, or a white one melts into the window. */
+  const sheet = $derived.by(() => {
+    if (mode !== "window" || !cw) return null;
+    const c = content();
+    return { x: view.tx + c.x * view.z, y: view.ty + c.y * view.z, w: c.w * view.z, h: c.h * view.z };
+  });
+  /** What the current tool would leave under the pointer, at its size on screen. */
+  function nibOf(): Nib | null {
+    if (ed.tool === "eyedropper") return { kind: "eyedropper" };
+    const s = st.style;
+    if (!s) return null;
+    const k = view.z * ed.doc.unit;
+    const w = strokePx(s.size, 1) * k;
+    if (ed.tool === "pen") return { kind: "pen", color: s.color, width: w };
+    if (ed.tool === "marker") return { kind: "marker", color: s.color, width: w * MARKER_SCALE };
+    // while one is being placed it is already under the pointer
+    if (ed.tool === "counter" && !ed.gesture) return { kind: "number", color: s.color, radius: counterRadius(s.size, 1) * k, n: nextNumber(ed.doc.objects) };
+    return null;
+  }
 
   /** What the window shows: the crop (applied) or the whole picture; the overlay: its frame. */
   function content(): Rect {
@@ -315,6 +342,11 @@
     }
     const mods = modsOf(e);
     const g = st.ed.gesture;
+    if (g && e.buttons === 0) {
+      // released where this window could not see it
+      st.dispatch({ type: "up", pt: toSrc(e), button: 0, mods, time: e.timeStamp });
+      return;
+    }
     if (g && secondaryPress(e)) {
       // right button while drawing (a chorded press arrives as a move): cancel the object
       st.dispatch({ type: "down", pt: toSrc(e), button: 2, mods, time: e.timeStamp });
@@ -334,9 +366,23 @@
     if (st.ed.gesture) st.dispatch({ type: "up", pt: toSrc(e), button: e.button, mods: modsOf(e), time: e.timeStamp });
   }
 
-  function onLost(): void {
+  function onCancel(): void {
     pan = null;
     if (st.ed.gesture) st.dispatch({ type: "cancel" });
+  }
+
+  /** The capture can be taken away in the middle of a stroke (another window came up) while the
+   *  button is still held: take it back and go on — the drawing under the hand must not vanish.
+   *  Released where this window could not see it: the next move finishes the gesture. */
+  function onLost(e: PointerEvent): void {
+    if (e.buttons === 0) pan = null;
+    else if (st.ed.gesture || pan) {
+      try {
+        chromeCanvas.setPointerCapture(e.pointerId);
+      } catch {
+        // the pointer is gone
+      }
+    }
   }
 
   function onDbl(e: MouseEvent): void {
@@ -560,6 +606,7 @@
 <svelte:window onkeydown={trackKeys} onkeyup={trackKeys} onblur={onBlur} onpaste={onPaste} />
 
 <div class="ed" class:ed--overlay={mode === "overlay"} bind:this={box}>
+  {#if sheet}<div class="ed__sheet" style="left:{sheet.x}px; top:{sheet.y}px; width:{sheet.w}px; height:{sheet.h}px" aria-hidden="true"></div>{/if}
   <canvas class="ed__layer" bind:this={docCanvas} aria-hidden="true"></canvas>
   <canvas
     class="ed__layer ed__chrome"
@@ -568,7 +615,7 @@
     onpointerdown={onPointerDown}
     onpointermove={onPointerMove}
     onpointerup={onPointerUp}
-    onpointercancel={onLost}
+    onpointercancel={onCancel}
     onlostpointercapture={onLost}
     ondblclick={onDbl}
     oncontextmenu={(e) => e.preventDefault()}
@@ -578,7 +625,8 @@
       <TextInput state={st} obj={editing} {view} unit={ed.doc.unit} {measure} />
     {/key}
   {/if}
-  {#if st.cheatsheet}<Cheatsheet state={st} />{/if}
+  <!-- overlay: the host shows it above its own dim, frame and panel -->
+  {#if st.cheatsheet && mode === "window"}<Cheatsheet state={st} />{/if}
 </div>
 
 <style>
@@ -587,6 +635,10 @@
     inset: 0;
     overflow: hidden;
     touch-action: none;
+  }
+  .ed__sheet {
+    position: absolute;
+    box-shadow: var(--shadow-lift);
   }
   .ed__layer {
     position: absolute;

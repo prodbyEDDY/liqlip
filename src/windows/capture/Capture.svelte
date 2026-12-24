@@ -31,13 +31,12 @@
   import type { AnnotDoc, Rect, ShotAction, ShotSession, ShotStage } from "$lib/ipc/types";
   // The ONE place the overlay imports the editor (W6-C, ARCHITECTURE §18.6).
   import {
+    Cheatsheet,
     createEditorState,
     Editor,
     emptyDoc,
     frameDoc,
-    PropsBar,
     secondaryPress,
-    Toolbar,
     type EditorApi,
     type EditorIntent,
     type EditorState,
@@ -171,15 +170,12 @@
   const anyGesture = $derived(gesture !== null || editorGesture);
   /** Dragging a handle, the panel trails the edge under the magnifier: it steps back too. */
   const panelGhost = $derived(gesture?.kind === "resize" || (anyGesture && !!at && !!panelRect && contains(panelRect, at)));
-  /** Tooltips of the editor's bars open away from the frame (below a panel under it, above
-   *  otherwise) and flip when the monitor edge leaves no room. */
-  const tips = $derived.by((): "below" | "above" => {
-    if (!panelRect) return "below";
-    const want = docked.side === "below" ? "below" : "above";
-    if (want === "below" && panelRect.y + panelRect.h + TIP_ROOM > vh) return "above";
-    if (want === "above" && panelRect.y < TIP_ROOM) return "below";
-    return want;
-  });
+  /** The hints of the panel's rows open away from it — the first row up, the second down — so
+   *  they never cover its buttons; at a monitor edge without room, the other way. */
+  const tips = $derived.by((): ["below" | "above", "below" | "above"] => [
+    panelRect && panelRect.y < TIP_ROOM ? "below" : "above",
+    panelRect && panelRect.y + panelRect.h + TIP_ROOM > vh ? "above" : "below",
+  ]);
 
   const sizeText = (r: Rect) => `${r.w} × ${r.h}`;
   /** Precision matters while an area is picked or an edge is dragged (also in stage 2). */
@@ -193,8 +189,8 @@
   const loupeColor = $derived(loupeOn && !drawing && gesture?.kind !== "resize" && loupePixel ? colorAt(loupePixel) : null);
   const loupeCaption = $derived.by(() => {
     if (!loupePixel || gesture?.kind === "resize") return ""; // the frame's own chip says the size
-    if (drawing && session?.dimensions) return sizeText(drawing);
-    return `${loupeColor ? `${loupeColor}  ` : ""}${loupePixel.x}, ${loupePixel.y}`;
+    if (drawing) return session?.dimensions ? sizeText(drawing) : "";
+    return loupeColor ?? "";
   });
   /** The live size: of the hovered window inside its corner, of the area being drawn above it (the
    *  magnifier's caption says it when it is on). */
@@ -875,15 +871,8 @@
 
     {#if inFrame && frameView && !drawing}
       <FrameChrome frame={frameView} {view} size={session.dimensions && host.frame ? sizeText(host.frame) : null} avoid={panelRect} {busy} gesture={anyGesture} onhandle={onHandle} onchip={onChip} />
-      {#snippet tools()}
-        {#if editorState}<Toolbar state={editorState} {tips} />{/if}
-      {/snippet}
-      {#snippet props()}
-        {#if editorState}<PropsBar state={editorState} {tips} />{/if}
-      {/snippet}
       <Panel
-        tools={bitmap ? tools : null}
-        props={bitmap ? props : null}
+        editor={bitmap ? editorState : null}
         x={docked.x}
         y={docked.y}
         {tips}
@@ -899,8 +888,10 @@
       />
     {/if}
 
+    {#if inFrame && editorState?.cheatsheet}<Cheatsheet state={editorState} />{/if}
+
     {#if notice}
-      <Notice {notice} onclose={clearNotice} />
+      <Notice {notice} onclose={clearNotice} onconfirm={() => void cancelSession()} />
     {/if}
   </div>
 {/if}
@@ -953,7 +944,7 @@
     padding: 0 10px;
     border-radius: 999px;
     background: var(--color-raised);
-    box-shadow: var(--shadow-pop);
+    box-shadow: var(--shadow-over);
     color: var(--color-ink);
     font-family: var(--font-mono);
     font-size: var(--text-meta);

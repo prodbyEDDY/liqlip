@@ -18,10 +18,12 @@
 
   interface Props {
     label: string;
+    /** quieter, after the keys */
+    note?: string;
     keys?: string[];
     side?: "below" | "above";
   }
-  let { label, keys = [], side = "below" }: Props = $props();
+  let { label, note, keys = [], side = "below" }: Props = $props();
 
   let el: HTMLSpanElement;
   let dx = $state(0);
@@ -62,6 +64,7 @@
 <span class="tip tip--{side}" class:tip--instant={instant} style:--tip-dx={`${dx}px`} aria-hidden="true" bind:this={el}>
   <span class="tip__label">{label}</span>
   {#each keys as k (k)}<Kbd size="sm">{k}</Kbd>{/each}
+  {#if note}<span class="tip__note">{note}</span>{/if}
 </span>
 
 <style>
@@ -91,6 +94,10 @@
   }
   .tip__label {
     margin-right: 2px;
+  }
+  .tip__note {
+    padding: 0 6px 0 2px;
+    color: var(--color-ink-3);
   }
   .tip--below {
     --tip-edge: 0%;

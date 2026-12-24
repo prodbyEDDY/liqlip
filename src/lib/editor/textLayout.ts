@@ -146,13 +146,15 @@ export interface TextCtx {
   textBaseline: CanvasTextBaseline;
   measureText(text: string): { fontBoundingBoxAscent?: number; fontBoundingBoxDescent?: number };
   fillText(text: string, x: number, y: number): void;
+  strokeText(text: string, x: number, y: number): void;
 }
 
-/** Filled glyphs only (never an outline), the same wrapped layout as the box. */
-export function paintText(ctx: TextCtx, s: AnnotationText, color: string, measure: MeasureText, weight = 600) {
+/** The glyphs in the same wrapped layout as the box: filled with `color`; `null` — stroked with
+ *  the context's own stroke (the contrast edge under them). */
+export function paintText(ctx: TextCtx, s: AnnotationText, color: string | null, measure: MeasureText, weight = 600) {
   const { lines, pad } = layoutText(s, measure);
   ctx.font = `${weight} ${s.fontSize}px ${s.font}`;
-  ctx.fillStyle = color;
+  if (color) ctx.fillStyle = color;
   ctx.textAlign = "left";
   ctx.textBaseline = "alphabetic";
   const metrics = ctx.measureText("Mg");
@@ -161,7 +163,8 @@ export function paintText(ctx: TextCtx, s: AnnotationText, color: string, measur
   const lh = s.fontSize * TEXT_LINE_HEIGHT;
   let y = s.y0 + pad.y + (lh - ascent - descent) / 2 + ascent;
   for (const line of lines) {
-    ctx.fillText(line, s.x0 + pad.x, y);
+    if (color) ctx.fillText(line, s.x0 + pad.x, y);
+    else ctx.strokeText(line, s.x0 + pad.x, y);
     y += lh;
   }
 }

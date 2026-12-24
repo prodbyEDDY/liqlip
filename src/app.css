@@ -90,6 +90,7 @@
   --shadow-lift: 0 1px 3px rgb(0 0 0 / 0.06), 0 8px 22px rgb(0 0 0 / 0.11); /* hovered / current card */
   --shadow-card-lg: 0 2px 6px rgb(0 0 0 / 0.05), 0 14px 36px rgb(0 0 0 / 0.12);
   --shadow-pop: 0 2px 6px rgb(0 0 0 / 0.06), 0 14px 38px rgb(0 0 0 / 0.14); /* menus / popovers */
+  --shadow-over: 0 0 2px rgb(0 0 0 / 0.28), 0 2px 8px rgb(0 0 0 / 0.12), 0 12px 32px rgb(0 0 0 / 0.2); /* surfaces lying on the user's own picture (capture overlay, thumbnails, pins): any colour may be under them */
   --shadow-summoned: 0 2px 8px rgb(0 0 0 / 0.06), 0 18px 50px rgb(0 0 0 / 0.2); /* the shelf panel */
   --shadow-on-lift: 0 1px 2px rgb(0 0 0 / 0.14); /* segment thumb / toggle knob lift */
 
@@ -261,6 +262,7 @@
   --shadow-lift: 0 1px 3px rgb(0 0 0 / 0.5), 0 8px 22px rgb(0 0 0 / 0.5);
   --shadow-card-lg: 0 2px 6px rgb(0 0 0 / 0.5), 0 14px 36px rgb(0 0 0 / 0.55);
   --shadow-pop: 0 2px 6px rgb(0 0 0 / 0.5), 0 14px 38px rgb(0 0 0 / 0.6);
+  --shadow-over: 0 0 2px rgb(255 255 255 / 0.45), 0 2px 8px rgb(0 0 0 / 0.4), 0 12px 32px rgb(0 0 0 / 0.5);
   --shadow-summoned: 0 2px 8px rgb(0 0 0 / 0.5), 0 18px 50px rgb(0 0 0 / 0.72);
   --shadow-on-lift: 0 1px 2px rgb(0 0 0 / 0.5);
 }

@@ -233,51 +233,99 @@ export function nudgeRect(r: Rect, d: Point, step: number, mode: "move" | "resiz
 }
 
 // ── frame chrome (view px) ───────────────────────────────────────────────────
+// The handles are brackets hugging the frame from OUTSIDE: corners and bars, the crop language of
+// every photo app — and nothing like the round handles of a selected annotation inside. They are
+// grabbed by a strip around them that never reaches into the frame, so drawing at its very edge
+// stays drawing (§18.7).
 
-/** Handle centres sit this far OUTSIDE the frame edge, so drawing inside never grabs one (§18.7). */
-export const HANDLE_OFFSET = 12;
-/** Hit radius of a handle. */
-export const HANDLE_R = 8;
+/** How far outside the frame edge a handle can be grabbed. */
+export const REACH = 14;
+/** At a monitor edge there is no outside: the strip comes this far into the frame. */
+export const EDGE_REACH = 8;
+/** A corner is grabbed this far along both its edges, a side — this far each way from its middle;
+ *  what is left between them moves the frame. */
+export const ARM = 20;
+export const SIDE_ARM = 16;
 /** The move band: this wide, just outside the frame edge. */
 export const BAND = 10;
-/** Side handles hide on a side shorter than this (they would sit on the corner handles). */
-export const SIDE_HANDLE_MIN = 40;
+/** Side handles hide on a side shorter than this (the corners take it all). */
+export const SIDE_HANDLE_MIN = 64;
+/** The drawn bracket: the middle of its line sits this far outside the edge, this thick… */
+export const BAR_OFFSET = 4;
+export const BAR_WIDTH = 3;
+/** …a corner's arm and half a side bar are this long. */
+export const BAR_ARM = 16;
+export const BAR_HALF = 12;
 
 /** The handles a frame shows (side handles only on a long enough side). */
 export function visibleHandles(r: Rect): Handle[] {
   return HANDLES.filter((h) => (h === "n" || h === "s" ? r.w >= SIDE_HANDLE_MIN : h === "e" || h === "w" ? r.h >= SIDE_HANDLE_MIN : true));
 }
 
-/**
- * Handle centres around a frame (view px). At a monitor edge a handle would be off screen, so it
- * is pulled back into the view (it then sits just inside the frame and still works).
- */
-export function handleCenters(r: Rect, view: Size): Record<Handle, Point> {
-  const o = HANDLE_OFFSET;
-  const xs = { w: r.x - o, m: r.x + r.w / 2, e: r.x + r.w + o };
-  const ys = { n: r.y - o, m: r.y + r.h / 2, s: r.y + r.h + o };
-  const at = (x: number, y: number): Point => ({ x: clamp(x, HANDLE_R, view.w - HANDLE_R), y: clamp(y, HANDLE_R, view.h - HANDLE_R) });
+/** Where the outer strips of a frame run on one axis: `[from, to]` before its near edge and after
+ *  its far one; pressed against the monitor, they step inside just enough to be grabbed. */
+function strips(at: number, len: number, max: number): { near: [number, number]; far: [number, number] } {
   return {
-    nw: at(xs.w, ys.n),
-    n: at(xs.m, ys.n),
-    ne: at(xs.e, ys.n),
-    e: at(xs.e, ys.m),
-    se: at(xs.e, ys.s),
-    s: at(xs.m, ys.s),
-    sw: at(xs.w, ys.s),
-    w: at(xs.w, ys.m),
+    near: [Math.max(0, at - REACH), Math.max(at, EDGE_REACH)],
+    far: [Math.min(at + len, max - EDGE_REACH), Math.min(max, at + len + REACH)],
   };
+}
+
+/** What grabs each handle: one strip along the edge for a side, two (an L) for a corner. */
+export function handleZones(r: Rect, view: Size): { handle: Handle; box: Rect }[] {
+  const x = strips(r.x, r.w, view.w);
+  const y = strips(r.y, r.h, view.h);
+  const armX = Math.min(ARM, r.w / 3);
+  const armY = Math.min(ARM, r.h / 3);
+  const box = (x0: number, y0: number, x1: number, y1: number): Rect => ({ x: x0, y: y0, w: x1 - x0, h: y1 - y0 });
+  const out: { handle: Handle; box: Rect }[] = [];
+  for (const h of visibleHandles(r)) {
+    const across = h.includes("w") ? x.near : h.includes("e") ? x.far : null;
+    const down = h.includes("n") ? y.near : h.includes("s") ? y.far : null;
+    const mx = r.x + r.w / 2;
+    const my = r.y + r.h / 2;
+    if (across && down) {
+      const alongX: [number, number] = h.includes("w") ? [across[0], r.x + armX] : [r.x + r.w - armX, across[1]];
+      const alongY: [number, number] = h.includes("n") ? [down[0], r.y + armY] : [r.y + r.h - armY, down[1]];
+      out.push({ handle: h, box: box(alongX[0], down[0], alongX[1], down[1]) }, { handle: h, box: box(across[0], alongY[0], across[1], alongY[1]) });
+    } else if (down) out.push({ handle: h, box: box(mx - SIDE_ARM, down[0], mx + SIDE_ARM, down[1]) });
+    else if (across) out.push({ handle: h, box: box(across[0], my - SIDE_ARM, across[1], my + SIDE_ARM) });
+  }
+  return out;
+}
+
+/** The brackets as one SVG path (view px); at a monitor edge they step inside the frame. */
+export function handlePath(r: Rect, view: Size): string {
+  const pad = BAR_WIDTH / 2 + 1;
+  const x0 = Math.max(pad, r.x - BAR_OFFSET);
+  const y0 = Math.max(pad, r.y - BAR_OFFSET);
+  const x1 = Math.min(view.w - pad, r.x + r.w + BAR_OFFSET);
+  const y1 = Math.min(view.h - pad, r.y + r.h + BAR_OFFSET);
+  const ax = Math.min(BAR_ARM, (x1 - x0) / 3);
+  const ay = Math.min(BAR_ARM, (y1 - y0) / 3);
+  const mx = r.x + r.w / 2;
+  const my = r.y + r.h / 2;
+  const at: Record<Handle, string> = {
+    nw: `M${x0} ${y0 + ay}V${y0}H${x0 + ax}`,
+    ne: `M${x1 - ax} ${y0}H${x1}V${y0 + ay}`,
+    se: `M${x1} ${y1 - ay}V${y1}H${x1 - ax}`,
+    sw: `M${x0 + ax} ${y1}H${x0}V${y1 - ay}`,
+    n: `M${mx - BAR_HALF} ${y0}h${2 * BAR_HALF}`,
+    s: `M${mx - BAR_HALF} ${y1}h${2 * BAR_HALF}`,
+    w: `M${x0} ${my - BAR_HALF}v${2 * BAR_HALF}`,
+    e: `M${x1} ${my - BAR_HALF}v${2 * BAR_HALF}`,
+  };
+  return visibleHandles(r)
+    .map((h) => at[h])
+    .join("");
 }
 
 export type FrameHit = { kind: "handle"; handle: Handle } | { kind: "band" } | { kind: "inside" } | { kind: "outside" };
 
 /** What a view point hits around the frame: a handle, the move band, the inside, or outside. */
 export function hitFrame(p: Point, r: Rect, view: Size): FrameHit {
-  const centers = handleCenters(r, view);
-  for (const h of visibleHandles(r)) {
-    const c = centers[h];
-    if (Math.hypot(p.x - c.x, p.y - c.y) <= HANDLE_R) return { kind: "handle", handle: h };
-  }
+  const zone = handleZones(r, view).find((z) => contains(z.box, p));
+  if (zone) return { kind: "handle", handle: zone.handle };
   if (contains(r, p)) return { kind: "inside" };
   if (contains({ x: r.x - BAND, y: r.y - BAND, w: r.w + 2 * BAND, h: r.h + 2 * BAND }, p)) return { kind: "band" };
   return { kind: "outside" };

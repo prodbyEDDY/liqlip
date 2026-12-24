@@ -39,15 +39,15 @@ use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 
 /// Minimum inner size, logical px (SPEC §9.5).
 pub(crate) const MIN_SIZE: (f64, f64) = (640.0, 420.0);
-/// Room around the picture inside the window, logical px (W6-C's layout, `EditorWindow.svelte`):
-/// the fit margin of the canvas (24 on each side, `view.ts::FIT_MARGIN`) across; the two bars on
-/// top (12 + 40 + 8 + 40 + 8) plus that margin down.
-const CHROME: (f64, f64) = (48.0, 156.0);
-/// The same down a window narrower than [`WIDE`]: the bars take three rows there (W7-R3; the
-/// page's `@media (max-width: 819px)`: one more 40 px row and its 8 px gap).
-const CHROME_NARROW_H: f64 = 204.0;
-/// Logical width from which the page lays its bars out in two rows.
-const WIDE: f64 = 820.0;
+/// Room around the picture inside the window, logical px (`EditorWindow.svelte`): the fit margin
+/// of the canvas (24 on each side, `view.ts::FIT_MARGIN`) across; the bar on top (margin 8 +
+/// padding 8 + rows 32 + 8 + 32 + padding 8) plus that margin down.
+const CHROME: (f64, f64) = (48.0, 144.0);
+/// The same down a window narrower than [`WIDE`]: the bar takes three rows there (one more 32 px
+/// row and its 8 px gap).
+const CHROME_NARROW_H: f64 = 184.0;
+/// Logical width from which the page lays its bar out in two rows (`EditorBar.svelte::narrow`).
+const WIDE: f64 = 868.0;
 /// Share of the work area the window may take by default.
 const FIT: f64 = 0.8;
 /// How long a `shot_edit` waits for the window that "Done" is closing (it usually goes within a
@@ -695,18 +695,18 @@ mod tests {
         assert_eq!((r.x, r.y), ((1920 - 640) / 2, (1032 - 420) / 2));
         // A medium picture: 1:1 plus the chrome.
         let r = editor_rect(&mon(1920, 1032, 1.0), 1000, 600);
-        assert_eq!((r.w, r.h), (1048, 756));
-        // A window under 820 logical px: the bars take three rows (W7-R3) — 48 px more chrome.
+        assert_eq!((r.w, r.h), (1048, 744));
+        // A window under 868 logical px: the bar takes three rows — 40 px more chrome.
         let r = editor_rect(&mon(1920, 1032, 1.0), 700, 500);
-        assert_eq!((r.w, r.h), (748, 704));
+        assert_eq!((r.w, r.h), (748, 684));
         let r = editor_rect(&mon(2880, 1560, 1.5), 900, 600);
-        assert_eq!((r.w, r.h), (972, 906), "648 logical px wide at 150 %: 204 × 1.5 of chrome");
+        assert_eq!((r.w, r.h), (972, 876), "648 logical px wide at 150 %: 184 × 1.5 of chrome");
         // A full-screen shot is shrunk to 80 % of the work area, aspect kept inside the chrome.
         let r = editor_rect(&mon(1920, 1032, 1.0), 1920, 1080);
         assert!(r.w <= 1536 && r.h <= 825, "{r:?}");
-        let (pw, ph) = (f64::from(r.w - 48), f64::from(r.h - 156));
+        let (pw, ph) = (f64::from(r.w - 48), f64::from(r.h - 144));
         assert!((pw / ph - 1920.0 / 1080.0).abs() < 0.01, "{r:?}");
-        assert!(r.w >= 820, "wide: the two-row chrome");
+        assert!(r.w >= 868, "wide: the two-row chrome");
         // At 150 % the minimum and the chrome scale with the monitor.
         let r = editor_rect(&mon(2880, 1560, 1.5), 10, 10);
         assert_eq!((r.w, r.h), (960, 630));

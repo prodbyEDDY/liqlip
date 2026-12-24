@@ -125,7 +125,7 @@ export function commitHeader(sessionId: number, rect: Rect, action: ShotAction, 
 }
 
 /** Second Esc within this window closes without saving (SPEC §9.2). */
-export const CONFIRM_MS = 3000;
+export const CONFIRM_MS = 5000;
 
 export type EscOutcome = "gesture" | "reselect" | "editor" | "arm" | "cancel";
 

@@ -6,7 +6,7 @@ import test from "node:test";
 import { importTs } from "./helpers/bundle.mjs";
 
 const G = await importTs("src/lib/editor/geometry.ts");
-const { arrowHead, arrowBend, paintArrow, resizePath, constrainEndpoint } = G;
+const { arrowHead, arrowBend, arrowOutline, resizePath, constrainEndpoint } = G;
 const arrow = (extra = {}) => ({ x0: 0, y0: 0, x1: 100, y1: 0, mx: 0, my: 0, width: 4, ...extra });
 const plain = (value) => JSON.parse(JSON.stringify(value));
 
@@ -35,15 +35,28 @@ test("short or collapsed arrows never grow oversized heads or nonfinite geometry
   for (const p of arrowHead(arrow({ x1: 3, width: 7 }))) assert.ok(Math.hypot(p[0] - 3, p[1]) <= 1.21);
 });
 
-test("arrow paints a single constant-width stroke without the old filled wedge", () => {
-  const calls = [];
-  const ctx = Object.fromEntries(["beginPath", "moveTo", "lineTo", "quadraticCurveTo", "stroke", "fill"].map((name) => [name, (...args) => calls.push([name, ...args])]));
-  paintArrow(ctx, arrow());
-  assert.equal(ctx.lineCap, "round");
-  assert.equal(ctx.lineJoin, "round");
-  assert.equal(ctx.lineWidth, 4);
-  assert.equal(calls.filter((c) => c[0] === "stroke").length, 1);
-  assert.equal(calls.filter((c) => c[0] === "fill").length, 0);
+test("the arrow is one closed outline: a solid head whose rounded tip lands on the end point", () => {
+  const s = arrow();
+  const pts = arrowOutline(s);
+  const [p, q] = arrowHead(s);
+  const has = (c) => pts.some((x) => Math.hypot(x[0] - c[0], x[1] - c[1]) < 1e-9);
+  assert.ok(has(p) && has(q), "the barbs are the ones hit-testing knows");
+  const nose = pts.reduce((m, x) => (x[0] > m[0] ? x : m));
+  assert.ok(Math.abs(nose[0] + G.arrowRounding(4) / 2 - 100) < 1e-9 && Math.abs(nose[1]) < 1e-9, "tip + rounding = the end point");
+  // the shaft stays a line: a gentle taper, never the old wedge
+  const at = (x0, x1) => Math.max(...pts.filter((c) => c[0] >= x0 && c[0] <= x1).map((c) => Math.abs(c[1]))) * 2 + G.arrowRounding(4);
+  assert.ok(at(0, 5) >= 4 * 0.7 && at(0, 5) < 4, `tail ${at(0, 5)}`);
+  assert.ok(at(60, 80) <= 4 + 1e-9, "never wider than the stroke");
+  assert.equal(arrowOutline(arrow({ x1: 0 })), null, "collapsed");
+});
+
+test("a bent arrow's head points along its own shaft", () => {
+  const s = arrow({ my: 80 }); // the end tangent is steeper than where the shaft meets the head
+  const [p, q] = arrowHead(s);
+  const base = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
+  const shaft = G.quadPoints([0, 0], [50, 80], [100, 0], 400);
+  const off = Math.min(...shaft.map((c) => Math.hypot(c[0] - base[0], c[1] - base[1])));
+  assert.ok(off < 0.6, `the middle of the head's back is ${off.toFixed(2)} px off the shaft`);
 });
 
 test("stroke resize preserves points and handles crossing without cumulative drift", () => {
@@ -123,12 +136,12 @@ test("v1 arrow: bend = the curve midpoint's offset in source px; the handle is O
   assert.deepEqual(plain(arrowBend(g)), plain(G.arrowMid(a, b, 20)));
 });
 
-test("double-headed arrows get a second head at the start", () => {
-  const calls = [];
-  const ctx = Object.fromEntries(["beginPath", "moveTo", "lineTo", "quadraticCurveTo", "stroke"].map((n) => [n, (...a) => calls.push([n, ...a])]));
-  paintArrow(ctx, arrow(), true);
-  assert.equal(calls.filter((c) => c[0] === "lineTo").length, 4, "two barbs per end");
-  assert.equal(calls.filter((c) => c[0] === "stroke").length, 1, "still one stroke");
+test("double-headed arrows get a second head at the start and an even shaft", () => {
+  const pts = arrowOutline(arrow(), true);
+  const tail = arrowHead(arrow({ x0: 100, x1: 0 }));
+  for (const c of tail) assert.ok(pts.some((x) => Math.hypot(x[0] - c[0], x[1] - c[1]) < 1e-9));
+  const shaft = pts.filter((c) => c[0] > 25 && c[0] < 75).map((c) => Math.abs(c[1]).toFixed(6));
+  assert.equal(new Set(shaft).size, 1, "one width");
 });
 
 test("contour distance: zero on the border, positive inside and outside", () => {
@@ -181,6 +194,23 @@ test("pen: the smooth path is quadratic segments through midpoints (no corners, 
     ["moveTo", "quadraticCurveTo", "quadraticCurveTo", "lineTo"],
   );
   assert.deepEqual(calls[1].slice(3), [15, 5], "ends at the midpoint of the next segment");
+});
+
+test("pen: a thinned zigzag keeps its height (the curve may leave a point by `dev` only)", () => {
+  const drawn = [[0, 0]];
+  for (let i = 0; i < 4; i++) for (let k = 1; k <= 20; k++) drawn.push([i * 30 + k * 1.5, i % 2 ? 50 - k * 2.5 : k * 2.5]);
+  const kept = G.simplify(drawn, 0.75);
+  assert.equal(kept.length, 5, "release leaves the corners only");
+  const top = (dev) => {
+    let y = 0,
+      at = [0, 0];
+    const see = (p) => ((y = Math.max(y, p[1])), (at = p));
+    const ctx = { moveTo: (a, b) => (at = [a, b]), lineTo: (a, b) => see([a, b]), quadraticCurveTo: (a, b, c, d) => G.quadPoints(at, [a, b], [c, d]).forEach(see) };
+    G.tracePath(ctx, kept, dev);
+    return y;
+  };
+  assert.ok(top(Infinity) < 38, "through the midpoints the peak of 50 px lost a quarter (and the valley as much)");
+  assert.ok(top(1.5) >= 48.4, `${top(1.5)}`);
 });
 
 test("box drag: Shift squares, Alt grows from the centre", () => {

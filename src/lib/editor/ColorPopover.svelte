@@ -1,14 +1,11 @@
 <script lang="ts">
-  // Colour picker of the properties bar (SPEC §9.3 "Свойства"): 8 presets (Shift+1…8), the
-  // system palette, a HEX field and the 3 most recent custom colours. One palette (LT had two).
+  // "Other colours" of the properties row (SPEC §9.3 "Свойства"): the system palette, a HEX field
+  // and the 3 most recent custom colours. The 8 presets are in the row itself — not repeated here.
   // The swatches are user content — the only colour in the editor's chrome. A raised popover
-  // (r24 / pad 8 → r16 inside); Esc closes it without reaching the editor's Esc ladder.
+  // (r24 / pad 8 → 32 px capsules inside); Esc closes it without reaching the editor's Esc ladder.
   import { onMount } from "svelte";
-  import Ico from "$lib/components/Ico.svelte";
   import { isBrowserShortcut } from "$lib/browserKeys";
   import { t } from "$lib/i18n/index.svelte";
-  import { PRESETS, PRESET_KEYS } from "./defaults";
-  import { contrastInk } from "./textLayout";
   import { popSide } from "./ui";
 
   interface Props {
@@ -65,10 +62,6 @@
     if (root && !root.contains(e.target as Node) && !(e.target as HTMLElement).closest?.("[data-color-trigger]")) onclose();
   }
 
-  const name = (c: string) => {
-    const i = (PRESETS as readonly string[]).indexOf(c.toLowerCase());
-    return i >= 0 ? t(`editor.color.${PRESET_KEYS[i]}`) : c.toUpperCase();
-  };
   const keep = (e: MouseEvent) => {
     if ((e.target as HTMLElement).tagName !== "INPUT") e.preventDefault();
   };
@@ -78,59 +71,27 @@
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <div class="pop squircle" class:pop--above={side === "above"} role="dialog" aria-label={t("editor.prop.color")} tabindex="-1" bind:this={root} onkeydown={onKeydown} onmousedown={keep}>
-  <div class="pop__grid" role="group" aria-label={t("editor.color.presets")}>
-    {#each PRESETS as c, i (c)}
-      <button
-        type="button"
-        class="sw"
-        class:is-on={value.toLowerCase() === c}
-        style:--sw={c}
-        aria-pressed={value.toLowerCase() === c}
-        aria-label={`${name(c)} (Shift+${i + 1})`}
-        title={`${name(c)} · Shift+${i + 1}`}
-        onclick={() => onpick(c)}
-      >
-        {#if value.toLowerCase() === c}<span class="sw__check" style:color={contrastInk(c)}><Ico name="check" size={14} /></span>{/if}
-      </button>
-    {/each}
-  </div>
-  <div class="pop__row">
-    <span class="pop__cap">{t("editor.color.recent")}</span>
-    <div class="pop__recent">
+  <label class="any">
+    <input
+      type="color"
+      {value}
+      oninput={(e) => onpick((e.currentTarget as HTMLInputElement).value.toLowerCase(), true)}
+      onchange={(e) => onpick((e.currentTarget as HTMLInputElement).value.toLowerCase())}
+    />
+    <span class="any__chip" style:--sw={value} aria-hidden="true"></span>{t("editor.color.custom")}
+  </label>
+  <span class="hex" class:hex--bad={hexBad}>
+    <span class="hex__hash" aria-hidden="true">#</span>
+    <input class="hex__field" type="text" spellcheck="false" maxlength="7" aria-label={t("editor.color.hex")} aria-invalid={hexBad} bind:value={hex} onblur={commitHex} />
+  </span>
+  {#if recent.length}
+    <div class="recent" role="group" aria-label={t("editor.color.recent")}>
+      <span class="recent__cap">{t("editor.color.recent")}</span>
       {#each recent as c (c)}
-        <button type="button" class="sw sw--sm" style:--sw={c} aria-pressed={value.toLowerCase() === c} aria-label={c.toUpperCase()} title={c.toUpperCase()} onclick={() => onpick(c)}>
-          {#if value.toLowerCase() === c}<span class="sw__check" style:color={contrastInk(c)}><Ico name="check" size={12} /></span>{/if}
-        </button>
-      {:else}
-        <span class="pop__none">{t("editor.color.noRecent")}</span>
+        <button type="button" class="recent__btn" class:is-on={value.toLowerCase() === c} style:--sw={c} aria-pressed={value.toLowerCase() === c} aria-label={c.toUpperCase()} title={c.toUpperCase()} onclick={() => onpick(c)}></button>
       {/each}
     </div>
-  </div>
-  <div class="pop__row">
-    <label class="custom" title={t("editor.color.custom")}>
-      <input
-        type="color"
-        {value}
-        aria-label={t("editor.color.custom")}
-        oninput={(e) => onpick((e.currentTarget as HTMLInputElement).value.toLowerCase(), true)}
-        onchange={(e) => onpick((e.currentTarget as HTMLInputElement).value.toLowerCase())}
-      />
-      <span class="custom__icon" aria-hidden="true"><Ico name="plus" size={16} /></span>
-    </label>
-    <span class="hex" class:hex--bad={hexBad}>
-      <span class="hex__hash" aria-hidden="true">#</span>
-      <input
-        class="hex__field"
-        type="text"
-        spellcheck="false"
-        maxlength="7"
-        aria-label={t("editor.color.hex")}
-        aria-invalid={hexBad}
-        bind:value={hex}
-        onblur={commitHex}
-      />
-    </span>
-  </div>
+  {/if}
 </div>
 
 <style>
@@ -141,8 +102,8 @@
     z-index: 40;
     display: flex;
     flex-direction: column;
-    gap: 8px;
-    width: 216px;
+    gap: 4px;
+    width: 184px;
     padding: var(--pad-popover);
     border-radius: var(--r-popover);
     background: var(--color-raised);
@@ -163,83 +124,28 @@
       transform: scale(0.96);
     }
   }
-  .pop__grid {
-    display: grid;
-    grid-template-columns: repeat(4, 1fr);
-    gap: 4px;
-    padding: 4px;
-    border-radius: var(--r-popover-in);
-    background: var(--color-track);
-  }
-  .sw {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    justify-self: center;
-    width: 32px;
-    height: 32px;
-    padding: 0;
-    border: 0;
-    border-radius: 999px;
-    background: var(--sw);
-    transition:
-      transform var(--dur-press) var(--ease-out),
-      scale var(--dur-press) var(--ease-out);
-  }
-  @media (hover: hover) and (pointer: fine) {
-    .sw:hover {
-      transform: scale(1.08);
-    }
-  }
-  .sw:active {
-    --press: 0.95;
-  }
-  .sw__check {
-    display: inline-flex;
-  }
-  .sw--sm {
-    width: 24px;
-    height: 24px;
-  }
-  .pop__row {
+  /* the whole capsule opens the system palette */
+  .any {
+    position: relative;
     display: flex;
     align-items: center;
     gap: 8px;
-    min-height: 32px;
-    padding: 0 4px;
-  }
-  .pop__cap {
-    flex: none;
-    color: var(--color-ink-3);
-    font-size: var(--text-secondary);
-  }
-  .pop__recent {
-    display: flex;
-    gap: 4px;
-    margin-left: auto;
-    padding: 4px;
+    height: 32px;
+    padding: 0 12px 0 8px;
     border-radius: 999px;
+    color: var(--color-ink);
+    font-size: var(--text-secondary);
+    font-weight: 500;
+    cursor: pointer;
+    transition: var(--tr-control);
+  }
+  .any:hover {
     background: var(--color-track);
   }
-  .pop__recent:has(.pop__none) {
-    background: transparent;
+  .any:active {
+    background: var(--color-hover);
   }
-  .pop__none {
-    color: var(--color-ink-3);
-    font-size: var(--text-secondary);
-    text-align: right;
-  }
-  .custom {
-    position: relative;
-    overflow: hidden;
-    display: inline-flex;
-    flex: none;
-    width: 32px;
-    height: 32px;
-    border-radius: 999px;
-    cursor: pointer;
-  }
-  .custom input {
+  .any input {
     position: absolute;
     inset: 0;
     width: 100%;
@@ -247,40 +153,28 @@
     opacity: 0;
     cursor: pointer;
   }
-  .custom__icon {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 100%;
-    height: 100%;
-    border-radius: 999px;
-    background: var(--color-track);
-    color: var(--color-ink-2);
-    transition: var(--tr-control);
-  }
-  .custom:hover .custom__icon {
-    background: var(--color-hover);
-    color: var(--color-ink);
-  }
-  .custom:has(input:focus-visible) {
+  .any:has(input:focus-visible),
+  .hex:has(input:focus) {
     outline: var(--focus-ring);
     outline-offset: var(--focus-offset);
   }
+  .any__chip,
+  .recent__btn::before {
+    width: 16px;
+    height: 16px;
+    border-radius: 999px;
+    background: var(--sw);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-ink) 18%, transparent);
+  }
   .hex {
-    display: inline-flex;
-    flex: 1;
+    display: flex;
     align-items: center;
-    min-width: 0;
     height: 32px;
     padding: 0 12px;
     border-radius: 999px;
     background: var(--color-track);
     font-family: var(--font-mono);
     font-size: var(--text-secondary);
-  }
-  .hex:has(input:focus) {
-    outline: var(--focus-ring);
-    outline-offset: var(--focus-offset);
   }
   .hex--bad {
     color: var(--color-danger);
@@ -297,5 +191,37 @@
     font: inherit;
     text-transform: uppercase;
     outline: none;
+  }
+  .recent {
+    display: flex;
+    align-items: center;
+    height: 32px;
+    padding-left: 12px;
+  }
+  .recent__cap {
+    margin-right: auto;
+    color: var(--color-ink-3);
+    font-size: var(--text-secondary);
+  }
+  .recent__btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    transition: var(--tr-control);
+  }
+  .recent__btn::before {
+    content: "";
+  }
+  .recent__btn:hover {
+    background: var(--color-track);
+  }
+  .recent__btn.is-on {
+    background: var(--color-selected);
   }
 </style>

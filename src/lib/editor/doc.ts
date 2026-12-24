@@ -147,6 +147,11 @@ export function counterNumbers(objects: readonly EdObject[]): Map<string, number
   return out;
 }
 
+/** The number the next counter gets. */
+export function nextNumber(objects: readonly EdObject[]): number {
+  return ([...counterNumbers(objects).values()].pop() ?? 0) + 1;
+}
+
 // ── validation ───────────────────────────────────────────────────────────────
 
 const HEX = /^#[0-9a-f]{6}$/i;

@@ -4,17 +4,18 @@
 // the cursor and flips at the monitor edges. All in view px. Pure — node-tested
 // (tests/captureDock.test.mjs).
 import type { Rect } from "$lib/ipc/types";
-import { clamp, HANDLE_OFFSET, HANDLE_R, type Point, type Size } from "./geometry";
+import { BAR_OFFSET, BAR_WIDTH, clamp, REACH, type Point, type Size } from "./geometry";
 
-/** Frame edge → panel: clears the handles (offset 12 + radius 8) with 4 px to spare. */
-export const DOCK_GAP = HANDLE_OFFSET + HANDLE_R + 4;
+/** Frame edge → panel: clears what grabs the handles, with 2 px to spare. */
+export const DOCK_GAP = REACH + 2;
 /** Nothing floats closer than this to a monitor edge. */
 export const EDGE = 8;
-/** The panel inside a frame that fills the monitor: this far above the frame's bottom edge. */
-export const INSIDE_INSET = 16;
-/** Without room for the full gap the panel may come this close to the frame: over the outer
- *  half of the edge handles (their inner half stays grabbable), never over the picture. */
-export const TIGHT_GAP = HANDLE_OFFSET;
+/** The panel inside a frame that fills the monitor: this far above the frame's bottom edge — the
+ *  hints of its lower row fit under it. */
+export const INSIDE_INSET = 48;
+/** Without room for the full gap the panel may come this close to the frame: right behind the
+ *  drawn handles (what is left of their strip still grabs), never over the picture. */
+export const TIGHT_GAP = Math.ceil(BAR_OFFSET + BAR_WIDTH / 2) + 2;
 
 export type DockSide = "below" | "above" | "right" | "left" | "inside";
 
@@ -57,8 +58,8 @@ export const overlaps = (a: Rect, b: Rect): boolean => a.x < b.x + b.w && b.x < 
 
 /** Above the frame edge, past the corner handle. */
 export const CHIP_GAP = DOCK_GAP;
-/** Inside the frame's top-left corner, clear of the corner handle (pulled inside at a monitor edge). */
-export const CHIP_INSET = 2 * HANDLE_R + 4;
+/** Inside the frame's top-left corner, clear of the corner bracket (it steps inside at a monitor edge). */
+export const CHIP_INSET = 12;
 
 /**
  * The size chip: above the frame's top-left corner, outside (past the handles). Without room

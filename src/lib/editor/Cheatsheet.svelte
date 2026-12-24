@@ -122,11 +122,12 @@
     flex: 1;
     min-height: 0;
     overflow: auto;
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-    gap: 8px;
+    columns: 232px 3; /* the groups fill the columns whatever their length: no hole beside the last one */
+    column-gap: 8px;
   }
   .cs__group {
+    break-inside: avoid;
+    margin-bottom: 8px;
     padding: 8px;
     border-radius: var(--r-dialog-in);
     background: var(--color-track);

@@ -28,7 +28,8 @@
   import { errorMessage } from "$lib/ipc/errors";
   import { isTauri } from "$lib/ipc/runtime";
   import type { AnnotDoc, Clip, ShotEditorAction, ShotEditorPayload } from "$lib/ipc/types";
-  import { Editor, PropsBar, Toolbar, createEditorState, loadDoc, type EditorIntent } from "$lib/editor";
+  import { Editor, EditorBar, createEditorState, loadDoc, type EditorIntent } from "$lib/editor";
+  import type { BarAction } from "$lib/editor/ui";
   import Glyph from "$lib/editor/glyphs/Glyph.svelte";
   import Tip from "$lib/editor/Tip.svelte";
   import UnsavedDialog, { type Answer } from "./UnsavedDialog.svelte";
@@ -307,55 +308,46 @@
   });
 
   const keep = (e: MouseEvent) => e.preventDefault();
+
+  /** The bar's actions: the capture panel's, without its own "Save" — here Done saves. */
+  const action = (id: ShotEditorAction, label: string, keys: string[], extra: Partial<BarAction> = {}): BarAction => ({ id, label, keys, busy: busy === id, disabled: !ready || busy === "done", ...extra });
+  const main = $derived([
+    action("copy", t("editor.action.copy"), ["Ctrl", "C"]),
+    action("done", t("editor.action.done"), ["Enter"], { hint: t("editor.v12.done.hint") }),
+  ]);
+  const more = $derived([
+    action("pin", t("editor.action.pin"), ["Ctrl", "P"], { icon: "pin" }),
+    action("save_as", t("editor.action.saveAs"), ["Ctrl", "Shift", "S"], { icon: "download" }),
+  ]);
 </script>
 
 <svelte:window onkeydown={onKeydown} ondragover={refuseDrop} ondrop={refuseDrop} />
 
 <div class="win">
-  <!-- two rows (tools · actions / properties · zoom); a narrow window (< 820 px, e.g. the 640 px
-       minimum for a small picture) gets three: tools / properties / zoom · actions -->
-  <header class="bar">
-    <!-- tools and properties wait for a picture (inert + dimmed while loading / empty / error) -->
-    <div class="bar__tools bar__tools--tools" class:is-idle={!ready} inert={!ready || busy === "done"}><Toolbar state={ed} /></div>
-    <div class="bar__end" role="group" aria-label={t("editor.actions")}>
-      <button type="button" class="act" disabled={!ready || busy === "done"} aria-label={`${t("editor.action.copy")} (Ctrl+C)`} onmousedown={keep} onclick={() => void commit("copy")}>
-        <Ico name={busy === "copy" ? "loaderCircle" : "copy"} size={18} />
-        <Tip label={t("editor.action.copy")} keys={["Ctrl", "C"]} />
-      </button>
-      <button type="button" class="act" disabled={!ready || busy === "done"} aria-label={`${t("editor.action.pin")} (Ctrl+P)`} onmousedown={keep} onclick={() => void commit("pin")}>
-        <Ico name="pin" size={18} />
-        <Tip label={t("editor.action.pin")} keys={["Ctrl", "P"]} />
-      </button>
-      <button type="button" class="act" disabled={!ready || busy === "done"} aria-label={`${t("editor.action.saveAs")} (Ctrl+Shift+S)`} onmousedown={keep} onclick={() => void commit("save_as")}>
-        <Ico name={busy === "save_as" ? "loaderCircle" : "download"} size={18} />
-        <Tip label={t("editor.action.saveAs")} keys={["Ctrl", "Shift", "S"]} />
-      </button>
-      <span class="done">
-        <Button icon="check" disabled={!ready} loading={busy === "done"} onmousedown={keep} onclick={() => void commit("done")}>
-          {t("editor.action.done")}
-        </Button>
-        <Tip label={t("editor.action.done")} keys={["Enter"]} />
-      </span>
-    </div>
-    <div class="bar__tools bar__tools--props" class:is-idle={!ready} inert={!ready || busy === "done"}><PropsBar state={ed} /></div>
-    <div class="zoom" role="group" aria-label={t("editor.zoom.label")}>
-      <button type="button" class="act act--sm" disabled={!ready} aria-label={t("editor.zoom.out")} onmousedown={keep} onclick={() => ed.viewAction("out")}>
-        <Glyph name="zoomOut" size={16} />
-        <Tip label={t("editor.zoom.out")} keys={["Ctrl", "−"]} />
-      </button>
-      <button type="button" class="zoom__pct" disabled={!ready} aria-label={t("editor.zoom.fit")} onmousedown={keep} onclick={() => ed.viewAction(ed.zoom === 1 ? "fit" : "actual")}>
-        {zoomPct}
-        <Tip label={ed.zoom === 1 ? t("editor.zoom.fit") : t("editor.zoom.actual")} keys={["Ctrl", ed.zoom === 1 ? "0" : "1"]} />
-      </button>
-      <button type="button" class="act act--sm" disabled={!ready} aria-label={t("editor.zoom.in")} onmousedown={keep} onclick={() => ed.viewAction("in")}>
-        <Glyph name="zoomIn" size={16} />
-        <Tip label={t("editor.zoom.in")} keys={["Ctrl", "+"]} />
-      </button>
-      <button type="button" class="act act--sm" aria-label={t("editor.keys.title")} onmousedown={keep} onclick={() => (ed.cheatsheet = !ed.cheatsheet)}>
-        <Glyph name="help" size={16} />
-        <Tip label={t("editor.keys.title")} keys={["?"]} />
-      </button>
-    </div>
+  <!-- the same bar as at the capture frame; tools and properties wait for a picture -->
+  <header class="bar squircle">
+    <EditorBar state={ed} {main} {more} idle={!ready || busy === "done"} onaction={(id) => void commit(id as ShotEditorAction)}>
+      {#snippet extra()}
+        <span class="zoom" role="group" aria-label={t("editor.zoom.label")}>
+          <button type="button" class="act" disabled={!ready} aria-label={t("editor.zoom.out")} onmousedown={keep} onclick={() => ed.viewAction("out")}>
+            <Ico name="minus" size={16} />
+            <Tip label={t("editor.zoom.out")} keys={["Ctrl", "−"]} />
+          </button>
+          <button type="button" class="act act--pct" disabled={!ready} aria-label={t("editor.zoom.fit")} onmousedown={keep} onclick={() => ed.viewAction(ed.zoom === 1 ? "fit" : "actual")}>
+            {zoomPct}
+            <Tip label={ed.zoom === 1 ? t("editor.zoom.fit") : t("editor.zoom.actual")} keys={["Ctrl", ed.zoom === 1 ? "0" : "1"]} />
+          </button>
+          <button type="button" class="act" disabled={!ready} aria-label={t("editor.zoom.in")} onmousedown={keep} onclick={() => ed.viewAction("in")}>
+            <Ico name="plus" size={16} />
+            <Tip label={t("editor.zoom.in")} keys={["Ctrl", "+"]} />
+          </button>
+        </span>
+        <button type="button" class="act" aria-label={t("editor.keys.title")} onmousedown={keep} onclick={() => (ed.cheatsheet = !ed.cheatsheet)}>
+          <Glyph name="help" />
+          <Tip label={t("editor.keys.title")} keys={["?"]} />
+        </button>
+      {/snippet}
+    </EditorBar>
   </header>
 
   <!-- while Done runs the picture is final: a stroke added now would be lost with the window -->
@@ -405,122 +397,50 @@
   .bar {
     position: relative;
     z-index: 10;
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-areas:
-      "tools end"
-      "props zoom";
-    align-items: center;
-    gap: 8px;
-    padding: 12px 12px 8px;
-  }
-  /* narrow (the window's 640 px minimum): the tools take a row of their own; actions go right */
-  @media (max-width: 819px) {
-    .bar {
-      grid-template-columns: auto minmax(0, 1fr);
-      grid-template-areas:
-        "tools tools"
-        "props props"
-        "zoom end";
-    }
-  }
-  .bar__tools {
-    display: inline-flex;
-    min-width: 0;
-    transition: opacity var(--dur-press) ease;
-  }
-  .bar__tools--tools {
-    grid-area: tools;
-  }
-  .bar__tools--props {
-    grid-area: props;
-  }
-  .bar__tools.is-idle {
-    opacity: 0.45;
-  }
-  .bar__end,
-  .zoom {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-  }
-  .bar__end {
-    grid-area: end;
-    justify-self: end;
-  }
-  .zoom {
-    grid-area: zoom;
-    justify-self: end;
-  }
-  @media (max-width: 819px) {
-    .zoom {
-      justify-self: start;
-    }
-  }
-  .done {
-    position: relative;
-    display: inline-flex;
-  }
-  .zoom {
-    height: 40px;
-    padding: 4px;
-    border-radius: 999px;
+    flex: none;
+    margin: 8px 8px 0;
+    padding: var(--pad-popover);
+    border-radius: var(--r-popover);
     background: var(--color-raised);
     box-shadow: var(--shadow-card);
   }
-  .act {
-    position: relative;
+  /* the view's controls stand apart from the picture's actions */
+  .zoom {
     display: inline-flex;
     align-items: center;
+    margin: 0 6px 0 12px;
+  }
+  .act {
+    position: relative; /* anchors its Tip */
+    display: inline-flex;
+    flex: none;
+    align-items: center;
     justify-content: center;
-    width: var(--h-lg);
-    height: var(--h-lg);
+    width: var(--h-md);
+    height: var(--h-md);
     padding: 0;
     border: 0;
     border-radius: 999px;
-    background: var(--color-raised);
-    box-shadow: var(--shadow-card);
-    color: var(--color-ink);
+    background: transparent;
+    color: var(--color-ink-2);
     transition: var(--tr-control);
   }
   .act:hover:not(:disabled) {
-    background: color-mix(in srgb, var(--color-ink) 6%, var(--color-raised));
+    background: var(--color-track);
+    color: var(--color-ink);
   }
   .act:active:not(:disabled) {
+    background: var(--color-hover);
     --press: 0.95;
   }
   .act:disabled {
     opacity: 0.45;
   }
-  .act--sm {
-    width: var(--h-md);
-    height: var(--h-md);
-    background: transparent;
-    box-shadow: none;
-    color: var(--color-ink-2);
-  }
-  .act--sm:hover:not(:disabled) {
-    background: var(--color-track);
-    color: var(--color-ink);
-  }
-  .zoom__pct {
-    position: relative;
-    min-width: 56px;
-    height: var(--h-md);
-    padding: 0 8px;
-    border: 0;
-    border-radius: 999px;
-    background: transparent;
-    color: var(--color-ink);
+  .act--pct {
+    width: 52px;
     font-family: var(--font-mono);
     font-size: var(--text-secondary);
     font-variant-numeric: tabular-nums;
-  }
-  .zoom__pct:hover:not(:disabled) {
-    background: var(--color-track);
-  }
-  .zoom__pct:disabled {
-    opacity: 0.45;
   }
   .stage {
     position: relative;

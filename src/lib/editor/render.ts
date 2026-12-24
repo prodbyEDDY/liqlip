@@ -6,7 +6,7 @@
 import { contrastInk, layoutText, paintText, textShape, type MeasureText } from "./textLayout";
 import { counterNumbers, MARKER_ALPHA, MARKER_SCALE, strokePx, TEXT_FONT, TEXT_WEIGHT, type EdDoc, type EdObject, type Pt, type Rect } from "./doc";
 import { applyEffect, blurRadius, effectMargin, pixelRect, type EffectMode } from "./effects";
-import { arrowGeometry, arrowHead, paintArrow, tracePath } from "./geometry";
+import { arrowGeometry, arrowOutline, arrowRounding, tracePath } from "./geometry";
 import { counterRadius, cropHandles, HANDLE_R, handlesOf, lineWidth, shapeBox, type HitEnv } from "./hit";
 import type { View } from "./view";
 
@@ -56,11 +56,43 @@ export class EffectCache {
     return { tile, at };
   }
 
+  private tones = new Map<string, boolean>();
+  /** Is the source dark on average inside `r`? (the marker: light over dark, dark over light) */
+  dark(base: Source, r: Rect, bw: number, bh: number): boolean {
+    const x = Math.max(0, Math.floor(r.x)),
+      y = Math.max(0, Math.floor(r.y));
+    const w = Math.min(bw, Math.ceil(r.x + r.w)) - x,
+      h = Math.min(bh, Math.ceil(r.y + r.h)) - y;
+    if (w <= 0 || h <= 0) return false;
+    const key = `${x},${y},${w},${h}`;
+    let tone = this.tones.get(key);
+    if (tone === undefined) {
+      const N = 8;
+      const c = new OffscreenCanvas(N, N).getContext("2d", { willReadFrequently: true })!;
+      c.drawImage(base, x, y, w, h, 0, 0, N, N);
+      const d = c.getImageData(0, 0, N, N).data;
+      let sum = 0,
+        n = 0;
+      for (let i = 0; i < d.length; i += 4) {
+        if (!d[i + 3]) continue;
+        sum += 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2];
+        n++;
+      }
+      tone = n > 0 && sum / n < DARK_LUMA;
+      if (this.tones.size > 400) this.tones.clear();
+      this.tones.set(key, tone);
+    }
+    return tone;
+  }
+
   clear(): void {
     this.map.clear();
+    this.tones.clear();
     this.area = 0;
   }
 }
+/** Mean luma (0…255) under which the picture counts as dark. */
+const DARK_LUMA = 96;
 
 /** Decoded pictures of `image` objects (data URLs). */
 export class ImageCache {
@@ -155,9 +187,60 @@ export function makeMeasure(): MeasureText {
 
 // ── documents ────────────────────────────────────────────────────────────────
 
+// Every annotation carries its own contrast (SPEC §9.3): a thin edge — white, dark around light
+// colours — and a soft shadow. Red on a red picture still reads; on plain white the edge vanishes
+// and only a breath of shadow is left. One edge for all tools, so a shot looks like one hand.
+
+/** The edge's ink for an object of `hex`. */
+export function edgeInk(hex: string): string {
+  const v = parseInt(hex.slice(1), 16);
+  const luma = (0.2126 * ((v >> 16) & 255) + 0.7152 * ((v >> 8) & 255) + 0.0722 * (v & 255)) / 255;
+  return luma > 0.75 ? "rgba(17, 17, 17, 0.62)" : "rgba(255, 255, 255, 0.92)";
+}
+
+/** The edge's width around a stroke of `w` source px. */
+export function edgeWidth(w: number, unit: number): number {
+  return Math.min(2, Math.max(1, 0.75 + (w / unit) * 0.12)) * unit;
+}
+
+/** The shadow under the edge, in canvas px (canvas shadows ignore the transform). */
+export const LIFT = { color: "rgba(0, 0, 0, 0.3)", blur: 4, y: 1 } as const;
+function lift(ctx: Ctx, unit: number): void {
+  const k = (ctx.getTransform().a || 1) * unit;
+  ctx.shadowColor = LIFT.color;
+  ctx.shadowBlur = LIFT.blur * k;
+  ctx.shadowOffsetY = LIFT.y * k;
+}
+
+/** Stroke the current path `w` wide in `color`, over its contrast edge; `fill` — fill it too. */
+function ink(ctx: Ctx, color: string, w: number, unit: number, edge: number, fill = false): void {
+  ctx.save();
+  lift(ctx, unit);
+  ctx.strokeStyle = edgeInk(color);
+  ctx.lineWidth = w + edge * 2;
+  ctx.stroke();
+  ctx.restore();
+  ctx.strokeStyle = color;
+  ctx.fillStyle = color;
+  if (fill) ctx.fill();
+  if (w > 0) {
+    ctx.lineWidth = w;
+    ctx.stroke();
+  }
+}
+
+/** How far a smoothed stroke may leave its points, for a stroke `w` wide. */
+export const strokeDev = (w: number, unit: number): number => Math.max(w * 0.3, unit);
+
 function roundedRect(ctx: Ctx, r: Rect, rad: number): void {
   const k = Math.max(0, Math.min(rad, r.w / 2, r.h / 2));
   ctx.roundRect(r.x, r.y, r.w, r.h, k);
+}
+
+/** A text plate's corner radius and the contrast edge around letters, for a font of `size` px. */
+export const BADGE_RADIUS = 0.35;
+export function textEdge(size: number, unit: number): number {
+  return Math.min(3 * unit, Math.max(unit, size * 0.06));
 }
 
 /** Rounded-rectangle radius: a little more than the stroke, never more than half a side. */
@@ -165,7 +248,10 @@ export function cornerRadius(size: 1 | 2 | 3 | 4 | 5, unit: number): number {
   return strokePx(size, unit) * 1.5 + 3 * unit;
 }
 
-function drawSpotlights(ctx: Ctx, spots: readonly Extract<EdObject, { kind: "spotlight" }>[], area: Rect): void {
+/** Corners of a rectangular spotlight, logical px. */
+const SPOT_RADIUS = 8;
+
+function drawSpotlights(ctx: Ctx, spots: readonly Extract<EdObject, { kind: "spotlight" }>[], area: Rect, unit: number): void {
   if (!spots.length) return;
   ctx.save();
   // clip = area minus each hole, intersected → area minus the UNION of the holes
@@ -173,7 +259,7 @@ function drawSpotlights(ctx: Ctx, spots: readonly Extract<EdObject, { kind: "spo
     ctx.beginPath();
     ctx.rect(area.x, area.y, area.w, area.h);
     if (s.shape === "ellipse") ctx.ellipse(s.r.x + s.r.w / 2, s.r.y + s.r.h / 2, s.r.w / 2, s.r.h / 2, 0, 0, Math.PI * 2);
-    else ctx.rect(s.r.x, s.r.y, s.r.w, s.r.h);
+    else roundedRect(ctx, s.r, SPOT_RADIUS * unit);
     ctx.clip("evenodd");
   }
   ctx.fillStyle = "rgba(0, 0, 0, 0.55)";
@@ -202,74 +288,84 @@ function drawObject(ctx: Ctx, o: EdObject, doc: EdDoc, env: RenderEnv, numbers: 
       }
       break;
     }
-    case "marker":
-      ctx.globalCompositeOperation = "multiply";
+    case "marker": {
+      const w = strokePx(o.size, unit) * MARKER_SCALE;
+      const [x, y] = o.points[0];
+      // a highlighter darkens paper; over a dark window it has to add light, or nothing shows
+      const dark = env.effects.dark(env.base, { x: x - w, y: y - w, w: w * 2, h: w * 2 }, doc.w, doc.h);
+      ctx.globalCompositeOperation = dark ? "screen" : "multiply";
       ctx.globalAlpha = MARKER_ALPHA;
       ctx.strokeStyle = o.color;
-      ctx.lineWidth = strokePx(o.size, unit) * MARKER_SCALE;
+      ctx.lineWidth = w;
       ctx.lineCap = "butt";
       ctx.lineJoin = "round";
       ctx.beginPath();
-      tracePath(ctx, o.points);
+      tracePath(ctx, o.points, strokeDev(w / MARKER_SCALE, unit));
       ctx.stroke();
       break;
+    }
     case "pen":
-      ctx.strokeStyle = o.color;
-      ctx.lineWidth = strokePx(o.size, unit);
+    case "line": {
+      const w = strokePx(o.size, unit);
       ctx.lineCap = "round";
       ctx.lineJoin = "round";
       ctx.beginPath();
-      tracePath(ctx, o.points);
-      ctx.stroke();
+      if (o.kind !== "line") tracePath(ctx, o.points, strokeDev(w, unit));
+      else {
+        ctx.moveTo(o.a[0], o.a[1]);
+        ctx.lineTo(o.b[0], o.b[1]);
+      }
+      ink(ctx, o.color, w, unit, edgeWidth(w, unit));
       break;
-    case "line":
-      ctx.strokeStyle = o.color;
-      ctx.lineWidth = strokePx(o.size, unit);
-      ctx.lineCap = "round";
+    }
+    case "arrow": {
+      const w = strokePx(o.size, unit);
+      const outline = arrowOutline(arrowGeometry(o.a, o.b, o.bend, w), o.style === "double");
+      if (!outline) break;
+      ctx.lineJoin = "round";
       ctx.beginPath();
-      ctx.moveTo(o.a[0], o.a[1]);
-      ctx.lineTo(o.b[0], o.b[1]);
-      ctx.stroke();
+      outline.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])));
+      ctx.closePath();
+      ink(ctx, o.color, arrowRounding(w), unit, edgeWidth(w, unit), true);
       break;
-    case "arrow":
-      ctx.strokeStyle = o.color;
-      paintArrow(ctx, arrowGeometry(o.a, o.b, o.bend, strokePx(o.size, unit)), o.style === "double");
-      break;
+    }
     case "rect":
     case "ellipse": {
+      const w = strokePx(o.size, unit);
       ctx.beginPath();
       if (o.kind === "ellipse") ctx.ellipse(o.r.x + o.r.w / 2, o.r.y + o.r.h / 2, o.r.w / 2, o.r.h / 2, 0, 0, Math.PI * 2);
       else if (o.round) roundedRect(ctx, o.r, cornerRadius(o.size, unit));
       else ctx.rect(o.r.x, o.r.y, o.r.w, o.r.h);
-      if (o.fill) {
-        ctx.fillStyle = o.color;
-        ctx.fill();
-      } else {
-        ctx.strokeStyle = o.color;
-        ctx.lineWidth = strokePx(o.size, unit);
-        ctx.lineJoin = o.kind === "rect" && !o.round ? "miter" : "round";
-        ctx.stroke();
-      }
+      ctx.lineJoin = o.kind === "rect" && !o.round ? "miter" : "round";
+      ink(ctx, o.color, o.fill ? 0 : w, unit, edgeWidth(w, unit), o.fill);
       break;
     }
     case "text": {
       if (o.id === env.skip) break;
       const s = textShape(o, unit, env.measure);
       if (o.style === "badge") {
-        ctx.fillStyle = o.color;
         ctx.beginPath();
-        roundedRect(ctx, { x: s.x0, y: s.y0, w: s.x1 - s.x0, h: s.y1 - s.y0 }, s.fontSize * 0.35);
-        ctx.fill();
+        roundedRect(ctx, { x: s.x0, y: s.y0, w: s.x1 - s.x0, h: s.y1 - s.y0 }, s.fontSize * BADGE_RADIUS);
+        ctx.lineJoin = "round";
+        ink(ctx, o.color, 0, unit, textEdge(s.fontSize, unit), true);
         paintText(ctx, s, contrastInk(o.color), env.measure, TEXT_WEIGHT);
-      } else paintText(ctx, s, o.color, env.measure, TEXT_WEIGHT);
+      } else {
+        ctx.save();
+        lift(ctx, unit);
+        ctx.strokeStyle = edgeInk(o.color);
+        ctx.lineWidth = textEdge(s.fontSize, unit) * 2;
+        ctx.lineJoin = "round";
+        paintText(ctx, s, null, env.measure, TEXT_WEIGHT);
+        ctx.restore();
+        paintText(ctx, s, o.color, env.measure, TEXT_WEIGHT);
+      }
       break;
     }
     case "counter": {
       const r = counterRadius(o.size, unit);
-      ctx.fillStyle = o.color;
       ctx.beginPath();
       ctx.arc(o.at[0], o.at[1], r, 0, Math.PI * 2);
-      ctx.fill();
+      ink(ctx, o.color, 0, unit, edgeWidth(r / 3, unit), true);
       const n = String(numbers.get(o.id) ?? 1);
       ctx.fillStyle = contrastInk(o.color);
       ctx.font = `700 ${r * (n.length > 2 ? 0.8 : n.length > 1 ? 0.95 : 1.1)}px ${TEXT_FONT}`;
@@ -305,6 +401,7 @@ export function drawDoc(ctx: Ctx, doc: EdDoc, env: RenderEnv, from = 0, to = doc
         ctx,
         doc.objects.filter((x): x is Extract<EdObject, { kind: "spotlight" }> => x.kind === "spotlight"),
         env.area,
+        doc.unit,
       );
     }
     drawObject(ctx, doc.objects[i], doc, env, numbers);
@@ -329,25 +426,17 @@ function traceShape(ctx: Ctx, o: EdObject, env: HitEnv, g = 0): void {
   const ell = (r: Rect) => ctx.ellipse(r.x + r.w / 2, r.y + r.h / 2, Math.max(0, r.w / 2 + g), Math.max(0, r.h / 2 + g), 0, 0, Math.PI * 2);
   const box = (r: Rect) => ctx.rect(r.x - g, r.y - g, r.w + g * 2, r.h + g * 2);
   switch (o.kind) {
-    case "arrow": {
-      const geo = arrowGeometry(o.a, o.b, o.bend, strokePx(o.size, env.unit));
-      ctx.moveTo(geo.x0, geo.y0);
-      ctx.quadraticCurveTo((geo.x0 + geo.x1) / 2 + geo.mx, (geo.y0 + geo.y1) / 2 + geo.my, geo.x1, geo.y1);
-      const head = arrowHead(geo);
-      if (head) {
-        ctx.moveTo(...head[0]);
-        ctx.lineTo(geo.x1, geo.y1);
-        ctx.lineTo(...head[1]);
-      }
+    case "arrow":
+      arrowOutline(arrowGeometry(o.a, o.b, o.bend, strokePx(o.size, env.unit)), o.style === "double")?.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])));
+      ctx.closePath();
       break;
-    }
     case "line":
       ctx.moveTo(o.a[0], o.a[1]);
       ctx.lineTo(o.b[0], o.b[1]);
       break;
     case "pen":
     case "marker":
-      tracePath(ctx, o.points);
+      tracePath(ctx, o.points, strokeDev(strokePx(o.size, env.unit), env.unit));
       break;
     case "ellipse":
       ell(o.r);
@@ -373,7 +462,8 @@ function traceShape(ctx: Ctx, o: EdObject, env: HitEnv, g = 0): void {
  */
 function outline(ctx: Ctx, o: EdObject, env: HitEnv, strong: boolean): void {
   const z = env.scale;
-  const w = lineWidth(o, env.unit);
+  // an arrow's outline is its whole body: only the rounding of its corners is stroked
+  const w = o.kind === "arrow" ? arrowRounding(lineWidth(o, env.unit)) : lineWidth(o, env.unit);
   const isStroke = o.kind === "pen" || o.kind === "marker" || o.kind === "line" || o.kind === "arrow";
   ctx.save();
   ctx.lineCap = o.kind === "marker" ? "butt" : "round";
@@ -392,6 +482,7 @@ function outline(ctx: Ctx, o: EdObject, env: HitEnv, strong: boolean): void {
     ctx.globalCompositeOperation = "destination-out";
     ctx.lineWidth = w + 1 / z;
     ctx.stroke();
+    if (o.kind === "arrow") ctx.fill();
   } else {
     ctx.strokeStyle = "rgba(255,255,255,0.95)";
     ctx.lineWidth = 3 / z;

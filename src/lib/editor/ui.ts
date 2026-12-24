@@ -1,6 +1,7 @@
 // Labels, glyphs and keys of the toolbar and the properties bar (one table, read by Toolbar,
 // PropsBar and Cheatsheet, so a tooltip, the cheatsheet and the dispatcher never disagree).
 import type { TranslationKey } from "$lib/i18n/index.svelte";
+import type { IconName } from "$lib/icons";
 import type { ToolId } from "./doc";
 import type { ArrowStyle, RedactMode, SpotShape, TextStyle } from "./defaults";
 import type { GlyphName } from "./glyphs/glyphs";
@@ -13,10 +14,30 @@ export interface ToolMeta {
   label: TranslationKey;
   /** a group boundary follows this tool (a little more space) */
   gap?: boolean;
+  /** a second line of thought in the tooltip, quieter */
+  note?: TranslationKey;
+  /** not in the toolbar: the properties bar has it, next to the colours it fills */
+  aside?: boolean;
+}
+
+export type TipSide = "below" | "above";
+
+/** An action of the bar (`EditorBar`): words that finish the shot, icons for the rare ones. */
+export interface BarAction {
+  id: string;
+  label: string;
+  /** what exactly happens, for the tooltip (default — the label) */
+  hint?: string;
+  icon?: IconName;
+  keys?: string[];
+  busy?: boolean;
+  disabled?: boolean;
+  /** can't run now, but its tooltip explains why */
+  off?: boolean;
 }
 
 export const TOOL_META: readonly ToolMeta[] = [
-  { id: "select", glyph: "select", key: "V", label: "editor.tool.select", gap: true },
+  { id: "select", glyph: "select", key: "V", label: "editor.tool.select", note: "editor.v12.tool.select.note", gap: true },
   { id: "arrow", glyph: "arrow", key: "A", label: "editor.tool.arrow" },
   { id: "line", glyph: "line", key: "L", label: "editor.tool.line" },
   { id: "rect", glyph: "rect", key: "R", label: "editor.tool.rect" },
@@ -28,7 +49,7 @@ export const TOOL_META: readonly ToolMeta[] = [
   { id: "redact", glyph: "redact", key: "B", label: "editor.tool.redact" },
   { id: "spotlight", glyph: "spotlight", key: "S", label: "editor.tool.spotlight", gap: true },
   { id: "crop", glyph: "crop", key: "C", label: "editor.tool.crop" },
-  { id: "eyedropper", glyph: "eyedropper", key: "I", label: "editor.tool.eyedropper" },
+  { id: "eyedropper", glyph: "eyedropper", key: "I", label: "editor.tool.eyedropper", aside: true },
 ];
 
 /** Keep-off distance from the window (monitor, in the overlay) edge, CSS px. */
@@ -120,6 +141,7 @@ export const KEY_GROUPS: readonly { title: TranslationKey; rows: readonly KeyRow
       { keys: ["Ctrl", "1"], label: "editor.keys.actual", window: true },
       { keys: ["Enter"], label: "editor.keys.done" },
       { keys: ["Ctrl", "C"], label: "editor.keys.copy" },
+      { keys: ["Ctrl", "S"], label: "common.save" },
       { keys: ["Ctrl", "Shift", "S"], label: "editor.keys.saveAs" },
       { keys: ["Ctrl", "P"], label: "editor.keys.pin" },
       { keys: ["Ctrl", "V"], label: "editor.v12.keys.paste" },

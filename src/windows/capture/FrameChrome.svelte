@@ -1,14 +1,14 @@
 <script lang="ts">
-  // Stage-2 frame chrome (ARCHITECTURE §18.7): eight handles OUTSIDE the frame edge (so drawing
-  // inside never grabs one — LT defects A/B) and the size chip above it, which also moves the
-  // frame. The move band itself is the shade around the frame (`Shade.svelte`, `hitFrame`).
+  // Stage-2 frame chrome (ARCHITECTURE §18.7): corner brackets and side bars OUTSIDE the frame
+  // edge (so drawing inside never grabs one — LT defects A/B) and the size chip above it, which
+  // also moves the frame. The move band itself is the shade around the frame (`Shade.svelte`, `hitFrame`).
   // A chip that had to move INSIDE the frame (no room above, or the panel is there) is only a
   // readout (W7-R4): it lets the pointer through to the editor — a drawing tool always draws
   // (SPEC §9.0.2), a press on the chip must not move the frame instead — and fades while any
   // gesture runs, so it never hides what is being drawn.
   import type { Rect } from "$lib/ipc/types";
   import { t } from "$lib/i18n/index.svelte";
-  import { HANDLE_CURSOR, handleCenters, visibleHandles, type Handle, type Size } from "./geometry";
+  import { BAR_WIDTH, HANDLE_CURSOR, handlePath, handleZones, type Handle, type Size } from "./geometry";
   import { placeChip } from "./dock";
 
   interface Props {
@@ -29,16 +29,20 @@
 
   let chipW = $state(0);
   let chipH = $state(0);
-  const centers = $derived(handleCenters(frame, view));
-  const handles = $derived(visibleHandles(frame));
+  const zones = $derived(handleZones(frame, view));
+  const brackets = $derived(handlePath(frame, view));
   const chip = $derived(placeChip(frame, { w: chipW, h: chipH }, view, avoid));
 </script>
 
-{#each handles as h (h)}
+<svg class="brackets" width={view.w} height={view.h} viewBox="0 0 {view.w} {view.h}" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+  <path class="brackets__edge" d={brackets} stroke-width={BAR_WIDTH + 2} />
+  <path class="brackets__line" d={brackets} stroke-width={BAR_WIDTH} />
+</svg>
+{#each zones as z, i (i)}
   <div
     class="handle"
-    style="left:{centers[h].x}px; top:{centers[h].y}px; cursor:{busy ? 'wait' : HANDLE_CURSOR[h]}"
-    onpointerdown={(e) => onhandle(h, e)}
+    style="left:{z.box.x}px; top:{z.box.y}px; width:{z.box.w}px; height:{z.box.h}px; cursor:{busy ? 'wait' : HANDLE_CURSOR[z.handle]}"
+    onpointerdown={(e) => onhandle(z.handle, e)}
     aria-hidden="true"
   ></div>
 {/each}
@@ -60,31 +64,23 @@
 {/if}
 
 <style>
-  /* 10 px dot in a 16 px hit target (HANDLE_R 8) */
+  /* white with a dark edge: a marker on the user's own picture, readable on any of it */
+  .brackets {
+    position: fixed;
+    inset: 0;
+    z-index: 4;
+    pointer-events: none;
+  }
+  .brackets__edge {
+    stroke: color-mix(in srgb, var(--color-black) 45%, transparent);
+  }
+  .brackets__line {
+    stroke: var(--color-white);
+  }
   .handle {
     position: fixed;
     z-index: 4;
-    width: 16px;
-    height: 16px;
-    margin: -8px 0 0 -8px;
-    border-radius: 999px;
     touch-action: none;
-  }
-  .handle::after {
-    content: "";
-    position: absolute;
-    inset: 3px;
-    border-radius: 999px;
-    background: var(--color-white);
-    box-shadow:
-      0 0 0 1px color-mix(in srgb, var(--color-black) 35%, transparent),
-      0 1px 3px color-mix(in srgb, var(--color-black) 35%, transparent);
-    transition: transform var(--dur-press) var(--ease-out);
-  }
-  @media (hover: hover) and (pointer: fine) {
-    .handle:hover::after {
-      transform: scale(1.25);
-    }
   }
   .chip {
     position: fixed;
@@ -95,7 +91,7 @@
     padding: 0 10px;
     border-radius: 999px;
     background: var(--color-raised);
-    box-shadow: var(--shadow-pop);
+    box-shadow: var(--shadow-over);
     color: var(--color-ink);
     font-family: var(--font-mono);
     font-size: var(--text-meta);
