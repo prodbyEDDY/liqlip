@@ -24,6 +24,8 @@ pub struct Steady {
     raw: StreamUpdate,
     guesses: Vec<Guess>,
     shown: Vec<String>,
+    /// The guess is a new word after the final text; remembered while the guess is empty.
+    space: bool,
 }
 
 impl Steady {
@@ -42,7 +44,10 @@ impl Steady {
         }
         self.raw = update.clone();
         let mut tentative = self.shown.join(" ");
-        if update.tentative.starts_with(' ') && !tentative.is_empty() {
+        if !update.tentative.is_empty() {
+            self.space = update.tentative.starts_with(' ');
+        }
+        if self.space && !tentative.is_empty() {
             tentative.insert(0, ' ');
         }
         StreamUpdate { committed: update.committed.clone(), tentative }
@@ -140,6 +145,14 @@ mod tests {
         s.step(&StreamUpdate { committed: String::new(), tentative: "привет".into() }, t);
         let u = StreamUpdate { committed: "Привет.".into(), tentative: " как".into() };
         assert_eq!(s.step(&u, t + Duration::from_millis(40)), u);
+    }
+
+    #[test]
+    fn a_word_that_lingers_keeps_its_space() {
+        let (mut s, t) = (Steady::default(), Instant::now());
+        let u = |tentative: &str| StreamUpdate { committed: "Привет.".into(), tentative: tentative.into() };
+        s.step(&u(" как"), t);
+        assert_eq!(s.step(&u(""), t + Duration::from_millis(80)).tentative, " как");
     }
 
     #[test]
