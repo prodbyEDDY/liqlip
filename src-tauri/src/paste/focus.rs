@@ -241,12 +241,9 @@ pub fn is_own(hwnd: isize) -> bool {
 mod win {
     use super::Target;
     use crate::model::TargetInfo;
-    use parking_lot::Mutex;
-    use std::collections::HashMap;
     use std::time::{Duration, Instant};
-    use windows::core::{BOOL, PCWSTR, PWSTR};
+    use windows::core::{BOOL, PWSTR};
     use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM};
-    use windows::Win32::Storage::FileSystem::{GetFileVersionInfoSizeW, GetFileVersionInfoW, VerQueryValueW};
     use windows::Win32::System::Threading::{
         GetCurrentProcessId, OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
     };
@@ -366,66 +363,6 @@ mod win {
         (search.found != 0).then_some(search.found)
     }
 
-    fn wide(s: &str) -> Vec<u16> {
-        s.encode_utf16().chain(std::iter::once(0)).collect()
-    }
-
-    /// `FileDescription` from the version resource (first translation, then en-US) —
-    /// learn.microsoft.com/windows/win32/api/winver/nf-winver-verqueryvaluew.
-    fn file_description(exe: &str) -> Option<String> {
-        let path = wide(exe);
-        // SAFETY: size query + buffer of that size; VerQueryValueW returns pointers into it,
-        // read only while `data` lives.
-        unsafe {
-            let size = GetFileVersionInfoSizeW(PCWSTR(path.as_ptr()), None);
-            if size == 0 {
-                return None;
-            }
-            let mut data = vec![0u8; size as usize];
-            GetFileVersionInfoW(PCWSTR(path.as_ptr()), None, size, data.as_mut_ptr().cast()).ok()?;
-            let mut langs: Vec<String> = Vec::new();
-            let mut ptr: *mut core::ffi::c_void = std::ptr::null_mut();
-            let mut len = 0u32;
-            let sub = wide("\\VarFileInfo\\Translation");
-            if VerQueryValueW(data.as_ptr().cast(), PCWSTR(sub.as_ptr()), &mut ptr, &mut len).as_bool() && len >= 4 {
-                let pairs = std::slice::from_raw_parts(ptr as *const u16, (len / 2) as usize);
-                for p in pairs.chunks_exact(2) {
-                    langs.push(format!("{:04x}{:04x}", p[0], p[1]));
-                }
-            }
-            langs.extend(["040904b0".to_string(), "040904e4".to_string()]);
-            for lang in langs {
-                let sub = wide(&format!("\\StringFileInfo\\{lang}\\FileDescription"));
-                let mut ptr: *mut core::ffi::c_void = std::ptr::null_mut();
-                let mut len = 0u32;
-                if VerQueryValueW(data.as_ptr().cast(), PCWSTR(sub.as_ptr()), &mut ptr, &mut len).as_bool() && len > 0 {
-                    let s = std::slice::from_raw_parts(ptr as *const u16, len as usize);
-                    let end = s.iter().position(|&c| c == 0).unwrap_or(s.len());
-                    let text = String::from_utf16_lossy(&s[..end]).trim().to_string();
-                    if !text.is_empty() {
-                        return Some(text);
-                    }
-                }
-            }
-            None
-        }
-    }
-
-    /// Display name for an exe, cached per exe (the version resource is read once).
-    fn app_name(exe: &str) -> String {
-        static NAMES: Mutex<Option<HashMap<String, String>>> = Mutex::new(None);
-        let key = exe.to_lowercase();
-        if let Some(n) = NAMES.lock().as_ref().and_then(|m| m.get(&key)) {
-            return n.clone();
-        }
-        let name = file_description(exe).unwrap_or_else(|| {
-            let base = exe.rsplit(['\\', '/']).next().unwrap_or(exe);
-            base.strip_suffix(".exe").or_else(|| base.strip_suffix(".EXE")).unwrap_or(base).to_string()
-        });
-        NAMES.lock().get_or_insert_with(HashMap::new).insert(key, name.clone());
-        name
-    }
-
     /// Full description of an accepted window.
     pub fn describe(hwnd: isize) -> Option<Target> {
         let frame_pid = pid_of(hwnd);
@@ -443,7 +380,7 @@ mod win {
             }
         }
         let title = title(hwnd);
-        let name = if exe.is_empty() { title.clone() } else { app_name(&exe) };
+        let name = if exe.is_empty() { title.clone() } else { crate::capture::app_name(&exe) };
         let exe_lower = exe.to_lowercase();
         let icon_url = if exe.is_empty() { None } else { crate::capture::app_icon_data_url(&exe_lower) };
         let elevated = super::super::uipi::target_is_elevated(app_pid);

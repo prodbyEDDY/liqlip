@@ -33,12 +33,15 @@ pub(crate) fn status(app: &AppHandle) -> Result<ShotStatus, String> {
 /// `open_windows_settings { page }` — the `ms-settings:` page through the shell (the opener
 /// plugin's Rust API = `ShellExecuteExW`, not subject to the JS scope). URIs: learn.microsoft.com
 /// "Launch Windows Settings", Ease of access → Keyboard = `ms-settings:easeofaccess-keyboard`.
+/// Later Windows 11 builds keep the PrtSc switch in Bluetooth & devices → Keyboard instead
+/// (`ms-settings:devices-keyboard`, not in that list; checked by hand on 26200).
 pub(crate) fn open_windows_settings(app: &AppHandle, page: WindowsSettingsPage) -> Result<(), String> {
-    app.opener().open_url(settings_uri(page), None::<&str>).map_err(|e| format!("failed: {e}"))
+    app.opener().open_url(settings_uri(page, windows_build()), None::<&str>).map_err(|e| format!("failed: {e}"))
 }
 
-fn settings_uri(page: WindowsSettingsPage) -> &'static str {
+fn settings_uri(page: WindowsSettingsPage, build: Option<(u32, u32)>) -> &'static str {
     match page {
+        WindowsSettingsPage::Keyboard if build.is_some_and(|b| b >= DEVICES_KEYBOARD) => "ms-settings:devices-keyboard",
         WindowsSettingsPage::Keyboard => "ms-settings:easeofaccess-keyboard",
     }
 }
@@ -46,6 +49,9 @@ fn settings_uri(page: WindowsSettingsPage) -> &'static str {
 fn shot_errors(all: Vec<SettingsError>) -> Vec<SettingsError> {
     all.into_iter().filter(|e| e.field.starts_with("hotkeys.shot")).collect()
 }
+
+/// The first build with the Bluetooth & devices → Keyboard page (the August 2025 update of 24H2).
+const DEVICES_KEYBOARD: (u32, u32) = (26100, 5074);
 
 /// The Windows default of the snipping key when the user never set it (see the module docs).
 fn snipping_default(build: u32, ubr: u32) -> bool {
@@ -60,6 +66,14 @@ fn snipping_key() -> bool {
         Some(v) => v != 0,
         None => reg::windows_build().is_some_and(|(build, ubr)| snipping_default(build, ubr)),
     }
+}
+
+#[cfg(windows)]
+use reg::windows_build;
+
+#[cfg(not(windows))]
+fn windows_build() -> Option<(u32, u32)> {
+    None
 }
 
 #[cfg(not(windows))]
@@ -130,7 +144,15 @@ mod tests {
         let out = shot_errors(vec![e("hotkeys.summon"), e("hotkeys.shotRegion"), e("hotkeys.stackNext"), e("hotkeys.shotText")]);
         let fields: Vec<&str> = out.iter().map(|e| e.field.as_str()).collect();
         assert_eq!(fields, ["hotkeys.shotRegion", "hotkeys.shotText"]);
-        assert_eq!(settings_uri(WindowsSettingsPage::Keyboard), "ms-settings:easeofaccess-keyboard");
+        for (build, uri) in [
+            (None, "ms-settings:easeofaccess-keyboard"),
+            (Some((22631, 9999)), "ms-settings:easeofaccess-keyboard"),
+            (Some((26100, 1742)), "ms-settings:easeofaccess-keyboard"),
+            (Some((26100, 5074)), "ms-settings:devices-keyboard"),
+            (Some((26200, 0)), "ms-settings:devices-keyboard"),
+        ] {
+            assert_eq!(settings_uri(WindowsSettingsPage::Keyboard, build), uri, "{build:?}");
+        }
     }
 
     /// Reads the real registry of the machine running the tests (read-only).

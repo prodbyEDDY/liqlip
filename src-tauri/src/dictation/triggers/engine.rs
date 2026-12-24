@@ -103,6 +103,9 @@ pub struct Engine {
     fake_ctrl: bool,
     /// Physically held modifiers that our own paste has lifted for a moment.
     veiled: u8,
+    /// Modifiers that our own paste holds down now (the Ctrl of Ctrl+V): letting go of them is
+    /// not lifting a key of the user.
+    borrowed: u8,
     /// PrtSc often arrives as a release only.
     snapshot_down: bool,
     capture: Option<Capture>,
@@ -170,7 +173,8 @@ impl Engine {
         let bit = modifier_bit(k.vk);
         if k.ours {
             match bit {
-                Some(b) if k.down => self.veiled &= !b,
+                Some(b) if k.down => self.borrowed |= if is_down(k.vk) { 0 } else { b },
+                Some(b) if self.borrowed & b != 0 => self.borrowed &= !b,
                 Some(b) if is_down(k.vk) => self.veiled |= b,
                 _ => {}
             }
@@ -206,6 +210,7 @@ impl Engine {
         let before = self.held(is_down);
         if !k.down {
             self.veiled &= !bit;
+            self.borrowed &= !bit;
             if let Some(c) = self.capture {
                 if c.bits & bit != 0 {
                     self.captured(Trigger::recorded_modifiers(c.bits, c.last).unwrap_or_default());
@@ -724,6 +729,34 @@ mod tests {
         // Injected Unicode text (another program) is not "another key".
         r.press(RCTRL);
         r.press(0xE7);
+        r.wait(200, OK);
+        assert_eq!(r.acts(), "+hold");
+    }
+
+    #[test]
+    fn our_paste_does_not_leave_its_ctrl_held() {
+        let mut r = Rig::new(&[("RAlt", Hold), ("RCtrl", Hold)]);
+        let paste = |r: &mut Rig| {
+            for (vk, down) in [(LCTRL, true), (0x56, true), (0x56, false), (LCTRL, false)] {
+                r.raw(vk, 0, down, true);
+            }
+        };
+        paste(&mut r);
+        r.press(RALT);
+        r.wait(200, OK);
+        r.release(RALT);
+        assert_eq!(r.acts(), "m +hold -hold");
+        // The same while the user holds that very Ctrl: still held until they let go.
+        r.press(LCTRL);
+        r.raw(LCTRL, 0, false, true);
+        paste(&mut r);
+        r.raw(LCTRL, 0, true, true);
+        r.press(RALT);
+        r.wait(200, OK);
+        r.release(RALT);
+        assert_eq!(r.acts(), "");
+        r.release(LCTRL);
+        r.press(RCTRL);
         r.wait(200, OK);
         assert_eq!(r.acts(), "+hold");
     }

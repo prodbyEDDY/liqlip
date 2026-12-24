@@ -269,12 +269,15 @@ fn names() -> &'static Mutex<HashMap<String, String>> {
     NAMES.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
-/// `FileDescription` of an exe (cached per path), else the file name without `.exe`.
+/// `FileDescription` of an exe (cached per path), else the file name; never with `.exe` (the
+/// Windows 11 Notepad describes itself as "Notepad.exe").
 pub fn app_name(exe: &str) -> String {
     if let Some(n) = names().lock().get(exe) {
         return n.clone();
     }
-    let name = file_description(exe).unwrap_or_else(|| super::pipeline::default_app_name(exe));
+    let name = file_description(exe)
+        .map(|d| super::pipeline::without_exe(&d).to_string())
+        .unwrap_or_else(|| super::pipeline::default_app_name(exe));
     let mut map = names().lock();
     if map.len() > 512 {
         map.clear();

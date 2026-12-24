@@ -223,12 +223,15 @@ pub trait Sink {
 
 /// File name without `.exe` — the fallback display name of an app.
 pub fn default_app_name(exe: &str) -> String {
-    let name = exe.rsplit(['\\', '/']).next().unwrap_or(exe);
-    let stem = match name.len().checked_sub(4) {
-        Some(i) if name.is_char_boundary(i) && name[i..].eq_ignore_ascii_case(".exe") => &name[..i],
+    without_exe(exe.rsplit(['\\', '/']).next().unwrap_or(exe)).to_string()
+}
+
+/// `Notepad.exe` → `Notepad` (some programs describe themselves by their file name).
+pub fn without_exe(name: &str) -> &str {
+    match name.len().checked_sub(4) {
+        Some(i) if i > 0 && name.is_char_boundary(i) && name[i..].eq_ignore_ascii_case(".exe") => &name[..i],
         _ => name,
-    };
-    if stem.is_empty() { name.to_string() } else { stem.to_string() }
+    }
 }
 
 /// The worker loop: returns when the capture loop is gone.

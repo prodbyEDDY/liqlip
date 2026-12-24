@@ -1596,7 +1596,7 @@ export interface ImportReport { imported: number; skipped: number; folders: numb
 | `shots_hud_hide` | → `()` | screenshot · qao (W6-B) |
 | `shots_pending` | → `ShotAdded[]` (страница QAO подписалась: `shot:added`, пришедшие раньше; дальше — событием) — INT-5 | screenshot · qao |
 | `shot_status` | → `ShotStatus` | screenshot · status (W6-B) |
-| `open_windows_settings` | `page: WindowsSettingsPage` → `()` (`keyboard` = `ms-settings:easeofaccess-keyboard`) | screenshot · status (W6-B) |
+| `open_windows_settings` | `page: WindowsSettingsPage` → `()` (`keyboard` = `ms-settings:devices-keyboard`, до 24H2 с обновлением августа 2025 — `ms-settings:easeofaccess-keyboard`) | screenshot · status (W6-B) |
 | `dictation_state` | → `DictationState` — Current phase (the overlay and settings ask on load) | dictation · session (v1.2) |
 | `dictation_toggle` | → `()` — Start / stop, as a toggle trigger does | dictation · session (v1.2) |
 | `dictation_cancel` | → `()` — Drop the current dictation | dictation · session (v1.2) |
@@ -4174,7 +4174,7 @@ screenshot: {
 | `shots_hud_layout` | `{ height: number }` → `()` |
 | `shots_hud_hide` | → `()` |
 | `shot_status` | → `ShotStatus` |
-| `open_windows_settings` | `page: 'keyboard'` → `()` (`ms-settings:easeofaccess-keyboard`) |
+| `open_windows_settings` | `page: 'keyboard'` → `()` (`ms-settings:devices-keyboard`, до 24H2 с обновлением августа 2025 — `ms-settings:easeofaccess-keyboard`) |
 | `shots_pending` | → `ShotAdded[]` — INT-5: страница QAO подписалась; пришедшие раньше `shot:added` |
 | `shot_temp_copy` | `name` → `()` — INT-5: временный файл карточки «не в истории» в буфер |
 | `shot_temp_save_as` | `name` → `string \| null` — INT-5: «Сохранить как…» для него |
@@ -4315,7 +4315,7 @@ opener) из JS не вызывает ни одна страница — их з
   `hotkeys.shot*`; только чтение, ждёт регистратор ≤ 2 с (команда `async`). Во время записи сочетания (все
   хоткеи приостановлены) движок считает все слоты «не активны» — `taken`; окно настроек в это время статус не
   спрашивает.
-- `open_windows_settings('keyboard')` → `ms-settings:easeofaccess-keyboard` (learn.microsoft.com «Launch Windows
+- `open_windows_settings('keyboard')` → `ms-settings:devices-keyboard`, до 24H2 с обновлением августа 2025 — `ms-settings:easeofaccess-keyboard` (learn.microsoft.com «Launch Windows
   Settings», Ease of access → Keyboard) через Rust API `tauri-plugin-opener` (`open_url` → `ShellExecuteExW`;
   JS-область разрешений к Rust API не относится).
 

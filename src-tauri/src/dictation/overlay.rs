@@ -162,6 +162,8 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
         .skip_taskbar(true)
         .resizable(false)
         .focusable(false)
+        // Built while the user is in another window: WebView2 must not take the focus on creation.
+        .focused(false)
         .visible(false)
         .inner_size(SIZE.0, SIZE.1)
         .theme(w::native_theme(app))
