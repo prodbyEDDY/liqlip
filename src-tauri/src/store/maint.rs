@@ -26,6 +26,8 @@ pub(crate) enum Wake {
     Inserted,
     /// `settings.storage` changed: retention now.
     Settings,
+    /// A soft delete or undo token was created: arm the 30 s purge timer until clear.
+    Purge,
 }
 
 pub(crate) fn start(app: &AppHandle) {
@@ -94,6 +96,7 @@ fn tick(store: &Store) {
 }
 
 fn hourly(app: &AppHandle, store: &Store) {
+    tick(store);
     retention(app, store);
     if let Err(e) = store.lock().execute_batch("PRAGMA optimize;") {
         logx::warn("store", &format!("optimize: {e}"));
@@ -125,17 +128,23 @@ fn run(app: &AppHandle, rx: &mpsc::Receiver<Wake>) {
     }
     let mut last_retention = Instant::now();
     let mut pending: Option<Instant> = None;
-    let mut next_tick = Instant::now() + PURGE_EVERY;
+    // Only arm the 30 s purge timer while soft-deleted rows or live undo tokens exist:
+    // idle background stays at 1 wakeup/hour (0 SQLite write transactions) instead of 120/hour.
+    let mut next_tick: Option<Instant> = store.has_pending_purge().then(|| Instant::now() + PURGE_EVERY);
     let mut next_hour = Instant::now() + HOURLY;
     loop {
         let now = Instant::now();
-        let deadline = [Some(next_tick), Some(next_hour), pending].into_iter().flatten().min().unwrap_or(next_tick);
+        let deadline = [next_tick, Some(next_hour), pending].into_iter().flatten().min().unwrap_or(next_hour);
         match rx.recv_timeout(deadline.saturating_duration_since(now)) {
             Ok(Wake::Inserted) => {
                 let at = (last_retention + AFTER_INSERT_GAP).max(Instant::now());
                 pending = Some(pending.map_or(at, |p| p.min(at)));
             }
             Ok(Wake::Settings) => pending = Some(Instant::now()),
+            Ok(Wake::Purge) => {
+                let at = Instant::now() + PURGE_EVERY;
+                next_tick = Some(next_tick.map_or(at, |t| t.min(at)));
+            }
             Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => return,
         }
@@ -145,13 +154,14 @@ fn run(app: &AppHandle, rx: &mpsc::Receiver<Wake>) {
             retention(app, &store);
             last_retention = Instant::now();
         }
-        if next_tick <= now {
+        if next_tick.is_some_and(|t| t <= now) {
             tick(&store);
-            next_tick = now + PURGE_EVERY;
+            next_tick = store.has_pending_purge().then(|| Instant::now() + PURGE_EVERY);
         }
         if next_hour <= now {
             hourly(app, &store);
             last_retention = Instant::now();
+            next_tick = store.has_pending_purge().then(|| Instant::now() + PURGE_EVERY);
             next_hour = now + HOURLY;
         }
     }

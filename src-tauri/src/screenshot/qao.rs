@@ -338,18 +338,42 @@ fn watch(app: &AppHandle, h: isize) {
         return;
     }
     let app2 = app.clone();
-    clickthrough::watch(app, h, move |rect| {
-        with(&app2, |st| {
+    clickthrough::watch(app, h, move |rect, cursor| {
+        let height = with(&app2, |st| {
             let visible = st.phase == Phase::Built && st.height > 0.0 && !st.suspended;
             st.watched = visible;
-            visible.then(|| card_zones(rect, st.height))
+            visible.then_some(st.height)
         })
-        .flatten()
+        .flatten();
+        let Some(height) = height else { return clickthrough::Hit::Gone };
+        let Some(c) = cursor else { return clickthrough::Hit::Pass };
+        if !rect.contains(c) {
+            return clickthrough::Hit::Pass;
+        }
+        if card_zone_contains(rect, height, c) {
+            clickthrough::Hit::Take
+        } else {
+            clickthrough::Hit::Pass
+        }
     });
+}
+
+/// Zero-allocation hit test equivalent to `card_zones(rect, height).iter().any(|r| r.contains(c))`.
+fn card_zone_contains(rect: PxRect, height: f64, c: (i32, i32)) -> bool {
+    let scale = f64::from(rect.w) / QAO_WIDTH;
+    let inner = clickthrough::inset(rect, w::px(BLEED, scale));
+    if !inner.contains(c) {
+        return false;
+    }
+    let n = ((height - 2.0 * BLEED + GAP) / (CARD_H + GAP)).round().max(1.0) as i32;
+    let gap = w::px(GAP, scale);
+    let card = ((inner.h - gap * (n - 1)) / n).max(0);
+    (0..n).any(|i| PxRect { y: inner.y + inner.h - card - i * (card + gap), h: card, ..inner }.contains(c))
 }
 
 /// The cards inside the window `rect` for the page's stack `height` (logical px): the number of
 /// cards follows from the height; on a short work area they share what the window has.
+#[cfg(test)]
 fn card_zones(rect: PxRect, height: f64) -> Vec<PxRect> {
     let scale = f64::from(rect.w) / QAO_WIDTH;
     let inner = clickthrough::inset(rect, w::px(BLEED, scale));

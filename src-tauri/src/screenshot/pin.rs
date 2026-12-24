@@ -157,15 +157,32 @@ fn open_now(app: &AppHandle, id: i64) -> Result<(), String> {
 /// is the active window all of it takes the mouse: its menu may open over the margin.
 fn watch(app: &AppHandle, h: isize, label: String) {
     let app2 = app.clone();
-    clickthrough::watch(app, h, move |rect| {
-        if !with(&app2, |st| st.pins.iter().any(|p| p.label == label))? {
-            return None; // closed
+    let mut cached_scale: Option<(PxRect, f64)> = None;
+    clickthrough::watch(app, h, move |rect, cursor| {
+        if with(&app2, |st| st.pins.iter().any(|p| p.label == label)) != Some(true) {
+            return clickthrough::Hit::Gone; // closed
+        }
+        let Some(c) = cursor else { return clickthrough::Hit::Pass };
+        // Outside the window rect: never hits the pin; skip foreground & DPI lookups completely.
+        if !rect.contains(c) {
+            return clickthrough::Hit::Pass;
         }
         if clickthrough::is_foreground(h) {
-            return Some(vec![rect]);
+            return clickthrough::Hit::Take;
         }
-        let scale = app2.get_webview_window(&label).and_then(|win| win.scale_factor().ok()).unwrap_or(1.0);
-        Some(vec![clickthrough::inset(rect, w::px(BLEED, scale))])
+        let scale = match cached_scale {
+            Some((r, s)) if r == rect => s,
+            _ => {
+                let s = app2.get_webview_window(&label).and_then(|win| win.scale_factor().ok()).unwrap_or(1.0);
+                cached_scale = Some((rect, s));
+                s
+            }
+        };
+        if clickthrough::inset(rect, w::px(BLEED, scale)).contains(c) {
+            clickthrough::Hit::Take
+        } else {
+            clickthrough::Hit::Pass
+        }
     });
 }
 

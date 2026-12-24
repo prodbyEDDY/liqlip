@@ -39,9 +39,7 @@ pub(crate) trait Sink {
 /// Pacing of the loop.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Timing {
-    /// Queue empty / OCR off: sleep until woken, at most this long.
-    pub idle: Duration,
-    /// No engine (no language): re-check this often.
+    /// No engine (no language): re-check this often while jobs are pending.
     pub recheck: Duration,
     /// Database error: retry after this.
     pub retry: Duration,
@@ -52,7 +50,6 @@ pub(crate) struct Timing {
 }
 
 pub(crate) const TIMING: Timing = Timing {
-    idle: Duration::from_secs(300),
     recheck: Duration::from_secs(60),
     retry: Duration::from_secs(5),
     batch: Duration::from_millis(400),
@@ -200,6 +197,14 @@ impl Control {
         self.st.lock().epoch
     }
 
+    /// Sleep until a wake-up newer than `since` or a stop (zero idle wakeups).
+    fn wait_idle(&self, since: u64) {
+        let mut st = self.st.lock();
+        while st.wake == since && !st.stop {
+            self.cv.wait(&mut st);
+        }
+    }
+
     /// Sleep until a wake-up newer than `since`, a stop, or `timeout`.
     fn wait(&self, since: u64, timeout: Duration) {
         let deadline = Instant::now() + timeout;
@@ -283,7 +288,7 @@ where
             // OCR off: the queue stops; recognised text stays in the database.
             batch.flush(sink);
             engine = None;
-            ctl.wait(snap.wake, t.idle);
+            ctl.wait_idle(snap.wake);
             continue;
         }
         if ctl.take_catch_up() {
@@ -299,14 +304,14 @@ where
         let job = match store.ocr_next() {
             Ok(Some(job)) => job,
             Ok(None) => {
-                // Idle: release the engine (its language data) until the next image.
+                // Idle: release the engine (its language data) until the next image / wake.
                 engine = None;
                 batch.flush(sink);
                 if let Some(p) = ctl.finish_reindex() {
                     logx::warn("ocr", &format!("reindex finished ({} images)", p.total));
                     sink.progress(p);
                 }
-                ctl.wait(snap.wake, t.idle);
+                ctl.wait_idle(snap.wake);
                 continue;
             }
             Err(e) => {
@@ -457,7 +462,6 @@ pub(crate) mod tests {
     }
 
     const FAST: Timing = Timing {
-        idle: Duration::from_millis(50),
         recheck: Duration::from_millis(50),
         retry: Duration::from_millis(20),
         batch: Duration::from_millis(0),

@@ -22,6 +22,9 @@ use tauri::AppHandle;
 const TICK_FAR: u64 = 250;
 const TICK_NEAR: u64 = 60;
 const TICK_OPEN: u64 = 30;
+/// Display topology / taskbar / DPI check cadence: once per second instead of every 30 ms
+/// avoids 33×/s redundant Win32 display queries while the shelf is open.
+const DISPLAY_CHECK_EVERY: Duration = Duration::from_secs(1);
 /// A click outside closes shortly after its release — the clicked app has activated by then
 /// (focus is not handed back over it), and a tray-icon click (its own toggle, delivered on
 /// the release) is handled first — or after CLICK_HOLD if the button stays down.
@@ -41,8 +44,8 @@ fn run(app: &AppHandle) {
     let mut hover = HoverTracker::default();
     let mut clicks = ClickTracker::default();
     let (mut seen_open, mut seen_disarm) = (u64::MAX, 0u64);
-    // Display signature + the dock window it was taken for.
-    let mut sig: Option<([i32; 14], Rect)> = None;
+    // Display signature + the dock window it was taken for + last check instant.
+    let mut sig: Option<([i32; 14], Rect, Instant)> = None;
     // (pressed at, released at) of a click outside that has not closed the shelf yet.
     let mut pending_click: Option<(Instant, Option<Instant>)> = None;
     let mut redock_sent_for: Option<Rect> = None;
@@ -67,13 +70,20 @@ fn run(app: &AppHandle) {
         }
 
         // Monitor plugged / unplugged, resolution, scale or taskbar changed → re-dock live.
-        let now_sig = win::display_signature(&dock.screen);
-        match sig {
-            Some((old, w)) if w == dock.window && old != now_sig => {
-                sig = Some((now_sig, dock.window));
-                dispatch(app, Event::Redock);
+        let need_sig = match sig {
+            Some((_, w, at)) => w != dock.window || at.elapsed() >= DISPLAY_CHECK_EVERY,
+            None => true,
+        };
+        if need_sig {
+            let now_sig = win::display_signature(&dock.screen);
+            let now_t = Instant::now();
+            match sig {
+                Some((old, w, _)) if w == dock.window && old != now_sig => {
+                    sig = Some((now_sig, dock.window, now_t));
+                    dispatch(app, Event::Redock);
+                }
+                _ => sig = Some((now_sig, dock.window, now_t)),
             }
-            _ => sig = Some((now_sig, dock.window)),
         }
 
         let mut tick = TICK_FAR;

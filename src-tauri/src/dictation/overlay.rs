@@ -297,14 +297,18 @@ fn reconcile(app: &AppHandle) {
             }
             return;
         }
+        let was_visible = native::is_visible(h);
         let top = settings::get(&app2).dictation.overlay == DictationOverlayPosition::Top;
         dock(&win, h, monitor, top);
         native::enforce_styles(h);
         // Also puts it back above a window that became topmost after it.
         w::show_no_activate(h);
-        // A DPI change of a hidden window is delivered when it is shown and may resize it.
-        dock(&win, h, monitor, top);
-        native::enforce_styles(h);
+        // A DPI change of a hidden window is delivered when it is shown and may resize it;
+        // once already visible, a second dock + child enumeration every 500 ms is redundant.
+        if !was_visible {
+            dock(&win, h, monitor, top);
+            native::enforce_styles(h);
+        }
     });
     if let Err(e) = posted {
         logx::warn("dictation", &format!("overlay: {e}"));
@@ -462,8 +466,33 @@ mod native {
             }
             let _ = GetDpiForMonitor(m, MDT_EFFECTIVE_DPI, &mut dpi, &mut dpi_y);
         }
-        let bar = |edge| auto_hide_bar(info.rcMonitor, edge);
-        Some(Screen { work: to_px(info.rcWork), full: to_px(info.rcMonitor), bars: (bar(ABE_TOP), bar(ABE_BOTTOM)), dpi })
+        let work = to_px(info.rcWork);
+        let full = to_px(info.rcMonitor);
+        let bars = cached_auto_hide_bars(monitor, full, work, info.rcMonitor);
+        Some(Screen { work, full, bars, dpi })
+    }
+
+    /// Cache `SHAppBarMessage(ABM_GETAUTOHIDEBAREX)` results per `(monitor, full, work)` for 5 s:
+    /// `SHAppBarMessage` is a synchronous cross-process RPC to Explorer and `reconcile` runs on
+    /// the main UI thread every 500 ms while the dictation overlay is visible.
+    fn cached_auto_hide_bars(monitor: isize, full: PxRect, work: PxRect, rc_monitor: RECT) -> (i32, i32) {
+        use std::sync::Mutex;
+        use std::time::{Duration, Instant};
+        type Entry = (isize, PxRect, PxRect, (i32, i32), Instant);
+        static CACHE: Mutex<Option<Entry>> = Mutex::new(None);
+        const TTL: Duration = Duration::from_secs(5);
+        if let Ok(guard) = CACHE.lock() {
+            if let Some((m, f, w, bars, at)) = *guard {
+                if m == monitor && f == full && w == work && at.elapsed() < TTL {
+                    return bars;
+                }
+            }
+        }
+        let bars = (auto_hide_bar(rc_monitor, ABE_TOP), auto_hide_bar(rc_monitor, ABE_BOTTOM));
+        if let Ok(mut guard) = CACHE.lock() {
+            *guard = Some((monitor, full, work, bars, Instant::now()));
+        }
+        bars
     }
 
     /// Thickness of the auto-hidden bar at an edge of a monitor, 0 without one ("You must specify
