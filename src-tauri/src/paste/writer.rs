@@ -35,6 +35,8 @@ pub enum Fmt {
     Dib,
     HDrop,
     Registered(&'static str),
+    /// A format id as the clipboard reported it (`keep.rs` puts a saved clipboard back).
+    Id(u32),
 }
 
 /// One encoded format. `required`: the write fails if this one could not be placed (the
@@ -319,7 +321,19 @@ pub const OPEN_BACKOFF_MS: [u64; 11] = [0, 5, 10, 20, 30, 40, 50, 60, 80, 100, 1
 /// (up to ≈ 0.5 s of retries) — call from a worker / `spawn_blocking`.
 #[cfg(windows)]
 pub fn write(entries: &[Entry]) -> Result<(), WriteError> {
-    win::write(entries)
+    win::write(entries, &|| true).map(|_| ())
+}
+
+/// [`write`], but only if `still` holds once the clipboard is open and nobody can change it any
+/// more. `Ok(false)` = left as it was. No entries = an empty clipboard.
+#[cfg(windows)]
+pub fn write_if(entries: &[Entry], still: &dyn Fn() -> bool) -> Result<bool, WriteError> {
+    win::write(entries, still)
+}
+
+#[cfg(not(windows))]
+pub fn write_if(_entries: &[Entry], _still: &dyn Fn() -> bool) -> Result<bool, WriteError> {
+    Err(WriteError::Failed("clipboard writing is Windows-only".into()))
 }
 
 #[cfg(not(windows))]
@@ -405,6 +419,7 @@ mod win {
             Fmt::UnicodeText => CF_UNICODETEXT.0 as u32,
             Fmt::Dib => CF_DIB.0 as u32,
             Fmt::HDrop => CF_HDROP.0 as u32,
+            Fmt::Id(id) => *id,
             Fmt::Registered(name) => {
                 let wide: Vec<u16> = name.encode_utf16().chain(std::iter::once(0)).collect();
                 // SAFETY: NUL-terminated UTF-16 name; returns 0 on failure.
@@ -424,7 +439,7 @@ mod win {
         }
     }
 
-    pub fn write(entries: &[Entry]) -> Result<(), WriteError> {
+    pub fn write(entries: &[Entry], still: &dyn Fn() -> bool) -> Result<bool, WriteError> {
         let owner = owner_hwnd().ok_or_else(|| WriteError::Failed("clipboard owner window unavailable".into()))?;
         // Allocate (and register formats) before opening, so the clipboard stays open only for
         // the transaction itself (CLAUDE.md hard rule 4).
@@ -455,6 +470,9 @@ mod win {
             return Err(WriteError::Busy); // `blocks` drop → every HGLOBAL freed
         }
         let guard = OpenGuard;
+        if !still() {
+            return Ok(false);
+        }
         // SAFETY: the clipboard is open by this thread (guard closes it).
         if unsafe { EmptyClipboard() }.is_err() {
             drop(guard);
@@ -475,7 +493,7 @@ mod win {
         if missing_required {
             return Err(WriteError::Failed("SetClipboardData rejected a required format".into()));
         }
-        Ok(())
+        Ok(true)
     }
 
     static OWNER: OnceLock<Option<isize>> = OnceLock::new();

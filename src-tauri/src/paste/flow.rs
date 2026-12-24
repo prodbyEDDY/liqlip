@@ -147,7 +147,7 @@ fn outcome(result: PasteResult, reason: Option<PasteReason>) -> PasteOutcome {
 
 /// Why the input step did not deliver.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Miss {
+pub(super) enum Miss {
     FocusLost,
     Blocked,
 }
@@ -169,11 +169,17 @@ impl<F: FnMut()> Drop for OnDrop<F> {
     }
 }
 
+/// One paste at a time in the whole process: held for a shelf paste and for the insertion of a
+/// dictated text (`dictation.rs`).
+pub fn serial() -> parking_lot::MutexGuard<'static, ()> {
+    static LOCK: parking_lot::Mutex<()> = parking_lot::Mutex::new(());
+    LOCK.lock()
+}
+
 /// Run a paste. Serialized process-wide (a second paste waits for the first). Blocking:
 /// call from a worker / `spawn_blocking`.
 pub fn run(app: &AppHandle, job: Job<'_>) -> RunResult {
-    static LOCK: parking_lot::Mutex<()> = parking_lot::Mutex::new(());
-    let _serial = LOCK.lock();
+    let _serial = serial();
     let route = route_for(job.target.as_ref());
     let steps = plan(job.origin, route, job.close_on_copy);
     let started = Instant::now();
@@ -291,7 +297,7 @@ fn bring_to_front(hwnd: isize) -> bool {
 }
 
 /// Foreground re-check → release held modifiers → chord → restore them, one SendInput batch.
-fn inject(hwnd: isize, chord: PasteChord) -> Result<(), Miss> {
+pub(super) fn inject(hwnd: isize, chord: PasteChord) -> Result<(), Miss> {
     #[cfg(windows)]
     {
         if focus::foreground() != hwnd {
