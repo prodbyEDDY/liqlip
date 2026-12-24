@@ -54,6 +54,7 @@ Identifier `com.liqlip.app`; data in `%APPDATA%\com.liqlip.app\`.
 - `pnpm check` — svelte-check (must be 0 errors, 0 warnings).
 - `pnpm test` — node:test suite (`node --test "tests/*.test.mjs"`), incl. the contract guard
   (§9.6 ≡ `lib.rs` ≡ `commands.ts` ≡ mock; `model.rs` ≡ `types.ts` field by field).
+- `pnpm site` — the website into `site/dist/` (no app code is touched; `site/README.md`).
 - `pnpm build` — svelte-check + vite build (the only thing that resolves icon imports).
 - `cargo check --manifest-path src-tauri/Cargo.toml` — Rust gate (the app must not be running).
 - `cargo test --manifest-path src-tauri/Cargo.toml` — works in this crate (W0, 2026-11-26): put
@@ -139,4 +140,5 @@ Liquid Tools after the W1 design review) and the audit [`docs/design-audit.md`](
 | Capture overlay / QAO / pins | `src/windows/capture/` · `src/windows/shots/` · `src/windows/pin/` | ARCHITECTURE §18.7–18.8 |
 | Dictation | `src-tauri/src/dictation/` · `src/windows/dictation/` · `src/windows/settings/dictation/` | docs/dictation.md |
 | Design tokens | `src/app.css` | `docs/design-system.md` |
+| Website (EN + RU, SEO, llms.txt) | `site/` | `site/README.md` |
 | Tests | `tests/*.test.mjs` | ARCHITECTURE §12 |

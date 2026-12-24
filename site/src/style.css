@@ -1,0 +1,841 @@
+/* The site of Liqlip. The look is the app's (docs/design-system.md): monochrome, squircle surfaces,
+   capsule controls, separation by tone and elevation, no borders. The page is paper with black liquid
+   in it. Colours are light-dark() pairs, so `.ink` turns a section over by its colour scheme alone. */
+@font-face {
+  font-family: Inter;
+  src: url("inter-latin.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2190-2193, U+2212, U+2215;
+}
+@font-face {
+  font-family: Inter;
+  src: url("inter-cyrillic.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("mono-latin.woff2") format("woff2");
+  font-weight: 100 800;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: light;
+  --bg: #ffffff;
+  --raised: light-dark(#ffffff, #262626);
+  --tile: light-dark(#f3f3f2, #1b1b1b);
+  --ink: light-dark(#171717, #f5f5f5);
+  --ink-2: light-dark(#4f4f4f, #c4c4c4);
+  --ink-3: light-dark(#6a6a6a, #9c9c9c);
+  --track: color-mix(in srgb, var(--ink) 8%, transparent);
+  --hover: color-mix(in srgb, var(--ink) 13%, transparent);
+  --shadow: 0 2px 8px rgb(0 0 0 / 0.08), 0 24px 64px rgb(0 0 0 / 0.22);
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --gutter: max(20px, 5vw);
+}
+.ink {
+  --bg: #171717;
+  color-scheme: dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+  }
+  /* At night the paper is charcoal and the liquid stays black. */
+  body {
+    --bg: #1c1c1c;
+    --raised: #2a2a2a;
+    --tile: #282828;
+  }
+  .ink {
+    --bg: #000000;
+    --raised: #1b1b1b;
+    --tile: #1b1b1b;
+  }
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  min-width: 0;
+}
+html {
+  -webkit-text-size-adjust: 100%;
+}
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 400 17px/1.6 Inter, system-ui, "Segoe UI", sans-serif;
+  -webkit-font-smoothing: antialiased;
+  overflow-x: clip;
+}
+img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+h1,
+h2,
+h3,
+p,
+ul,
+figure {
+  margin: 0;
+}
+h1,
+h2 {
+  font-weight: 640;
+  letter-spacing: -0.042em;
+  line-height: 1.02;
+  text-wrap: balance;
+}
+h1 {
+  font-size: clamp(42px, 6.6vw, 96px);
+}
+h2 {
+  font-size: clamp(34px, 5vw, 64px);
+}
+h3 {
+  font-size: 20px;
+  font-weight: 620;
+  letter-spacing: -0.015em;
+  line-height: 1.3;
+}
+p {
+  text-wrap: pretty;
+}
+a {
+  color: inherit;
+  text-decoration-color: var(--ink-3);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+a:hover {
+  text-decoration-color: currentColor;
+}
+:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 3px;
+}
+kbd {
+  display: inline-block;
+  padding: 0 9px;
+  border-radius: 999px;
+  background: var(--track);
+  font: 500 0.82em/1.75 "JetBrains Mono", ui-monospace, Consolas, monospace;
+  white-space: nowrap;
+}
+.lead {
+  color: var(--ink-2);
+  font-size: clamp(18px, 1.6vw, 22px);
+  line-height: 1.5;
+}
+.note {
+  color: var(--ink-3);
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 52px;
+  padding: 0 28px;
+  border-radius: 999px;
+  background: var(--track);
+  font-weight: 600;
+  text-decoration: none;
+  transition: background-color 120ms ease, scale 120ms var(--ease-out);
+}
+.button:hover {
+  background: var(--hover);
+}
+.button:active {
+  scale: 0.97;
+}
+.button.main {
+  background: var(--ink);
+  color: var(--bg);
+}
+.button.main:hover {
+  background: color-mix(in srgb, var(--ink) 86%, var(--bg));
+}
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+/* ── Frame ── */
+.skip {
+  position: absolute;
+  left: -999px;
+}
+.skip:focus {
+  left: 16px;
+  top: 16px;
+  z-index: 9;
+  padding: 10px 18px;
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--bg);
+}
+.top {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 1400px;
+  margin: 0 auto;
+  padding: 16px var(--gutter);
+  font-size: 15px;
+  font-weight: 500;
+}
+.top a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 999px;
+  text-decoration: none;
+}
+.top a:hover {
+  background: var(--track);
+}
+.top .home {
+  gap: 9px;
+  margin: 0 auto 0 -14px;
+  font-size: 18px;
+  font-weight: 640;
+  letter-spacing: -0.02em;
+}
+.top .home svg {
+  width: 30px;
+  height: 30px;
+}
+.section {
+  position: relative;
+  background: var(--bg);
+  color: var(--ink);
+}
+.in {
+  max-width: 1400px;
+  margin: 0 auto;
+  padding: clamp(64px, 7.5vw, 112px) var(--gutter);
+}
+/* The liquid's surface: the next section's colour rising into this one. */
+.wave {
+  display: block;
+  width: 100%;
+  height: clamp(90px, 12vw, 160px);
+  margin-bottom: -1px;
+  color: #171717;
+}
+.wave.up {
+  color: #ffffff;
+  background: #171717;
+}
+@media (prefers-color-scheme: dark) {
+  .wave {
+    color: #000000;
+  }
+  .wave.up {
+    color: #1c1c1c;
+    background: #000000;
+  }
+}
+
+/* ── Hero ── */
+.hero {
+  overflow: hidden;
+}
+.hero-text {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 20px;
+  padding: clamp(28px, 2.6vw, 48px) var(--gutter) clamp(32px, 2.6vw, 44px);
+  text-align: center;
+}
+.hero-text h1 {
+  max-width: 12em;
+}
+.hero-text .lead {
+  max-width: 40em;
+  text-wrap: balance;
+}
+.hero-text .buttons {
+  justify-content: center;
+}
+.sea {
+  position: relative;
+}
+.sea .wave {
+  position: absolute;
+  inset: auto 0 clamp(90px, 9vw, 130px);
+}
+.sea::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: clamp(90px, 9vw, 130px);
+  background: #171717;
+}
+@media (prefers-color-scheme: dark) {
+  .sea::after {
+    background: #000000;
+  }
+}
+.float {
+  position: relative;
+  z-index: 1;
+  width: min(760px, 100% - 2 * var(--gutter));
+  margin: 0 auto;
+  padding-bottom: clamp(40px, 5vw, 72px);
+  will-change: transform;
+}
+.app {
+  position: relative;
+  height: 300px;
+  padding: 0 28px;
+  border-radius: 28px;
+  corner-shape: squircle;
+  background: var(--raised);
+  box-shadow: var(--shadow);
+}
+.app header {
+  display: flex;
+  align-items: center;
+  height: 60px;
+  color: var(--ink-3);
+  font-size: 14px;
+  font-weight: 500;
+}
+.typed {
+  font-size: clamp(18px, 2.3vw, 23px);
+  line-height: 1.5;
+  letter-spacing: -0.012em;
+}
+.caret {
+  display: inline-block;
+  width: 2px;
+  height: 1.15em;
+  margin-left: 2px;
+  vertical-align: -0.2em;
+  background: var(--ink);
+}
+.key {
+  position: absolute;
+  right: 20px;
+  bottom: 22px;
+  display: grid;
+  place-content: center;
+  width: 78px;
+  height: 60px;
+  padding: 0;
+  border: 0;
+  border-radius: 16px;
+  corner-shape: squircle;
+  background: var(--tile);
+  box-shadow: 0 5px 0 color-mix(in srgb, var(--ink) 20%, var(--raised));
+  color: var(--ink);
+  font: 600 15px/1.2 Inter, system-ui, sans-serif;
+  cursor: pointer;
+  transition: transform 120ms var(--ease-out), box-shadow 120ms var(--ease-out);
+}
+.key small {
+  color: var(--ink-3);
+  font-size: 12px;
+  font-weight: 500;
+}
+.key.down,
+.key:active {
+  transform: translateY(4px);
+  box-shadow: 0 1px 0 color-mix(in srgb, var(--ink) 20%, var(--raised));
+}
+.key.down {
+  background: var(--ink);
+  color: var(--bg);
+}
+.key.down small {
+  color: inherit;
+}
+
+/* The app's dictation capsule: the markup and the styles of src/windows/dictation/Dictation.svelte. */
+.capsule {
+  --body: light-dark(#222222, #313131);
+  position: absolute;
+  left: 50%;
+  bottom: 28px;
+  width: 400px;
+  height: 44px;
+  margin-left: -200px;
+  color: #ffffff;
+  pointer-events: none;
+}
+.capsule .halo {
+  position: absolute;
+  inset: -24px;
+  width: 448px;
+  height: 92px;
+  color: light-dark(#222222, #ffffff);
+}
+.capsule .half {
+  position: absolute;
+  top: -28px;
+  bottom: -28px;
+  width: 240px;
+  overflow: hidden;
+}
+.capsule .half.l {
+  left: -40px;
+}
+.capsule .half.r {
+  left: 200px;
+}
+.capsule .pill {
+  position: absolute;
+  top: 28px;
+  width: 400px;
+  height: 44px;
+  border-radius: 999px;
+  background: var(--body);
+  box-shadow: 0 2px 6px rgb(0 0 0 / 0.06), 0 8px 20px rgb(0 0 0 / 0.12);
+}
+.capsule .l .pill {
+  left: 40px;
+}
+.capsule .r .pill {
+  left: -200px;
+}
+.capsule .rim {
+  position: absolute;
+  inset: 0;
+  width: 400px;
+  height: 44px;
+}
+.capsule .text {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 360px;
+  height: 44px;
+  overflow: hidden;
+  color: color-mix(in srgb, #ffffff 88%, var(--body));
+  font-size: 14px;
+  font-weight: 450;
+  line-height: 44px;
+}
+.capsule .start {
+  position: absolute;
+  inset: 0 0 0 14px;
+  overflow: hidden;
+}
+.capsule .line {
+  position: absolute;
+  left: 4px;
+  top: 0;
+  white-space: pre;
+}
+.capsule .veil {
+  position: absolute;
+  top: 10px;
+  bottom: 10px;
+  width: 26px;
+  opacity: 0;
+}
+.capsule .veil.s {
+  left: 0;
+  background: linear-gradient(to right, var(--body), transparent);
+}
+.capsule .veil.e {
+  right: 0;
+  background: linear-gradient(to left, var(--body), transparent);
+}
+.capsule .beam {
+  position: absolute;
+  left: -396px;
+  top: 10px;
+  bottom: 10px;
+  width: 1138px;
+  opacity: 0;
+  background: linear-gradient(
+    to right,
+    color-mix(in srgb, var(--body) 52%, transparent) calc(50% - 110px),
+    transparent calc(50% - 24px),
+    transparent calc(50% + 24px),
+    color-mix(in srgb, var(--body) 52%, transparent) calc(50% + 110px)
+  );
+}
+.capsule .disc {
+  position: absolute;
+  right: 8px;
+  top: 8px;
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.13);
+}
+.capsule .disc canvas {
+  display: block;
+  width: 28px;
+  height: 28px;
+}
+.capsule .clip {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+.capsule .check {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+}
+.capsule .check path {
+  stroke-dasharray: 1;
+}
+.nojs .capsule {
+  display: none;
+}
+
+/* ── The size of the model ── */
+.size {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: clamp(40px, 6vw, 96px);
+  align-items: end;
+  margin-top: clamp(48px, 6vw, 88px);
+}
+.scale {
+  position: relative;
+  aspect-ratio: 1;
+  border-radius: 14%;
+  corner-shape: squircle;
+  background: #2b2b2b;
+  color: #f5f5f5;
+}
+@media (prefers-color-scheme: dark) {
+  .scale {
+    background: #222222;
+  }
+}
+/* 39 MB in 668 MB by area: √(39 / 668) = 24.2 % of the side. */
+.scale i {
+  position: absolute;
+  left: 6%;
+  bottom: 6%;
+  width: 24.2%;
+  aspect-ratio: 1;
+  border-radius: 22%;
+  corner-shape: squircle;
+  background: #f5f5f5;
+}
+.scale p {
+  position: absolute;
+  line-height: 1.3;
+}
+.scale b {
+  display: block;
+  font-size: clamp(26px, 3.6vw, 48px);
+  font-weight: 640;
+  letter-spacing: -0.035em;
+  line-height: 1.1;
+}
+.scale .big {
+  top: 7%;
+  left: 7%;
+  color: #9c9c9c;
+}
+.scale .small {
+  left: 34%;
+  bottom: 6%;
+}
+.pairs {
+  display: grid;
+  gap: 26px;
+}
+.pairs h3 {
+  margin-bottom: 10px;
+  font-size: 16px;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+.bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 30px;
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.bar::before {
+  content: "";
+  flex: 0 1 calc(var(--w) * 1%);
+  min-width: 6px;
+  height: 22px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ink) 26%, var(--bg));
+}
+.bar.us::before {
+  background: var(--ink);
+}
+.bar.us {
+  font-weight: 620;
+}
+.after {
+  margin-top: 40px;
+  max-width: 62em;
+}
+
+/* ── Points ── */
+.head {
+  display: grid;
+  gap: 24px;
+  max-width: 60em;
+}
+.head .lead {
+  max-width: 40em;
+}
+.points {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+  gap: 36px clamp(28px, 4vw, 64px);
+  margin-top: clamp(40px, 5vw, 72px);
+}
+.points p {
+  margin-top: 8px;
+  color: var(--ink-2);
+}
+.shot {
+  margin-top: clamp(40px, 5vw, 72px);
+}
+.shot img {
+  width: 100%;
+}
+.duo {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  gap: clamp(36px, 5vw, 88px);
+  align-items: center;
+}
+.duo + .duo {
+  margin-top: clamp(80px, 10vw, 150px);
+}
+.duo.flip {
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+}
+.duo.flip > figure {
+  order: -1;
+}
+.duo h2 {
+  font-size: clamp(32px, 4vw, 52px);
+}
+.duo ul {
+  margin-top: 28px;
+}
+ul.plain {
+  display: grid;
+  gap: 12px;
+  padding: 0;
+  list-style: none;
+  color: var(--ink-2);
+}
+
+/* ── Tables ── */
+.scroll {
+  margin-top: clamp(32px, 4vw, 56px);
+  overflow-x: auto;
+}
+table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 15px;
+  line-height: 1.45;
+}
+th,
+td {
+  padding: 15px 18px;
+  text-align: left;
+  vertical-align: top;
+}
+thead th {
+  font-size: 16px;
+  font-weight: 620;
+}
+tbody th {
+  color: var(--ink-3);
+  font-weight: 500;
+}
+tbody tr:nth-child(odd) :is(th, td) {
+  background: color-mix(in srgb, var(--ink) 4%, transparent);
+}
+tbody tr :is(th, td):first-child {
+  border-radius: 14px 0 0 14px;
+}
+tbody tr :is(th, td):last-child {
+  border-radius: 0 14px 14px 0;
+}
+table :is(th, td).us {
+  color: var(--ink);
+  font-weight: 600;
+}
+table.mid {
+  min-width: 620px;
+}
+table.wide {
+  min-width: 980px;
+}
+
+/* ── Questions ── */
+.faq {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
+  gap: 40px clamp(36px, 6vw, 96px);
+  margin-top: clamp(40px, 5vw, 72px);
+}
+.faq p {
+  margin-top: 8px;
+  color: var(--ink-2);
+}
+
+/* ── Articles ── */
+.article {
+  max-width: 900px;
+  padding-top: clamp(32px, 5vw, 72px);
+}
+.article h1 {
+  font-size: clamp(38px, 5.6vw, 72px);
+}
+.article > .lead {
+  margin: 28px 0 32px;
+  color: var(--ink);
+}
+.article h2 {
+  margin: 72px 0 20px;
+  font-size: clamp(28px, 3.4vw, 40px);
+}
+.article h3 {
+  margin: 32px 0 8px;
+}
+.article > p:not(.lead, .note),
+.article > ul {
+  max-width: 44em;
+  margin-top: 16px;
+  color: var(--ink-2);
+}
+.article > ul {
+  padding-left: 1.2em;
+}
+.article li + li {
+  margin-top: 8px;
+}
+.article .scroll {
+  margin: 28px 0 0;
+}
+.article > .note {
+  margin-top: 16px;
+}
+.crumbs {
+  margin-bottom: 24px;
+  color: var(--ink-3);
+  font-size: 15px;
+}
+.article strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+/* ── End ── */
+.end {
+  display: grid;
+  justify-items: center;
+  gap: 28px;
+  padding-bottom: 0;
+  text-align: center;
+}
+.end .buttons {
+  justify-content: center;
+}
+.foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 36px 64px;
+  max-width: 1400px;
+  margin: 0 auto;
+  padding: clamp(72px, 9vw, 128px) var(--gutter) 48px;
+  font-size: 15px;
+}
+.foot h2 {
+  margin-bottom: 10px;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+.foot a {
+  display: block;
+  padding: 5px 0;
+  color: var(--ink-2);
+  text-decoration: none;
+}
+.foot a:hover {
+  color: var(--ink);
+  text-decoration: underline;
+}
+.foot .note {
+  flex-basis: 100%;
+}
+
+@media (max-width: 860px) {
+  .size,
+  .duo,
+  .duo.flip {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .duo.flip > figure {
+    order: 0;
+  }
+  .top .wide {
+    display: none;
+  }
+}
+@media (max-width: 600px) {
+  body {
+    font-size: 16px;
+  }
+  .app {
+    height: 372px;
+    padding: 0 22px;
+  }
+  .key {
+    right: 50%;
+    bottom: 96px;
+    margin-right: -39px;
+  }
+  .capsule {
+    scale: 0.72;
+  }
+  .hero-text .buttons {
+    width: 100%;
+  }
+  .hero-text .button {
+    flex: 1 1 100%;
+  }
+  .article table:not(.mid) :is(th, td) {
+    padding: 12px 10px;
+    font-size: 14px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+  }
+}
