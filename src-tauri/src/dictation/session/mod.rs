@@ -8,6 +8,7 @@
 pub mod lock;
 mod live;
 mod machine;
+mod steady;
 mod trial;
 
 pub use machine::InsertEnd;
@@ -635,6 +636,7 @@ fn run_live(hub: &'static Hub, take: &Arc<Take>, feed: &Receiver<Vec<f32>>) -> O
     };
     let mut typing_works = typing;
     let mut shown = engine::StreamUpdate::default();
+    let mut steady = steady::Steady::default();
     let mut shown_at = Instant::now() - PARTIAL_EVERY;
     loop {
         if take.gone() {
@@ -662,12 +664,13 @@ fn run_live(hub: &'static Hub, take: &Arc<Take>, feed: &Receiver<Vec<f32>>) -> O
         if take.gone() {
             return None;
         }
-        if update != shown && shown_at.elapsed() >= PARTIAL_EVERY {
+        let calm = steady.step(&update, Instant::now());
+        if calm != shown && shown_at.elapsed() >= PARTIAL_EVERY {
             events::dictation_partial(
                 app,
-                &DictationPartial { session: take.id, committed: update.committed.clone(), tentative: update.tentative.clone() },
+                &DictationPartial { session: take.id, committed: calm.committed.clone(), tentative: calm.tentative.clone() },
             );
-            shown = update.clone();
+            shown = calm;
             shown_at = Instant::now();
         }
         if typing_works {

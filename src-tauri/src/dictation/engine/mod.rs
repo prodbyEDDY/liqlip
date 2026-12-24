@@ -58,7 +58,7 @@ pub struct SttResult {
 pub struct StreamUpdate {
     /// Text that will not change any more (grows only).
     pub committed: String,
-    /// The current guess after it.
+    /// The current guess after it, with the space between them when one is due.
     pub tentative: String,
 }
 

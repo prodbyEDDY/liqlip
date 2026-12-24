@@ -260,7 +260,7 @@ impl Shared {
             FromWorker::LoadFailed(_) => false,
             FromWorker::Update { id, committed, tentative } => {
                 if let Some(u) = g.updates.get_mut(&id) {
-                    *u = StreamUpdate { committed, tentative };
+                    *u = StreamUpdate { tentative: spaced(&committed, &tentative), committed };
                 }
                 false
             }
@@ -416,9 +416,24 @@ pub fn on_cpu(spec: &LoadSpec) -> LoadSpec {
     LoadSpec { device: DictationDevice::Cpu, ..spec.clone() }
 }
 
+/// Models commit whole words, so the guess after them starts a new one: put the space there.
+fn spaced(committed: &str, tentative: &str) -> String {
+    let mut joined = committed.to_string();
+    super::stream::append(&mut joined, tentative);
+    joined[committed.len()..].to_string()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_guess_starts_with_the_space_before_it() {
+        assert_eq!(spaced("Привет.", "Как"), " Как");
+        assert_eq!(spaced("", "Как"), "Как");
+        assert_eq!(spaced("你好。", "今天"), "今天");
+        assert_eq!(spaced("Привет.", ""), "");
+    }
 
     #[test]
     fn a_panic_inside_the_app_is_a_failed_model() {
