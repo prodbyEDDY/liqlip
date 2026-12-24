@@ -97,8 +97,8 @@ Tools: ленивый `.build()` из синхронной команды/хот
 
 | Окно | Свойства | Кто показывает |
 |---|---|---|
-| `picker` | прозрачное, без рамки, always-on-top, skip-taskbar, не в Alt+Tab (`WS_EX_TOOLWINDOW`), `disable_drag_drop_handler`, размер по расположению + прозрачное поле `BLEED` под тень | хоткей, трей, наведение на край |
-| `settings` | обычное окно Windows: системный заголовок, `decorations: true`, мин. 720×520, запоминает размер/позицию (`settings.json` → `window`), **CloseRequested → hide**, а не уничтожение; при `onboardingDone == true` строится лениво на рабочем потоке при первом открытии сразу с `?section=…` (`SETTINGS_HWND` обновляется динамически) | трей, `Ctrl+,` в шелфе, онбординг при первом запуске |
+| `picker` | прозрачное, без рамки, always-on-top, skip-taskbar, не в Alt+Tab (`WS_EX_TOOLWINDOW`), `disable_drag_drop_handler`, размер по расположению + прозрачное поле `BLEED` под тень | хоткей, меню трея, наведение на край |
+| `settings` | обычное окно Windows: системный заголовок, `decorations: true`, мин. 720×520, запоминает размер/позицию (`settings.json` → `window`), **CloseRequested → hide**, а не уничтожение; при `onboardingDone == true` строится лениво на рабочем потоке при первом открытии сразу с `?section=…` (`SETTINGS_HWND` обновляется динамически) | трей (клик по иконке, «Открыть Liqlip», «Настройки…»), `Ctrl+,` в шелфе, онбординг при первом запуске |
 | `hud` | прозрачное, без рамки, always-on-top, skip-taskbar, **неактивируемое** (`WS_EX_NOACTIVATE`), click-through, ~320×56 | Rust: `hud::show(kind, text)` у курсора, автоскрытие 1.6 с |
 | `capture` (W5) | оверлей захвата: прозрачное, без рамки, always-on-top, skip-taskbar, focusable, `shadow(false)`, `disable_drag_drop_handler`, `WDA_EXCLUDEFROMCAPTURE`; заранее размер основного монитора | сессия скриншота (W6-A, §18.3) |
 
@@ -131,7 +131,7 @@ Alt+Tab, а tao пересчитывает `GWL_EXSTYLE` из своих фла�
 ## 3. Порядок `setup()`
 
 1. `logx::init` (файл с ротацией в `%APPDATA%\com.liqlip.app\logs\`).
-2. Плагины: `single-instance` (второй запуск → показать шелф; `--capture [mode]` → захват, §18.3), `autostart`, `dialog`, `opener`. Все окна — с одними аргументами WebView2 (§18.2, INT-5) и защитой навигации (§18.2, W7-R2).
+2. Плагины: `single-instance` (второй запуск → окно приложения, `picker::show_settings(app, None)`; до плагинов второй процесс отдаёт первому право на foreground — `AllowSetForegroundWindow`, сам плагин этого не делает; `--capture [mode]` → захват, §18.3), `autostart`, `dialog`, `opener`. Все окна — с одними аргументами WebView2 (§18.2, INT-5) и защитой навигации (§18.2, W7-R2).
 3. `settings::load` (+ миграция версии) → `manage`.
 4. `store::open` (миграции схемы, WAL) → `manage`. **До создания любого окна** (окна шлют IPC сразу).
 5. `capture::start` (listener-поток) · `paste::init` · `ocr::start` (W2) · W5:
@@ -1163,7 +1163,7 @@ v1.2), снимается, и берётся следующий — раньше
   состоянии (панель за краем); опрос следит за краем. Только для краёв и при `hoverOpen`.
 - **Хоткей при открытом hover-шелфе** не закрывает, а апгрейдит до `Summon` с активацией
   (пользователь хочет клавиатуру) и шлёт второй `picker:open {mode:'summon'}`.
-- **Повтор хоткея (клик по трею, второй экземпляр) при пассивном summon-шелфе** (W4, FIX-10; Windows
+- **Повтор хоткея (пункт меню трея) при пассивном summon-шелфе** (W4, FIX-10; Windows
   отказал в активации или фокус ушёл при keepOpen-вставке / drag-out) тоже не закрывает: тот же путь,
   что апгрейд hover — `CaptureTarget` → `ShowActive` (после `WM_HOTKEY` / клика по трею процесс получил
   последний ввод и вправе взять foreground) → второй `picker:open {mode:'summon', interactive:true}`;
@@ -1185,7 +1185,7 @@ v1.2), снимается, и берётся следующий — раньше
 - Право на foreground: «The calling process received the last input event» — после `WM_HOTKEY`,
   клика по иконке трея, выбора пункта меню. **Ничего не форсируем**: без `AttachThreadInput`, без
   `SPI_SETFOREGROUNDLOCKTIMEOUT`, без инъекции Alt (tao `set_focus` делает Alt-трюк — шелф его не
-  вызывает). Отказ Windows (например, второй экземпляр из ярлыка — права у него, а не у нас) → шелф
+  вызывает). Отказ Windows → шелф
   открывается пассивным (`interactive:false`); клик по нему активирует окно (`Focused(true)` →
   interactive), клик в поиск → `picker_make_interactive`.
 - **Возврат фокуса** (`RestoreFocus`): `SetForegroundWindow(запомненное окно)`, только если шелф ещё
@@ -2211,9 +2211,9 @@ pub mod stack {
 
 ```rust
 pub fn init(app: &AppHandle);                          // после создания окон: subscribe(picker.*), hover-поллер
-pub fn summon(app: &AppHandle);                        // ← хоткей, трей, single-instance (повтор = закрыть)
+pub fn summon(app: &AppHandle);                        // ← хоткей, меню трея (повтор = закрыть)
 pub fn hide_now(app: &AppHandle);                      // ← paste: мгновенно, БЕЗ возврата фокуса
-pub fn show_settings(app: &AppHandle, section: Option<&str>); // ← settings_open, трей, онбординг (setup шаг 10)
+pub fn show_settings(app: &AppHandle, section: Option<&str>); // ← settings_open, трей, single-instance, онбординг (setup шаг 10)
 pub mod hud { pub fn show(app: &AppHandle, kind: HudKind, text: Option<String>); } // ← paste, хоткеи
 pub fn on_page_load(app: &AppHandle, label: &str);     // W1-D, аддитивно: ← lib.rs Builder::on_page_load (повтор layout/open)
 pub fn close(app: &AppHandle, restore_focus: bool);    // W3-A, аддитивно: ← paste (копия без цели), picker_hide — закрытие как Esc
@@ -2338,6 +2338,10 @@ PNG ближайшего размера не меньше нужного; обо
 `i18n_native` (`TrayTooltipPausedUntil`, `TrayTooltipSkipNext`); самая длинная подсказка < 128
 UTF-16 (предел `szTip`, тест).
 
+**Клик.** Левая кнопка (отпускание) и пункт «Открыть Liqlip» — `picker::show_settings(app, None)`:
+окно приложения на последнем разделе, повторный клик выводит его вперёд, а не прячет. Шелф —
+пункт «История буфера обмена» (`clipboard`, справа сочетание `hotkeys.summon`) и «Очередь: N».
+
 **Меню** сверено со SPEC §5. «Пропустить следующее копирование» — check-пункт Tauri
 (`CheckMenuItem`, FIX-05): отмечен, пока пропуск взведён (`CaptureStatus.ignoreNext`); клик по
 отмеченному снимает пропуск (`capture::cancel_ignore_next`), по неотмеченному — взводит. muda сам
@@ -2345,10 +2349,10 @@ UTF-16 (предел `szTip`, тест).
 принимается по текущему статусу, а не по увиденной галочке. Когда пропуск срабатывает (захват
 тратит его) или снимается, `capture` зовёт `publish` → `tray::refresh` — отметка исчезает.
 
-**Скриншоты** (W6-A, SPEC §9.8 + пункты «трей» из §9.1), сразу после «Открыть Liqlip»: «Снимок
+**Скриншоты** (W6-A, SPEC §9.8 + пункты «трей» из §9.1), сразу после «Истории буфера обмена»: «Снимок
 области» · «Снимок экрана» · «Снимок активного окна» · «Повторить прошлую область» · «Снимок с
 задержкой ▸ 3 / 5 / 10 с» (область после отсчёта) · «Скопировать текст с экрана». Справа — сочетание из
-`hotkeys.shot*` (через таб, как у «Открыть»; не задано — без подсказки). Клик (главный поток) →
+`hotkeys.shot*` (через таб, как у «Истории буфера обмена»; не задано — без подсказки). Клик (главный поток) →
 короткий поток ждёт 250 мс, пока меню растворится (иначе оно попадёт в кадр), и зовёт
 `screenshot::shot_capture { mode, delay }`. Ключи `i18n_native::TrayShot*`. Меню перестраивается при
 смене любого хоткея (`old.hotkeys != new.hotkeys`).
@@ -3035,7 +3039,7 @@ synchronous command or event handlers»; у `build` своего раздела 
   `not_found: session`.
 - **`liqlip --capture [region|screen|window|repeat|text]`** (и `--capture=<mode>`): разбор
   `session::capture_arg` (тест), запуск `screenshot::handle_args` → `session::handle_args` в колбэке
-  single-instance (`lib.rs`, INT-5): `--capture` есть — захват, иначе — шелф (`picker::summon`). W7-R2: и
+  single-instance (`lib.rs`, INT-5): `--capture` есть — захват, иначе — окно приложения (`picker::show_settings`). W7-R2: и
   когда `liqlip --capture` **запускает** приложение (шаг 11 `setup()`, §3) — раньше первый экземпляр свои
   аргументы не читал, и привязка `liqlip --capture` (AutoHotkey, Stream Deck) при холодном старте только
   запускала Liqlip.
