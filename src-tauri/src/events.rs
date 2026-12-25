@@ -33,6 +33,8 @@ pub const PIN_PREFIX: &str = "pin-";
 
 /// Dictation overlay (v1.2): pre-created hidden.
 pub const DICTATION: &str = "dictation";
+/// "A newer version is out": built when there is one (`update/notice.rs`).
+pub const UPDATE: &str = "update";
 
 pub const CLIPS_CHANGED: &str = "clips:changed";
 pub const PICKER_OPEN: &str = "picker:open";
@@ -169,9 +171,9 @@ pub fn import_progress(app: &AppHandle, payload: &ImportProgress) {
     to(app, SETTINGS, IMPORT_PROGRESS, payload);
 }
 
-/// update → settings
+/// update → settings, the update window
 pub fn update_progress(app: &AppHandle, payload: &UpdateProgress) {
-    to(app, SETTINGS, UPDATE_PROGRESS, payload);
+    to_many(app, &[SETTINGS, UPDATE], UPDATE_PROGRESS, payload);
 }
 
 /// theme → all ⚑

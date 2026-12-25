@@ -19,7 +19,7 @@ import { fail, mockEmit } from "./bus";
 
 export const MOCK_DEFAULTS: Settings = {
   version: 2,
-  general: { language: "system", theme: "system", autostart: true, onboardingDone: false },
+  general: { language: "system", theme: "system", autostart: true, onboardingDone: false, updateCheck: true },
   picker: {
     position: "center",
     centerRow: false,

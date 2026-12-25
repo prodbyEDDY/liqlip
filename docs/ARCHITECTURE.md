@@ -105,8 +105,8 @@ Tools: ленивый `.build()` из синхронной команды/хот
 | `capture` (W5) | оверлей захвата: прозрачное, без рамки, always-on-top, skip-taskbar, focusable, `shadow(false)`, `disable_drag_drop_handler`, `WDA_EXCLUDEFROMCAPTURE`; заранее размер основного монитора | сессия скриншота (W6-A, §18.3) |
 
 У всех окон — `CloseRequested` перехвачен (Alt+F4 не уничтожает заранее созданные окна;
-в Liquid Tools это баг шелфа). Окна скриншотов `shots`, `editor`, `pin-<n>` строятся **по требованию**
-(единственное исключение из правила, §18.2).
+в Liquid Tools это баг шелфа). Окна скриншотов `shots`, `editor`, `pin-<n>` и окно обновления `update` (§19) строятся
+**по требованию** (единственное исключение из правила, §18.2).
 
 **`capture` в W5** (`lib.rs::build_windows`, после `settings`): параметры выше, `inner_size` 800×600 →
 сразу позиция → размер → позиция = основной монитор (`primary_monitor()`, физ. px; частый случай
@@ -144,6 +144,7 @@ Alt+Tab, а tao пересчитывает `GWL_EXSTYLE` из своих фла�
 8. `tray::build` (подписи из `i18n_native` по языку).
 9. `theme::apply`.
 10. Если `!settings.general.onboardingDone` → показать `settings` в режиме онбординга.
+    Затем `update::start` — поток ежедневной проверки (§19).
 11. W7-R2: `liqlip --capture [mode]`, которым **запущен** сам процесс, — захват (`screenshot::handle_args`
     с `std::env::args()`; поток захвата ждёт главный поток, который освобождается сразу после
     `setup()`); прочие аргументы здесь не разбираются (второй запуск — колбэк single-instance, шаг 2).
@@ -1514,7 +1515,7 @@ export interface Counts { all: number; kinds: Record<Kind, number>; favorites: n
 export interface Settings {
   version: 1;
   general: { language: 'system' | 'en' | 'ru'; theme: 'system' | 'light' | 'dark';
-             autostart: boolean; onboardingDone: boolean };
+             autostart: boolean; onboardingDone: boolean; updateCheck: boolean /* искать обновление раз в сутки, §19 */ };
   picker: {
     position: Position; centerRow: boolean; monitor: 'cursor' | 'primary' | string; // string = device name
     hoverOpen: boolean; hints: boolean; favoritesFirst: boolean;
@@ -1620,7 +1621,9 @@ export interface ImportReport { imported: number; skipped: number; folders: numb
 | `pick_folder` | → `string \| null` (диалог выбора папки снимков, родитель — окно настроек; INT-5, аддитивно) | settings |
 | `save_text_file` | `name: string, text: string` → `string \| null` (диалог «сохранить как», UTF-8; образцы списков диктовки, 1.2.1) | settings |
 | `update_check` | → `UpdateInfo \| null` (`null` — последняя версия; `not_found: …` — на GitHub нет `latest.json`) | update (§19, 1.2.1) |
-| `update_install` | → `()` — скачать найденное (`update:progress`) и запустить установщик; при успехе процесс завершается | update (§19, 1.2.1) |
+| `update_found` | → `UpdateInfo \| null` — найденная раньше версия, без запроса к GitHub | update (§19) |
+| `update_notice_ready` / `update_notice_close` | → `()` — окно `update`: текст готов, показать / закрыть | update (§19) |
+| `update_install` | → `()` — скачать найденное (`update:progress`) и запустить установщик; при успехе процесс завершается; на Mac открывает страницу релиза | update (§19, 1.2.1) |
 | `ocr_status` / `ocr_reindex` / `clip_ocr` | → `{ available, languages, pending }` / `()` / `id` → `string` | ocr (W2) |
 | `import_lt_probe` / `import_lt_run` | → `ImportProbe` / `ImportReport` | import (W2) |
 | `backup_export` / `backup_import` | → `string\|null` / `mode: 'replace'\|'merge'` → `ImportReport` (отмена диалога: экспорт → `null`, восстановление → `invalid: cancelled`; §17.6) | import (W2) |
@@ -1696,7 +1699,7 @@ export interface ImportReport { imported: number; skipped: number; folders: numb
 | `settings:navigate` | `{ section: string }` | picker (`settings_open`) → settings |
 | `hotkeys:captured` | `{ combo: string }` | hotkeys → settings |
 | `hud:show` | `{ kind: 'copied'\|'stack_empty'\|'paused'\|'elevated'\|'resumed'\|'skip_next'\|'countdown'\|'shot_failed'\|'text_copied'\|'text_empty'\|'text_unavailable'\|'save_failed'\|'copy_failed'\|'dictation_ready'\|'dictation_kept'\|'dictation_none'; text?: string }` (`resumed`/`skip_next` — W1-D, аддитивно; `text` — подпись чипа сочетания `{keys}`, напр. «Shift+Insert», W2-F; нет — «Ctrl+V»; W5: `countdown` — `text` = оставшиеся секунды в том же чипе, `shot_failed` / `text_copied` / `text_empty` — §18.3–18.4; INT-5: `text_unavailable` — «Текст с экрана» без языковых пакетов OCR; W8-A: `save_failed` — «Сохранить как…» из шелфа не записал файл, шелф к этому моменту спрятан; v1.2: `copy_failed` — буфер не принял снимок; `dictation_ready` — диктовка включилась после скачивания при закрытых настройках, `text` = первая клавиша запуска) | picker/paste/hotkeys/screenshot → hud |
-| `update:progress` | `UpdateProgress` | update → settings (1.2.1) |
+| `update:progress` | `UpdateProgress` | update → settings, окно `update` (1.2.1) |
 | `ocr:progress` | `{ done: number; total: number }` | ocr → settings |
 | `import:progress` | `{ phase: string; done: number; total: number }` | import → settings |
 | `theme://changed` ⚑ | `'light'\|'dark'` | theme → все |
@@ -4405,15 +4408,29 @@ opener) из JS не вызывает ни одна страница — их з
 регистрацию хоткеев и создание окон; захват, фокус, `PrtSc`, drag-out и DPI проверяет Eddy на
 установленной сборке (чек-лист в отчёте интеграции).
 
-## 19. Обновления (`update.rs`, `Settings → О Liqlip`) — 1.2.1
+## 19. Обновления (`update/`, `Settings → О Liqlip`) — 1.2.1
 
-Проверка только по кнопке, сама программа на GitHub не ходит. `tauri-plugin-updater` ~2.10 (последняя линия для Tauri 2.11), из JS он
-недоступен: в capabilities прав нет, наружу только `update_check` / `update_install`.
+Проверка раз в сутки и по кнопке; установка — только по согласию человека. `tauri-plugin-updater` ~2.10 (последняя линия для Tauri 2.11),
+из JS он недоступен: в capabilities прав нет, наружу только команды `update_*`.
+
+- **Раз в сутки** (`daily.rs`): поток `liqlip-update` просыпается через минуту после старта и дальше каждые 5 минут, запрос — если с
+  последнего ответа прошли сутки. GitHub не ответил → повтор не раньше чем через час. Выключается `general.updateCheck` (по умолчанию
+  включено), до конца онбординга и в debug-сборке не работает. Ответ лежит в `update.json` рядом с настройками (`checkedAt`, `found`):
+  перезапуск не спрашивает второй раз за день и помнит найденную версию. Уходит обычный GET за `latest.json`, без данных о человеке.
+- **Окно `update`** (`notice.rs`, `src/windows/update/`): карточка в нижнем углу монитора с курсором, в том, который не занят миниатюрами
+  снимков. Неактивируемое (`focusable(false)`, показ с `SWP_NOACTIVATE`): фокус и каретка остаются у поля ввода. Поле вокруг карточки
+  пропускает клики (`clickthrough.rs`). Строится, когда есть что сказать, страница просит показать себя (`update_notice_ready`), при закрытии
+  окно уничтожается. Не тронули 30 с — уходит само.
+- **Когда показывается:** после ежедневной проверки, если человек не диктует, не выделяет область снимка и на экране нет полноэкранной
+  программы (`SHQueryUserNotificationState`), иначе при следующем пробуждении потока. Не обновился → ещё раз в начале следующей диктовки
+  (`Hub::show` → `update::dictation_started`), потом не чаще раза в час.
+- **Mac:** `latest.json` описывает только Windows, поэтому версию берём по цели `windows-x86_64`, а «Скачать» открывает страницу релиза.
 
 - **Источник:** `releases/latest/download/latest.json` репозитория. Нет файла (релиз без него) → `not_found`. Ответ ждём 20 с.
 - **Подпись:** установщик подписан нашим ключом minisign; открытый — в `tauri.conf.json`, закрытый — только на ПК Eddy
   (`~/.tauri/liqlip-updater.key`). Потерян ключ — установленные копии больше не обновить. Чужая подпись → `failed: signature`.
-- **Установка:** скачали и проверили в памяти → открытое окно редактора или идущий импорт → `busy: …` → выгрузили модель (её процесс
+- **Установка:** скачали и проверили в памяти → дождались конца диктовки → открытое окно редактора, идущий импорт или расшифровка файла
+  (проверяются и до скачивания) → `busy: …` → выгрузили модель (её процесс
   держит наши DLL) → плагин запускает NSIS `/P /R /UPDATE` и завершает процесс (`std::process::exit`, `RunEvent::Exit` не приходит).
   Установщик показывает полоску и сам открывает новую версию. База, настройки и модели не трогаются.
 - **Релиз:** поднять версию (`package.json`, `tauri.conf.json`, `Cargo.toml`, `Cargo.lock`) и написать `docs/releases/<версия>.md`,

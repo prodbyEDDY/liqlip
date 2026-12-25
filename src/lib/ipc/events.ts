@@ -98,7 +98,7 @@ export const onHudShow = (cb: (p: HudShow) => void) => on(EVENTS.hudShow, cb);
 export const onOcrProgress = (cb: (p: OcrProgress) => void) => on(EVENTS.ocrProgress, cb);
 /** import → settings */
 export const onImportProgress = (cb: (p: ImportProgress) => void) => on(EVENTS.importProgress, cb);
-/** update → settings */
+/** update → settings, the update window */
 export const onUpdateProgress = (cb: (p: UpdateProgress) => void) => on(EVENTS.updateProgress, cb);
 /** theme → all windows (the resolved theme) */
 export const onThemeChanged = (cb: (p: ResolvedTheme) => void) => on(EVENTS.themeChanged, cb);
