@@ -1,4 +1,4 @@
-# The Mac build: tests on a real Mac and a .dmg for each architecture. Windows is ci.yml.
+# The Mac build: tests on a real Mac and a .dmg for each architecture. Windows is ci.yml and windows.yml.
 #
 # The .dmg files are artifacts of every run. When a release is published they are attached to it;
 # "Run workflow" with a tag attaches them to an existing release.

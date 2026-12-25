@@ -2565,6 +2565,9 @@ CARGO_TARGET_DIR=… pnpm tauri build   # beforeBuildCommand = fetch-stt-runtime
 **Результат:** `<target>/release/bundle/nsis/Liqlip_1.0.0_x64-setup.exe`. NSIS и плагин
 `nsis_tauri_utils` CLI Tauri при первой сборке сам скачивает в `%LOCALAPPDATA%\tauri\NSIS`.
 
+**Без своей сборки:** `.github/workflows/windows.yml` кладёт установщик в артефакты каждого прогона
+(`Liqlip-Windows-x64`). Подписи для обновлений в приложении у него нет, релиз собирает `scripts/release.mjs` (§19).
+
 **В `dist` не попадают:** `.map` (sourcemap включается только при `TAURI_ENV_DEBUG`), тесты и
 фикстуры.
 
