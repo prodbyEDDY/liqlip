@@ -13,7 +13,9 @@ const here = dirname(fileURLToPath(import.meta.url));
 const root = dirname(here);
 
 export const LANGS = ["en", "ru"];
-export const ARTICLES = ["features", "wispr-flow-alternative", "spokenly-alternative", "superwhisper-alternative", "handy-vs-liqlip", "tinyasr", "free-dictation-windows"];
+export const ARTICLES = ["features", "mac", "wispr-flow-alternative", "spokenly-alternative", "superwhisper-alternative", "handy-vs-liqlip", "tinyasr", "free-dictation-windows", "windows-voice-typing-offline", "voice-coding", "transcribe-audio-video", "clipboard-history-windows"];
+/** Where "Contact the developers" leads. */
+const AUTHOR = "https://prodbyeddy.com/";
 /** The day the texts were last changed; goes to the sitemap and the structured data. */
 const UPDATED = "2026-12-25";
 /** Proves to Google Search Console that the site is ours. Without the file the access is lost. */
@@ -23,9 +25,16 @@ const BING = "9C081B8DF5734A09822113E43A9BD419";
 /** Public by design: search engines find it next to the pages (tools/indexnow.mjs). */
 export const INDEXNOW_KEY = "52295908184c496f2ff5f4b72bd3146d";
 
+/** The columns of the footer: slugs from ARTICLES, with a shorter name where the heading already says the rest, and the pages on GitHub. */
+const FOOTER = {
+  product: ["features", "mac", "tinyasr"],
+  compare: [["wispr-flow-alternative", "Wispr Flow"], ["spokenly-alternative", "Spokenly"], ["superwhisper-alternative", "superwhisper"], ["handy-vs-liqlip", "Handy"]],
+  guides: ["free-dictation-windows", "windows-voice-typing-offline", "voice-coding", "transcribe-audio-video", "clipboard-history-windows"],
+};
+for (const slug of ARTICLES) if (!Object.values(FOOTER).flat(2).includes(slug)) throw new Error(`${slug}: not in FOOTER`);
 const UI = {
-  en: { skip: "Skip to content", other: "Русский", questions: "Questions", updated: "Updated 25 December 2026.", marks: "Wispr Flow, Spokenly, superwhisper, Aqua Voice and other names belong to their owners. Liqlip is not connected with them." },
-  ru: { skip: "К содержанию", other: "English", questions: "Вопросы", updated: "Обновлено 25 декабря 2026.", marks: "Wispr Flow, Spokenly, superwhisper, Aqua Voice и другие названия принадлежат их владельцам. Liqlip с ними не связан." },
+  en: { skip: "Skip to content", footer: { product: "Product", compare: "Compare", guides: "Guides", project: "Project", releases: "Releases", report: "Report a problem", license: "GPL-3.0 license" }, other: "Русский", questions: "Questions", updated: "Updated 25 December 2026.", marks: "Wispr Flow, Spokenly, superwhisper, Aqua Voice and other names belong to their owners. Liqlip is not connected with them." },
+  ru: { skip: "К содержанию", footer: { product: "Продукт", compare: "Сравнения", guides: "Гайды", project: "Проект", releases: "Релизы", report: "Сообщить об ошибке", license: "Лицензия GPL-3.0" }, other: "English", questions: "Вопросы", updated: "Обновлено 25 декабря 2026.", marks: "Wispr Flow, Spokenly, superwhisper, Aqua Voice и другие названия принадлежат их владельцам. Liqlip с ними не связан." },
 };
 
 // ── Text ────────────────────────────────────────────────────────────────────
@@ -43,13 +52,15 @@ const inline = (s) =>
 const glue = (html) => html.replace(/>[^<]+/g, (text) => text.replace(/(\d) (?=\d{3}(?!\d)|[$%]|[MGМГ][BБ]|ms|мс)/g, "$1\u00a0"));
 const plain = (s) => s.replace(/[`*]/g, "").replace(/\[([^\]]+)\]\([^)]+\)/g, "$1");
 
-/** The little Markdown the articles use: headings, paragraphs, "- " lists and tables. */
+/** The little Markdown the articles use: headings, paragraphs, "- " lists, tables and ![alt](media:name) for media/name-<lang>.webp. */
 function markdown(text) {
   const blocks = text.trim().split(/\n{2,}/);
   return blocks
     .map((b, i) => {
       const heading = b.match(/^(#{2,3}) (.+)$/);
       if (heading) return `<h${heading[1].length}>${inline(heading[2])}</h${heading[1].length}>`;
+      const picture = b.match(/^!\[([^\]]+)\]\(media:([a-z-]+)\)$/);
+      if (picture) return `<img class="shot" src="media:${picture[2]}" width="1920" height="1200" loading="lazy" alt="${esc(picture[1])}">`;
       if (b.startsWith("- ")) return `<ul>${b.split("\n").map((l) => `<li>${inline(l.slice(2))}</li>`).join("")}</ul>`;
       if (b.startsWith("|")) {
         const rows = b.split("\n").filter((r) => !/^\|[-|]+$/.test(r)).map((r) => r.slice(1, -1).split("|").map((c) => c.trim()));
@@ -179,7 +190,7 @@ function structured({ lang, slug, page, url, home, articles, site, version }) {
     screenshot: [`${site}media/picker-large-${lang}.webp`, `${site}media/capture-large-${lang}.webp`],
     image: `${site}icon-512.png`,
     sameAs: [REPO],
-    author: { "@type": "Person", name: "prodbyEDDY", url: "https://github.com/prodbyEDDY" },
+    author: { "@type": "Person", name: "prodbyEDDY", url: AUTHOR, sameAs: "https://github.com/prodbyEDDY" },
     featureList: features,
   };
   const faq = slug ? page.faq : home.faq.items;
@@ -213,8 +224,18 @@ function document({ lang, slug, page, home, articles, site, version }) {
   const href = (s, l = lang) => base + pathOf(l, s);
   const url = site + pathOf(lang, slug);
   // page:slug in the articles.
-  const link = (html) => html.replace(/href="page:([a-z-]+)"/g, (_, s) => `href="${href(s)}"`);
-  const buttons = `<a class="button" data-download href="${RELEASES}">${home.download}</a>`;
+  const link = (html) => html.replace(/href="page:([a-z-]+)"/g, (_, s) => `href="${href(s)}"`).replace(/src="media:([a-z-]+)"/g, (_, s) => `src="${base}media/${s}-${lang}.webp"`);
+  const column = (title, links) => `<div><h3>${title}</h3><ul>${links.map(([to, name]) => `<li><a href="${to}">${esc(name)}</a></li>`).join("")}</ul></div>`;
+  const columns =
+    Object.entries(FOOTER)
+      .map(([key, list]) => column(ui.footer[key], list.map((item) => [item].flat()).map(([to, name]) => [href(to), name ?? articles.find((a) => a.slug === to).name])))
+      .join("") + column(ui.footer.project, [[REPO, "GitHub"], [`${REPO}/releases`, ui.footer.releases], [`${REPO}/issues`, ui.footer.report], [`${REPO}/blob/main/LICENSE`, ui.footer.license]]);
+  // On the Mac page the two files; elsewhere the installer and the way to that page. main.ts turns the links into direct downloads.
+  const buttons = `<div class="buttons">${
+    slug === "mac"
+      ? `<a class="button" data-download="_aarch64.dmg" href="${RELEASES}">${home.dmg.arm}</a><a class="button second" data-download="_x64.dmg" href="${RELEASES}">${home.dmg.intel}</a>`
+      : `<a class="button" data-download="-setup.exe" href="${RELEASES}">${home.download}</a><a class="button second" data-to-mac href="${href("mac")}">${home.mac}</a>`
+  }</div>`;
   const ctx = { base, lang, ui, href, link, buttons, articles };
   const other = lang === "en" ? "ru" : "en";
   const body = glue(slug ? articleBody(page, ctx) : homeBody(home, ctx));
@@ -256,10 +277,14 @@ ${lang === "ru" ? `<link rel="preload" href="${base}inter-cyrillic.woff2" as="fo
 <a class="skip" href="#main">${ui.skip}</a>
 <header class="top"><a class="home" href="${href("")}">${LOGO}Liqlip</a><nav><a href="${href("features")}">${articles.find((a) => a.slug === "features").name}</a><a href="${REPO}">GitHub</a><a href="${href(slug, other)}" hreflang="${other}" lang="${other}">${ui.other}</a></nav></header>
 <main id="main">${body}</main>
-<footer class="end">
+<section class="end">
 <canvas class="folds" data-folds="end" aria-hidden="true"></canvas>
 <div class="last"><h2>${home.end}</h2>${buttons}</div>
-<nav>${articles.map((a) => `<a href="${href(a.slug)}">${esc(a.name)}</a>`).join("")}<a href="${REPO}/releases">Releases</a><a href="${REPO}/blob/main/LICENSE">GPL-3.0</a></nav>${slug ? "" : `\n<a class="listed" href="https://www.opensourcealternatives.to"><img src="${base}badge-osa.svg" width="270" height="20" loading="lazy" alt="As seen on Open Source Alternatives"></a>`}
+</section>
+<footer class="foot">
+<div class="brand"><a class="home" href="${href("")}">${LOGO}Liqlip</a><a class="button" href="${AUTHOR}">${home.contact}</a></div>
+<nav aria-label="Liqlip">${columns}</nav>${slug ? "" : `
+<a class="listed" href="https://www.opensourcealternatives.to"><img src="${base}badge-osa.svg" width="270" height="20" loading="lazy" alt="As seen on Open Source Alternatives"></a>`}
 </footer>
 </body>
 </html>
@@ -272,12 +297,12 @@ const mdTable = (columns, rows) => [columns, columns.map(() => "---"), ...rows].
 
 /** The home page as Markdown, from the same texts. */
 function homeMarkdown(t, lang) {
-  const text = (html) => strip(html.replace(/<\/?kbd>/g, "`"));
+  const text = (html) => strip(html.replace(/<\/?kbd[^>]*>/g, "`"));
   return [
     `# Liqlip: ${t.h1}`,
     text(t.lead),
     text(t.how),
-    `- ${t.download}: ${RELEASES}\n- GitHub: ${REPO}`,
+    `- ${t.download}: ${RELEASES}\n- ${t.mac}: ${RELEASES}\n- GitHub: ${REPO}`,
     ...[t.model, t.clip, t.shots, t.privacy].map((s) => `## ${s.h2}\n\n${text(s.lead)}`),
     `## ${t.compare.h2}\n\n${t.compare.lead}\n\n${mdTable(COMPARE[lang].columns, COMPARE[lang].rows)}\n\n${Object.values(SOURCES).map((s) => `- ${s}`).join("\n")}`,
     `## ${t.faq.h2}\n\n${t.faq.items.map(([q, a]) => `### ${q}\n\n${a}`).join("\n\n")}`,
@@ -305,7 +330,7 @@ export async function build({ out = join(here, "dist"), site = process.env.SITE_
       const page = slug ? articles.find((a) => a.slug === slug) : home;
       const path = pathOf(lang, slug);
       const absolute = (s) => site + pathOf(lang, s);
-      const link = (s) => s.replace(/\(page:([a-z-]+)\)/g, (_, n) => `(${absolute(n)})`);
+      const link = (s) => s.replace(/\(page:([a-z-]+)\)/g, (_, n) => `(${absolute(n)})`).replace(/\(media:([a-z-]+)\)/g, (_, n) => `(${site}media/${n}-${lang}.webp)`);
       const md = `${slug ? `# ${page.h1}\n\n${link(page.body.trim())}` : homeMarkdown(home, lang)}\n`;
       await put(`${path}index.html`, document({ lang, slug, page, home, articles, site, version }));
       await put(`${path}index.md`, md);
@@ -325,7 +350,8 @@ export async function build({ out = join(here, "dist"), site = process.env.SITE_
 - Systems: Windows 10 and 11. macOS 14 or later on Apple silicon and Intel, new since 1.3.0. No Linux version.
 - Also turns audio and video files into text or SRT subtitles, on the computer.
 - Not included: recording of meetings, mobile apps, cloud recognition.
-- Download: ${RELEASES}
+- Download: ${RELEASES} (Windows: -setup.exe; Mac: _aarch64.dmg for Apple silicon, _x64.dmg for Intel)
+- Developer: ${AUTHOR}
 - Source: ${REPO}
 - Facts checked: ${CHECKED}
 
