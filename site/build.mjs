@@ -25,9 +25,16 @@ const BING = "9C081B8DF5734A09822113E43A9BD419";
 /** Public by design: search engines find it next to the pages (tools/indexnow.mjs). */
 export const INDEXNOW_KEY = "52295908184c496f2ff5f4b72bd3146d";
 
+/** The columns of the footer: slugs from ARTICLES, with a shorter name where the heading already says the rest, and the pages on GitHub. */
+const FOOTER = {
+  product: ["features", "mac", "tinyasr"],
+  compare: [["wispr-flow-alternative", "Wispr Flow"], ["spokenly-alternative", "Spokenly"], ["superwhisper-alternative", "superwhisper"], ["handy-vs-liqlip", "Handy"]],
+  guides: ["free-dictation-windows", "windows-voice-typing-offline", "voice-coding", "transcribe-audio-video", "clipboard-history-windows"],
+};
+for (const slug of ARTICLES) if (!Object.values(FOOTER).flat(2).includes(slug)) throw new Error(`${slug}: not in FOOTER`);
 const UI = {
-  en: { skip: "Skip to content", other: "Русский", questions: "Questions", updated: "Updated 25 December 2026.", marks: "Wispr Flow, Spokenly, superwhisper, Aqua Voice and other names belong to their owners. Liqlip is not connected with them." },
-  ru: { skip: "К содержанию", other: "English", questions: "Вопросы", updated: "Обновлено 25 декабря 2026.", marks: "Wispr Flow, Spokenly, superwhisper, Aqua Voice и другие названия принадлежат их владельцам. Liqlip с ними не связан." },
+  en: { skip: "Skip to content", footer: { product: "Product", compare: "Compare", guides: "Guides", project: "Project", releases: "Releases", report: "Report a problem", license: "GPL-3.0 license" }, other: "Русский", questions: "Questions", updated: "Updated 25 December 2026.", marks: "Wispr Flow, Spokenly, superwhisper, Aqua Voice and other names belong to their owners. Liqlip is not connected with them." },
+  ru: { skip: "К содержанию", footer: { product: "Продукт", compare: "Сравнения", guides: "Гайды", project: "Проект", releases: "Релизы", report: "Сообщить об ошибке", license: "Лицензия GPL-3.0" }, other: "English", questions: "Вопросы", updated: "Обновлено 25 декабря 2026.", marks: "Wispr Flow, Spokenly, superwhisper, Aqua Voice и другие названия принадлежат их владельцам. Liqlip с ними не связан." },
 };
 
 // ── Text ────────────────────────────────────────────────────────────────────
@@ -218,6 +225,11 @@ function document({ lang, slug, page, home, articles, site, version }) {
   const url = site + pathOf(lang, slug);
   // page:slug in the articles.
   const link = (html) => html.replace(/href="page:([a-z-]+)"/g, (_, s) => `href="${href(s)}"`).replace(/src="media:([a-z-]+)"/g, (_, s) => `src="${base}media/${s}-${lang}.webp"`);
+  const column = (title, links) => `<div><h3>${title}</h3><ul>${links.map(([to, name]) => `<li><a href="${to}">${esc(name)}</a></li>`).join("")}</ul></div>`;
+  const columns =
+    Object.entries(FOOTER)
+      .map(([key, list]) => column(ui.footer[key], list.map((item) => [item].flat()).map(([to, name]) => [href(to), name ?? articles.find((a) => a.slug === to).name])))
+      .join("") + column(ui.footer.project, [[REPO, "GitHub"], [`${REPO}/releases`, ui.footer.releases], [`${REPO}/issues`, ui.footer.report], [`${REPO}/blob/main/LICENSE`, ui.footer.license]]);
   // On the Mac page the two files; elsewhere the installer and the way to that page. main.ts turns the links into direct downloads.
   const buttons = `<div class="buttons">${
     slug === "mac"
@@ -265,10 +277,14 @@ ${lang === "ru" ? `<link rel="preload" href="${base}inter-cyrillic.woff2" as="fo
 <a class="skip" href="#main">${ui.skip}</a>
 <header class="top"><a class="home" href="${href("")}">${LOGO}Liqlip</a><nav><a href="${href("features")}">${articles.find((a) => a.slug === "features").name}</a><a href="${REPO}">GitHub</a><a href="${href(slug, other)}" hreflang="${other}" lang="${other}">${ui.other}</a></nav></header>
 <main id="main">${body}</main>
-<footer class="end">
+<section class="end">
 <canvas class="folds" data-folds="end" aria-hidden="true"></canvas>
-<div class="last"><h2>${home.end}</h2>${buttons}<a class="button second" href="${AUTHOR}">${home.contact}</a></div>
-<nav>${articles.map((a) => `<a href="${href(a.slug)}">${esc(a.name)}</a>`).join("")}<a href="${REPO}/releases">Releases</a><a href="${REPO}/blob/main/LICENSE">GPL-3.0</a></nav>${slug ? "" : `\n<a class="listed" href="https://www.opensourcealternatives.to"><img src="${base}badge-osa.svg" width="270" height="20" loading="lazy" alt="As seen on Open Source Alternatives"></a>`}
+<div class="last"><h2>${home.end}</h2>${buttons}</div>
+</section>
+<footer class="foot">
+<div class="brand"><a class="home" href="${href("")}">${LOGO}Liqlip</a><a class="button" href="${AUTHOR}">${home.contact}</a></div>
+<nav aria-label="Liqlip">${columns}</nav>${slug ? "" : `
+<a class="listed" href="https://www.opensourcealternatives.to"><img src="${base}badge-osa.svg" width="270" height="20" loading="lazy" alt="As seen on Open Source Alternatives"></a>`}
 </footer>
 </body>
 </html>
