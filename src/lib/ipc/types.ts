@@ -569,6 +569,19 @@ export type ShotAddedError = "save_failed";
 /** `open_windows_settings` pages (`ms-settings:` URIs). */
 export type WindowsSettingsPage = "keyboard";
 
+/** What macOS has to allow first (`mac_permission_ask`). */
+export type MacPermission = "accessibility" | "screen" | "microphone";
+
+/** The microphone has a third answer: macOS has not asked yet. */
+export type MicPermission = "granted" | "denied" | "ask";
+
+/** `mac_permissions`; `null` on Windows. */
+export interface MacPermissions {
+  accessibility: boolean;
+  screen: boolean;
+  microphone: MicPermission;
+}
+
 /** A rectangle: physical px of a monitor frame (`ShotCommit.rect`, `lastRegion`) or source px (`AnnotDoc`). */
 export interface Rect {
   x: number;

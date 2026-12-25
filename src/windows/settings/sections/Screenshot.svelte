@@ -17,6 +17,7 @@
   import { shotStatusStore } from "../shotStatus.svelte";
   import { openFolder, toasts } from "../ui.svelte";
   import Group from "../ui/Group.svelte";
+  import MacAccess from "../ui/MacAccess.svelte";
   import KeysLink from "../ui/KeysLink.svelte";
   import Row from "../ui/Row.svelte";
   import SnippingWarning from "../ui/SnippingWarning.svelte";
@@ -80,6 +81,8 @@
     {/snippet}
   </Row>
 {/snippet}
+
+<MacAccess need={["screen"]} missing />
 
 <Group>
   {#if snipping}<SnippingWarning />{/if}

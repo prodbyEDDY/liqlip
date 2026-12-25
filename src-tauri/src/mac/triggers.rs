@@ -121,8 +121,13 @@ fn with_engine<R: Default>(f: impl FnOnce(&mut Engine, u64) -> R) -> R {
     })
 }
 
+/// Modifiers go by the flags: the state of a key does not follow what other programs press (a
+/// remapper, remote control) and can stay "down" after them.
 fn is_down(vk: u32) -> bool {
-    keys::is_down(vk as u16)
+    match keys::device_bit(vk as u16) {
+        Some(bit) => CGEventSource::flags_state(CGEventSourceStateID::HIDSystemState).0 & bit != 0,
+        None => keys::is_down(vk as u16),
+    }
 }
 
 fn world() -> World {

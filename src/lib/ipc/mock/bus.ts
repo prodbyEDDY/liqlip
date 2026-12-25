@@ -21,6 +21,7 @@
 //   ?mock-cursor=800,400 the cursor when the overlay opens, frame px (v1.2; default: unknown)
 //   ?mock-snipping=1     Windows gives PrtSc to the Snipping Tool (shot_status; PrtSc "taken")
 //   ?mock-shot-dialog=cancel   shot_save_as / shot_editor_commit save_as are cancelled (null)
+//   ?mock-mac=1          the permission rows of macOS (settings, onboarding)
 //   ?mock-shot-fail=commit|hang  shot_commit rejects "failed:" (W7-R4) / never answers (W8-A: the overlay's 15 s timeout)
 
 export type Unlisten = () => void;

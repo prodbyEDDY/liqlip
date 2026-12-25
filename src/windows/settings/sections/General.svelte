@@ -10,6 +10,7 @@
   import { comboLabel } from "../logic";
   import { settings } from "../settings.svelte";
   import Group from "../ui/Group.svelte";
+  import MacAccess from "../ui/MacAccess.svelte";
   import Row from "../ui/Row.svelte";
   import Backup from "./Backup.svelte";
 
@@ -33,6 +34,8 @@
     { value: "dark", label: t("settings.general.theme.dark") },
   ]);
 </script>
+
+<MacAccess need={["accessibility"]} missing />
 
 <Group>
   <Row label={t("settings.general.autostart")} desc={autostartDesc} error={settings.message("general.autostart")}>

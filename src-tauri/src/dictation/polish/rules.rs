@@ -937,7 +937,9 @@ mod tests {
         });
         let text = "Эм, слово7 идёт в в магазин, потом слово999. ".repeat(1500);
         let t = std::time::Instant::now();
-        assert!(local(&text, &s).starts_with("Word7") || local(&text, &s).starts_with("word7"));
+        // One pass: a debug build on a busy Intel runner needs up to 3 s for it.
+        let out = local(&text, &s);
         assert!(t.elapsed().as_secs() < 5, "{:?}", t.elapsed());
+        assert!(out.starts_with("Word7") || out.starts_with("word7"));
     }
 }

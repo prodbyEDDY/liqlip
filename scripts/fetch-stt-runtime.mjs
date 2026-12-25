@@ -100,15 +100,29 @@ const PACKAGES = process.platform === "darwin" ? macPackages() : WINDOWS;
 const sha256 = (file) => createHash("sha256").update(readFileSync(file)).digest("hex");
 const right = ([, dest, hash]) => existsSync(join(OUT, dest)) && sha256(join(OUT, dest)) === hash;
 
+/** The whole file; a connection that fails or breaks off gets two more tries. */
+async function download(url) {
+  for (let left = 2; ; left--) {
+    try {
+      const res = await fetch(url, { signal: AbortSignal.timeout(10 * 60_000) });
+      if (!res.ok) throw new Error(`HTTP ${res.status} for ${url}`);
+      return Buffer.from(await res.arrayBuffer());
+    } catch (e) {
+      if (!left) throw e;
+      console.warn(`[stt] ${e.cause?.code ?? e.message}, trying again`);
+      await new Promise((r) => setTimeout(r, 5_000));
+    }
+  }
+}
+
 async function fetchPackage(pkg) {
   const name = pkg.url.split("/").pop();
   console.log(`[stt] downloading ${name}`);
-  const res = await fetch(pkg.url, { signal: AbortSignal.timeout(10 * 60_000) });
-  if (!res.ok) throw new Error(`HTTP ${res.status} for ${pkg.url}`);
+  const body = await download(pkg.url);
   const work = mkdtempSync(join(tmpdir(), "liqlip-stt-"));
   try {
     const archive = join(work, name);
-    writeFileSync(archive, Buffer.from(await res.arrayBuffer()));
+    writeFileSync(archive, body);
     if (sha256(archive) !== pkg.sha256) throw new Error(`checksum mismatch: ${name}`);
     const inside = pkg.files.map(([src]) => src).filter(Boolean);
     if (inside.length) {
