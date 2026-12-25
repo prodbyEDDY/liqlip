@@ -72,8 +72,19 @@ jobs:
       - name: Rust tests
         run: cargo test --manifest-path src-tauri/Cargo.toml --locked
 
-      - name: App and .dmg
-        run: pnpm tauri build --target ${{ matrix.target }} -- --locked
+      - name: App
+        run: pnpm tauri build --bundles app --target ${{ matrix.target }} -- --locked
+
+      # hdiutil sometimes fails on the runners although nothing is wrong with the app. Only the
+      # packaging is tried again, and --verbose shows what it said.
+      - name: .dmg
+        run: |
+          for attempt in 1 2 3; do
+            if pnpm tauri bundle --bundles app,dmg --target ${{ matrix.target }} --verbose; then exit 0; fi
+            echo "::warning::.dmg, attempt $attempt failed"
+            sleep 20
+          done
+          exit 1
 
       - name: Smoke test
         run: sh scripts/smoke-macos.sh "src-tauri/target/${{ matrix.target }}/release/bundle" smoke
