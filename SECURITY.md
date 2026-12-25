@@ -30,8 +30,8 @@ Examples of issues that matter:
 ## What leaves the computer
 
 Liqlip goes online to look for updates and for dictation, which is off by default:
-- **Updates.** Versions after 1.3.0 fetch one small file with the number of the latest version from
-  GitHub once a day (Settings → About turns it off); 1.3.0 and older do it only when you press **Check**.
+- **Updates.** From 1.3.1 on, Liqlip fetches one small file with the number of the latest version from
+  GitHub once a day (Settings → About turns it off); older versions do it only when you press **Check**.
   The request says nothing about you; like any server, GitHub sees the IP address it came from. An
   update is downloaded only when you say so and is installed only with our signature.
 - **Speech models** are downloaded when you ask for one. Nothing about you is sent.

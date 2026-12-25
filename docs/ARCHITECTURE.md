@@ -3061,8 +3061,10 @@ synchronous command or event handlers»; у `build` своего раздела 
 - **`targets.rs`** — перенос `enumerate_windows` + `child_regions` LT с лимитами (2048 узлов и 35 мс на
   окно, 32 уровня, 120 мс на всех детей; сначала окно под курсором, потом Chromium). Свои окна
   исключаются **по процессу** (`GetWindowThreadProcessId == GetCurrentProcessId`): оверлей, шелф, HUD,
-  QAO, редактор, `pin-*`, настройки, диалоги — без списка меток и без обращений к Tauri. Чистые части
-  (`local_region`, `tree`, `children`, `scan_order`, `keep_collecting`) — тесты.
+  QAO, редактор, `pin-*`, настройки, диалоги — без списка меток и без обращений к Tauri. Страница фоновой
+  вкладки, которую Chromium показал, но не разместил (отладчик или захват держат её живой, HWND остаётся
+  в левом верхнем углу окна), целью не считается (`unplaced`, с 1.3.1). Чистые части
+  (`local_region`, `tree`, `unplaced`, `children`, `scan_order`, `keep_collecting`) — тесты.
 - **`session.rs`** — `capture(mode, delay)`: `delay ≤ 10` (иначе `invalid`), занятость
   (`SessionState::begin` — токен подготовки; триггер при подготовке или открытой сессии игнорируется
   с логом), поток `liqlip-shot`: отсчёт `hud:show countdown` по секунде → `focus_context` → шелф

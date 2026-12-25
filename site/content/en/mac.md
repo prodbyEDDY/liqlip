@@ -41,7 +41,7 @@ You can change them in Settings. `⌘ ⇧ 3` and `⌘ ⇧ 4` stay with macOS.
 
 ## How finished it is
 
-The Mac version came out on 25 December 2026 and few people have used it yet. We test it on real Macs with both kinds of processor. Dictation is the least tested part of 1.3.0. Fixes for it come with the next version. If something breaks, [tell us on GitHub](https://github.com/prodbyEDDY/liqlip/issues).
+The Mac version came out on 25 December 2026 and few people have used it yet. We test it on real Macs with both kinds of processor. Dictation is the least tested part: it was checked with recorded speech, not with many live microphones. If something breaks, [tell us on GitHub](https://github.com/prodbyEDDY/liqlip/issues).
 
 It does not update itself with a button yet: install the new `.dmg` over the old version.
 
