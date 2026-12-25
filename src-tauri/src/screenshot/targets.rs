@@ -10,7 +10,8 @@
 //! side, in physical px of the monitor's frame. Children (`EnumChildWindows`, which also walks
 //! grandchildren) give the inner surfaces: Chromium page viewports
 //! (`Chrome_RenderWidgetHostHWND`, client rect) first, then the HWND tree, then the client
-//! area when it differs from the frame. Limits: 2048 nodes and 35 ms per window, 32 levels,
+//! area when it differs from the frame. A background tab's viewport that Chromium shows without
+//! placing it is left out ([`unplaced`]). Limits: 2048 nodes and 35 ms per window, 32 levels,
 //! 120 ms for all children (the window under the cursor, then Chromium windows, go first).
 //! The tree is read BEFORE the overlay shows (Chromium may hide renderer HWNDs it thinks are
 //! occluded).
@@ -74,12 +75,30 @@ pub(crate) fn tree(nodes: &[Node], parent: isize, clip: &WinRect, ox: i32, oy: i
     out
 }
 
+/// A page viewport Chromium has shown but not placed: a background tab kept alive by a debugger
+/// or a capture turns visible while its HWND still sits where it was created, in the window's
+/// top-left corner, over the tabs and toolbar and above the real page. Told apart from a real page
+/// in that corner (full screen, an app's sidebar) by what is next to it: it is not the whole client
+/// area, and it covers most of another viewport that does have a place.
+fn unplaced(n: &Node, nodes: &[Node], client: Ltrb) -> bool {
+    let in_corner = |r: Ltrb| (r.0, r.1) == (client.0, client.1);
+    if !n.renderer || !in_corner(n.rect) || n.rect == client {
+        return false;
+    }
+    let area = |r: Ltrb| i64::from((r.2 - r.0).max(0)) * i64::from((r.3 - r.1).max(0));
+    nodes.iter().filter(|o| o.renderer && o.parent == n.parent && (!in_corner(o.rect) || o.rect == client)).any(|o| {
+        let both = (n.rect.0.max(o.rect.0), n.rect.1.max(o.rect.1), n.rect.2.min(o.rect.2), n.rect.3.min(o.rect.3));
+        area(both) * 2 > area(o.rect)
+    })
+}
+
 /// The children of one top-level window `root` (clip = its own rectangle): Chromium renderers
 /// first (independent candidates — tiny intermediate hosts must not clip them away), then the
 /// tree, then the client area when it is not the whole frame.
 pub(crate) fn children(nodes: &[Node], root: isize, client: Option<Ltrb>, clip: &WinRect, ox: i32, oy: i32) -> Vec<WinRect> {
-    let mut out: Vec<WinRect> = nodes.iter().filter(|n| n.renderer).filter_map(|n| local_region(n.rect, clip, ox, oy)).collect();
-    out.extend(tree(nodes, root, clip, ox, oy, 0));
+    let placed: Vec<Node> = nodes.iter().filter(|n| !client.is_some_and(|c| unplaced(n, nodes, c))).cloned().collect();
+    let mut out: Vec<WinRect> = placed.iter().filter(|n| n.renderer).filter_map(|n| local_region(n.rect, clip, ox, oy)).collect();
+    out.extend(tree(&placed, root, clip, ox, oy, 0));
     if let Some(c) = client.and_then(|r| local_region(r, clip, ox, oy)) {
         if (c.x, c.y, c.w, c.h) != (clip.x, clip.y, clip.w, clip.h) {
             out.push(c);
@@ -327,6 +346,41 @@ mod tests {
         // A client area equal to the frame adds nothing.
         let same = children(&[], 1, Some((100, 100, 900, 700)), &frame, 0, 0);
         assert!(same.is_empty());
+    }
+
+    fn page(handle: isize, rect: Ltrb) -> Node {
+        Node { renderer: true, ..node(handle, 1, rect) }
+    }
+
+    #[test]
+    fn a_background_tab_left_in_the_corner_is_not_a_target() {
+        // Chrome 159 with side tabs, maximized on 2560×1440, the "started debugging" bar open.
+        let client = (0, 0, 2560, 1392);
+        let frame = wr(0, 0, 2560, 1392);
+        let stray = page(2, (0, 0, 2320, 1343));
+        let active = page(3, (240, 97, 2560, 1392));
+        let compositor = node(4, 1, client);
+        let c = children(&[stray.clone(), active.clone(), compositor], 1, Some(client), &frame, 0, 0);
+        assert_eq!(c[0], wr(240, 97, 2320, 1295), "the page the user sees");
+        assert!(!c.iter().any(|r| (r.w, r.h) == (2320, 1343)), "neither in the flat list nor in the tree");
+        // The same over a full-screen page, and in a window away from the screen's corner.
+        let c = children(&[stray, page(3, client)], 1, Some(client), &frame, 0, 0);
+        assert!(c.iter().all(|r| *r == frame));
+        let c = children(&[page(2, (300, 200, 1300, 900)), page(3, (300, 286, 1300, 986))], 1, Some((300, 200, 1300, 986)), &wr(300, 200, 1000, 786), 0, 0);
+        assert_eq!(c[0], wr(300, 286, 1000, 700));
+    }
+
+    #[test]
+    fn real_pages_in_the_corner_stay() {
+        let client = (0, 0, 1200, 800);
+        let frame = wr(0, 0, 1200, 800);
+        let first = |nodes: &[Node]| children(nodes, 1, Some(client), &frame, 0, 0)[0].clone();
+        // An app of two views side by side; a sidebar over a page that fills the window.
+        assert_eq!(first(&[page(2, (0, 0, 240, 800)), page(3, (240, 0, 1200, 800))]), wr(0, 0, 240, 800));
+        assert_eq!(first(&[page(2, (0, 0, 240, 800)), page(3, client)]), wr(0, 0, 240, 800));
+        // Full screen, and the only page there is.
+        assert_eq!(first(&[page(2, client), page(3, (300, 200, 900, 600))]), frame);
+        assert_eq!(first(&[page(2, (0, 0, 1200, 700))]), wr(0, 0, 1200, 700));
     }
 
     #[test]

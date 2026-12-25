@@ -428,7 +428,7 @@ Liqlip is private by default. Every protection below is on out of the box:
 - **Local only.** History lives in a SQLite database in `%APPDATA%\com.liqlip.app`. Its logs
   never contain what you copy or dictate.
 - **When the network is used.** To look for an update and for dictation, which is off by default.
-  Versions after 1.3.0 ask GitHub for the number of the latest version once a day; nothing about you
+  From 1.3.1 on, Liqlip asks GitHub for the number of the latest version once a day; nothing about you
   is in the request, and you can turn it off in Settings → About. An update is downloaded only when
   you say so. Speech is recognized
   on your PC; downloading a speech model fetches its files. If you save your own Anthropic API key
@@ -441,7 +441,7 @@ Liqlip is private by default. Every protection below is on out of the box:
 
 ### Windows
 
-1. Download `Liqlip_1.3.0_x64-setup.exe` from
+1. Download `Liqlip_1.3.1_x64-setup.exe` from
    [Releases](https://github.com/prodbyEDDY/liqlip/releases/latest).
 2. Run it. No administrator rights are needed: it installs per user into `%LOCALAPPDATA%\Liqlip`.
    The installer isn't code-signed, so SmartScreen may warn you. Choose **More info → Run
@@ -450,8 +450,8 @@ Liqlip is private by default. Every protection below is on out of the box:
    if you want it, dictation.
 
 Liqlip starts with Windows; you can turn that off in Settings → General. To update, press **Check**
-in Settings → About (from version 1.2.1; an older one is updated by installing over it). Versions after
-1.3.0 also look once a day by themselves and tell you when there is a new one. WebView2 is part of
+in Settings → About (from version 1.2.1; an older one is updated by installing over it). From
+1.3.1 on, it also looks once a day by itself and tells you when there is a new one. WebView2 is part of
 Windows 10 and 11. If it's missing, the installer downloads it.
 
 **Uninstall:** Settings → Apps → Installed apps → Liqlip. Tick **Delete the application data**
