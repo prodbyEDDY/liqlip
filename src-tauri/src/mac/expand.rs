@@ -89,9 +89,7 @@ fn with_state(f: impl FnOnce(&mut State)) {
 impl State {
     fn key(&mut self, event: &CGEvent) {
         STROKES.fetch_add(1, Ordering::SeqCst);
-        let t0 = std::time::Instant::now();
         let front = app::front_pid();
-        crate::logx::warn("trace", &format!("key front {front} me {} was {} composes {} in {} us", app::me(), self.front, self.composes, t0.elapsed().as_micros()));
         if front != self.front {
             self.front = front;
             self.engine.reset();
@@ -101,10 +99,7 @@ impl State {
             self.engine.reset();
             return;
         }
-        let read = self.read(event);
-        crate::logx::warn("trace", &format!("stroke {}", match &read { Stroke::Char(t) => format!("char {:?}", t.chars), Stroke::Break => "break".into(), Stroke::Backspace => "back".into() }));
-        if let Some(Hit { snippet, erase }) = self.engine.stroke(read) {
-            crate::logx::warn("trace", &format!("hit {snippet}"));
+        if let Some(Hit { snippet, erase }) = self.engine.stroke(self.read(event)) {
             let _ = self.found.send(Found { snippet, erase, window: front as isize, strokes: STROKES.load(Ordering::SeqCst) });
         }
     }

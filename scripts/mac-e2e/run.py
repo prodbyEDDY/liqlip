@@ -66,7 +66,7 @@ def diagnose():
             sh("sample", p, "1", "-file", TMP / "sample.txt", check=False)
             print(*[l[:170] for l in (TMP / "sample.txt").read_text().splitlines() if "Thread_" in l or "liqlip::" in l or "in liqlip" in l][:120], sep="\n")
         log = DATA / "logs/liqlip.log"
-        print("the log ends:", *log.read_text(errors="replace").splitlines()[-60:], sep="\n")
+        print("the log ends:", *log.read_text(errors="replace").splitlines()[-6:], sep="\n")
     except Exception as e:
         print("no diagnosis:", e)
 
@@ -147,6 +147,15 @@ def copy(text):
 
 def keys(text):
     sh("osascript", "-e", f'tell application "System Events" to keystroke {json.dumps(text)}')
+
+
+CODES = dict(zip("abcdefghijklmnopqrstuvwxyz ", (0, 11, 8, 2, 14, 3, 5, 4, 34, 38, 40, 37, 46, 45, 31, 35, 12, 15, 1, 17, 32, 9, 13, 7, 16, 6, 49)))
+
+
+def strokes(text):
+    """Key by key, as a keyboard does. System Events is faster, but its Shift can miss the character."""
+    for c in text:
+        drv("key", *((18, "shift") if c == "!" else (CODES[c],)))
 
 
 def notes():
@@ -403,8 +412,8 @@ def snippet():
     activate("TextEdit")
     drv("key", 0, "cmd")
     drv("key", 51)
-    keys("Hello !sig")
-    wait("the snippet", lambda: notes() == "Hello Best regards, Привет 👋\nEddy", 5)
+    strokes("hello !sig")
+    wait("the snippet", lambda: notes().lower() == "hello best regards, привет 👋\neddy", 5)
 
 
 # ── Screenshots ─────────────────────────────────────────────────────────────

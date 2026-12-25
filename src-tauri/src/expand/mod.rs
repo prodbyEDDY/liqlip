@@ -96,7 +96,7 @@ fn watch(keywords: Vec<(i64, String)>) {
 
 fn ask(app: &AppHandle, found: Found) {
     if !direct::accepts(app, found.window) {
-        crate::logx::warn("trace", &format!("refused {}", found.window));
+        logx::warn("expand", "not in this app");
         return;
     }
     let snippet = match app.state::<Store>().snippet_get(found.snippet) {
@@ -129,7 +129,8 @@ pub async fn snippet_expand(app: AppHandle, req: SnippetExpandRequest) -> Result
             return Err("invalid: empty text".into());
         }
         let still = || STROKES.load(Ordering::SeqCst) == found.strokes;
-        let out = direct::replace(&app, found.window, found.erase, &req.text, req.caret_back.unwrap_or(0), &still).inspect_err(|e| logx::warn("expand", e))?;
+        let out = direct::replace(&app, found.window, found.erase, &req.text, req.caret_back.unwrap_or(0), &still)
+            .inspect_err(|e| logx::warn("expand", e))?;
         if let Err(e) = app.state::<Store>().snippet_mark_used(found.snippet) {
             logx::warn("expand", &e);
         }

@@ -115,17 +115,19 @@ fn with_engine<R: Default>(f: impl FnOnce(&mut Engine, u64) -> R) -> R {
         s.engine.recording = RECORDING.load(Ordering::Relaxed);
         let r = f(&mut s.engine, now);
         for act in s.engine.drain() {
-            crate::logx::warn("trace", &format!("act {act:?}")); // TRACE
             let _ = s.jobs.send(Job::Act(act));
         }
         r
     })
 }
 
-/// A modifier that another program presses (a remapper, remote control) changes the flags only.
+/// Modifiers go by the flags: the state of a key does not follow what other programs press (a
+/// remapper, remote control) and can stay "down" after them.
 fn is_down(vk: u32) -> bool {
-    let flags = || CGEventSource::flags_state(CGEventSourceStateID::HIDSystemState).0;
-    keys::is_down(vk as u16) || keys::device_bit(vk as u16).is_some_and(|bit| flags() & bit != 0)
+    match keys::device_bit(vk as u16) {
+        Some(bit) => CGEventSource::flags_state(CGEventSourceStateID::HIDSystemState).0 & bit != 0,
+        None => keys::is_down(vk as u16),
+    }
 }
 
 fn world() -> World {
@@ -208,7 +210,6 @@ fn run(ready: mpsc::Sender<Loop>, rx: mpsc::Receiver<Update>, jobs: mpsc::Sender
                 }
             }
             with_engine(|e, now| {
-                crate::logx::warn("trace", &format!("need {:?}", need.triggers));
                 e.set_triggers(need.triggers, now);
                 match need.capture {
                     None => e.stop_capture(),
@@ -240,7 +241,7 @@ fn run(ready: mpsc::Sender<Loop>, rx: mpsc::Receiver<Update>, jobs: mpsc::Sender
             }
         }
         if due.is_some_and(|d| since.elapsed() >= d) {
-            with_engine(|e, now| { let w = world(); crate::logx::warn("trace", &format!("tick clicking {} desktop {} ralt {}", w.clicking, w.desktop, is_down(0xA5))); e.tick(now, w, &is_down) });
+            with_engine(|e, now| e.tick(now, world(), &is_down));
         }
     }
     drop(tap);
@@ -260,9 +261,6 @@ unsafe extern "C-unwind" fn on_event(_: CGEventTapProxy, kind: CGEventType, even
 fn handle(kind: CGEventType, event: &CGEvent) -> bool {
     let field = |f| CGEvent::integer_value_field(Some(event), f);
     let ours = field(CGEventField::EventSourceUserData) == crate::paste::INPUT_TAG as i64;
-    if kind == CGEventType::FlagsChanged {
-        crate::logx::warn("trace", &format!("flags code {} flags {:x} ours {ours} user {} rec {}", field(CGEventField::KeyboardEventKeycode), CGEvent::flags(Some(event)).0, field(CGEventField::EventSourceUserData), crate::hotkeys::recording()));
-    }
     let key = |vk: u16, down: bool, repeat: bool| {
         with_engine(|e, now| {
             e.muted = !ours && down && crate::hotkeys::recording();
