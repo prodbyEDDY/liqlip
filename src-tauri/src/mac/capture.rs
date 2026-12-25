@@ -40,7 +40,7 @@ impl Win32Clipboard {
 }
 
 /// An app clears the pasteboard first and fills it a moment later, and the change count moves only
-/// once: an empty pasteboard gets this much time.
+/// once: the types are read until they are there and stay the same, for this long at most.
 const FILL: (u32, Duration) = (8, Duration::from_millis(40));
 
 fn formats_of(types: &[String]) -> Vec<u32> {
@@ -110,14 +110,16 @@ impl ClipboardApi for Win32Clipboard {
     }
 
     fn formats(&self) -> Vec<u32> {
+        let mut last = board::types();
         for _ in 0..FILL.0 {
-            let types = board::types();
-            if !types.is_empty() {
-                return formats_of(&types);
-            }
             std::thread::sleep(FILL.1);
+            let types = board::types();
+            if types == last && !formats_of(&types).is_empty() {
+                break;
+            }
+            last = types;
         }
-        Vec::new()
+        formats_of(&last)
     }
 
     fn available(&self, _: u32) -> bool {

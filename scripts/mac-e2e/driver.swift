@@ -153,6 +153,16 @@ case "front":
   let system = AXUIElementCreateSystemWide()
   if AXUIElementCopyAttributeValue(system, "AXFocusedApplication" as CFString, &focused) == .success { AXUIElementGetPid(focused as! AXUIElement, &pid) }
   print(pid, NSWorkspace.shared.frontmostApplication?.localizedName ?? "?")
+case "taps": // the event taps of every process, and who hides the keys from them
+  var n: UInt32 = 0
+  CGGetEventTapList(0, nil, &n)
+  var taps = [CGEventTapInformation](repeating: CGEventTapInformation(), count: Int(n))
+  CGGetEventTapList(n, &taps, &n)
+  for t in taps.prefix(Int(n)) { print("pid", t.tappingProcess, "enabled", t.enabled, "events", String(t.eventsOfInterest, radix: 16), "µs", t.avgUsecLatency, t.maxUsecLatency) }
+  let session = CGSessionCopyCurrentDictionary() as? [String: Any] ?? [:]
+  print("secure input:", session["kCGSSessionSecureInputPID"] ?? "none")
+  print("flags:", String(CGEventSource.flagsState(.hidSystemState).rawValue, radix: 16), "right option:", CGEventSource.keyState(.hidSystemState, key: 61))
+  print("pasteboard:", NSPasteboard.general.changeCount, (NSPasteboard.general.types ?? []).map(\.rawValue))
 case "windows": // windows [pid]
   let all = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
   for w in all where args.count < 2 || "\(w[kCGWindowOwnerPID as String] ?? 0)" == args[1] {

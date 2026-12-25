@@ -114,7 +114,8 @@ fn claim(slot: &mut Option<Pending>, token: u64, strokes: u64, now: Instant) -> 
     }
     match slot.take() {
         Some(p) if now.duration_since(p.since) <= ANSWER_LIMIT && p.found.strokes == strokes => Ok(p.found),
-        _ => Err("invalid: the user has moved on".into()),
+        Some(p) => Err(format!("invalid: the user has moved on ({} ms)", now.duration_since(p.since).as_millis())),
+        None => Err("invalid: the user has moved on".into()),
     }
 }
 
@@ -122,7 +123,7 @@ fn claim(slot: &mut Option<Pending>, token: u64, strokes: u64, now: Instant) -> 
 #[tauri::command]
 pub async fn snippet_expand(app: AppHandle, req: SnippetExpandRequest) -> Result<PasteOutcome, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let found = claim(&mut PENDING.lock(), req.token, STROKES.load(Ordering::SeqCst), Instant::now())?;
+        let found = claim(&mut PENDING.lock(), req.token, STROKES.load(Ordering::SeqCst), Instant::now()).inspect_err(|e| logx::warn("expand", e))?;
         if req.text.is_empty() {
             return Err("invalid: empty text".into());
         }

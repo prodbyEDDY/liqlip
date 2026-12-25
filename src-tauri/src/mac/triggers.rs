@@ -121,8 +121,10 @@ fn with_engine<R: Default>(f: impl FnOnce(&mut Engine, u64) -> R) -> R {
     })
 }
 
+/// A modifier that another program presses (a remapper, remote control) changes the flags only.
 fn is_down(vk: u32) -> bool {
-    keys::is_down(vk as u16)
+    let flags = || CGEventSource::flags_state(CGEventSourceStateID::HIDSystemState).0;
+    keys::is_down(vk as u16) || keys::device_bit(vk as u16).is_some_and(|bit| flags() & bit != 0)
 }
 
 fn world() -> World {

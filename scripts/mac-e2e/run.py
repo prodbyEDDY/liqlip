@@ -58,6 +58,19 @@ def shoot(name):
         print("no screenshot:", e)
 
 
+def diagnose():
+    try:
+        print(drv("taps"))
+        p = pid()
+        if p:
+            sh("sample", p, "1", "-file", TMP / "sample.txt", check=False)
+            print(*[l[:170] for l in (TMP / "sample.txt").read_text().splitlines() if "Thread_" in l or "liqlip::" in l or "in liqlip" in l][:120], sep="\n")
+        log = DATA / "logs/liqlip.log"
+        print("the log ends:", *log.read_text(errors="replace").splitlines()[-6:], sep="\n")
+    except Exception as e:
+        print("no diagnosis:", e)
+
+
 def check(f):
     name = (f.__doc__ or f.__name__).strip()
     print(f"\n== {name}", flush=True)
@@ -72,6 +85,7 @@ def check(f):
         if not isinstance(e, AssertionError):
             traceback.print_exc(file=sys.stdout)
         shoot("fail-" + f.__name__)
+        diagnose()
     return f
 
 
@@ -502,6 +516,7 @@ def dictation():
         time.sleep(1)
         player = subprocess.Popen(["afplay", TMP / "speech.aiff"])
         time.sleep(1.5)
+        print(drv("taps"), *drv("windows", pid()).splitlines(), sep="\n")
         shoot(f"11-{how}")
         player.wait(30)
         time.sleep(0.5)
