@@ -81,6 +81,20 @@ jobs:
       - name: Smoke test
         run: sh scripts/smoke-macos.sh "src-tauri/target/${{ matrix.target }}/release/bundle" smoke
 
+      # Instead of a microphone: what is played comes back as if it was said.
+      - name: Virtual sound card
+        run: |
+          brew install --cask blackhole-2ch
+          sudo killall coreaudiod
+          sleep 5
+
+      # Real keys, other apps, screenshots, dictation (docs/macos.md §6).
+      - name: End-to-end test
+        timeout-minutes: 20
+        run: |
+          rm -rf "$HOME/Library/Application Support/com.liqlip.app"
+          python3 scripts/mac-e2e/run.py src-tauri/target/${{ matrix.target }}/release/bundle/dmg/*.dmg smoke
+
       - uses: actions/upload-artifact@v4
         if: always()
         with:
