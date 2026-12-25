@@ -516,6 +516,7 @@ pub struct GeneralSettings {
     pub autostart: bool,
     pub onboarding_done: bool,
     /// Look for a newer version once a day (`update/daily.rs`)
+    #[serde(default = "crate::settings::default_update_check")]
     pub update_check: bool,
 }
 

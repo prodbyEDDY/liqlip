@@ -36,7 +36,7 @@ impl Default for Settings {
                 theme: ThemePref::System,
                 autostart: true,
                 onboarding_done: false,
-                update_check: true,
+                update_check: default_update_check(),
             },
             picker: PickerSettings {
                 position: Position::Center,
@@ -178,6 +178,11 @@ pub(crate) fn default_shot_screen() -> String {
 /// `hotkeys.dictationLast` default — also the `serde(default)` of the field in `model.rs`.
 pub(crate) fn default_dictation_last() -> String {
     "Alt + Shift + Z".into()
+}
+
+/// `general.updateCheck` default — also the `serde(default)` of the field in `model.rs`.
+pub(crate) fn default_update_check() -> bool {
+    true
 }
 
 // ── State ───────────────────────────────────────────────────────────────────
@@ -937,6 +942,7 @@ mod tests {
         with_type["storage"]["types"]["screenshot"] = Value::Bool(true);
         let parsed: Settings = serde_json::from_value(with_type).expect("serde(default) fills the new fields");
         assert_eq!(parsed.hotkeys, s.hotkeys);
+        assert!(s.general.update_check && parsed.general.update_check, "an upgraded app looks for updates");
         assert_eq!(parsed.screenshot, d.screenshot);
         // A partial `screenshot` section keeps what it has (container-level default).
         let partial: ScreenshotSettings = serde_json::from_value(serde_json::json!({ "format": "jpg", "timeout": 0 })).unwrap();
