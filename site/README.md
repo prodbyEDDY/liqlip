@@ -11,7 +11,7 @@ pnpm vite preview --outDir site/dist --port 4173 --strictPort
 | What | Where |
 |---|---|
 | Home page texts | `content/<lang>/home.mjs` |
-| Articles | `content/<lang>/<slug>.md`; the list of slugs is `ARTICLES` in `build.mjs` |
+| Articles | `content/<lang>/<slug>.md`; the list of slugs is `ARTICLES` in `build.mjs`, its place in the footer is `FOOTER` there |
 | Prices and facts about other apps | `facts.mjs`, and the same figures in the articles and the main README |
 | Look | `src/style.css`: one theme, black and white |
 | Wallpaper, dictation in the hero, download buttons (a Mac gets the Mac one first), Mac keys (`<kbd data-mac>`) | `src/main.ts`, `src/folds.ts` |
