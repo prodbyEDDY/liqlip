@@ -68,12 +68,20 @@ cpal = "0.17.3"
 # Model downloads and the optional Anthropic call (Schannel TLS).
 reqwest = { version = "0.13", default-features = false, features = ["native-tls", "blocking", "json", "system-proxy"] }
 sha2 = "0.10"
+# Sound of audio and video files (transcribe/media.rs), pure Rust. Without the readers of tags.
+symphonia = { version = "0.6.1", default-features = false, features = ["opt-simd", "aac", "adpcm", "alac", "flac", "mp3", "pcm", "vorbis", "aiff", "caf", "isomp4", "mkv", "ogg", "wav"] }
+# Opus, which Symphonia lacks: voice messages, WebM.
+ropus = "0.14"
 
 [target.'cfg(windows)'.dependencies]
 ort = { version = "=2.0.0-rc.13", default-features = false, features = ["directml"] }
 # The #[implement] macro (drag-out COM objects, W1-C) emits paths to `windows_core`,
 # so it must be a direct dependency of the same minor as `windows`.
 windows-core = "0.62"
+# Files dropped on the settings window (transcribe/drop.rs): the versions wry uses, whose types
+# `with_webview` hands out.
+webview2-com = "0.38"
+windows-core-webview = { package = "windows-core", version = "0.61" }
 # Only the Win32 surface actually used is gated in; each W1 agent adds its own features
 # with a `# W1-X` comment.
 windows = { version = "0.62", features = [
@@ -160,6 +168,9 @@ windows = { version = "0.62", features = [
     "Win32_System_RemoteDesktop",
     # v1.2 dictation triggers: OpenInputDesktop (a key-up lost to UAC / the lock screen).
     "Win32_System_StationsAndDesktops",
+    # Transcribing files: the Source Reader (transcribe/media_win.rs); no sleep in the middle of one.
+    "Win32_Media_MediaFoundation",
+    "Win32_System_Power",
 ] }
 
 # macOS (docs/macos.md): the system frameworks through objc2, the bindings tauri itself uses.
@@ -175,6 +186,10 @@ objc2-core-graphics = "0.3"
 objc2-core-audio = "0.3"
 # Screenshots: SCScreenshotManager (macOS 14).
 objc2-screen-capture-kit = "0.3"
+# Transcribing files: AVAssetReader (mac/media.rs).
+objc2-av-foundation = { version = "0.3", features = ["objc2-core-media"] }
+objc2-avf-audio = "0.3"
+objc2-core-media = "0.3"
 # OCR: VNRecognizeTextRequest.
 objc2-vision = "0.3"
 # The API key lives in the Keychain.
@@ -182,6 +197,10 @@ security-framework = "3"
 
 # Speech recognition without optimisation is slower than speech.
 [profile.dev.package.tinyasr]
+opt-level = 3
+[profile.dev.package.symphonia-core]
+opt-level = 3
+[profile.dev.package.ropus]
 opt-level = 3
 
 # Release build for the NSIS installer (W2-D, ARCHITECTURE §16). Speed over size:

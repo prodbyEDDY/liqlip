@@ -140,6 +140,7 @@ Liquid Tools after the W1 design review) and the audit [`docs/design-audit.md`](
 | Annotation editor | `src/lib/editor/` · `src/windows/editor/` | SPEC §9.3, ARCHITECTURE §18.6 |
 | Capture overlay / QAO / pins | `src/windows/capture/` · `src/windows/shots/` · `src/windows/pin/` | ARCHITECTURE §18.7–18.8 |
 | Dictation | `src-tauri/src/dictation/` · `src/windows/dictation/` · `src/windows/settings/dictation/` | docs/dictation.md |
+| Transcribing files | `src-tauri/src/transcribe/` · `src/windows/settings/transcribe/` | docs/transcribe.md |
 | macOS | `src-tauri/src/mac/` · `src/lib/platform.ts` · `src/lib/i18n/mac.ts` · `tauri.macos.conf.json` | docs/macos.md |
 | Design tokens | `src/app.css` | `docs/design-system.md` |
 | Website (EN + RU, SEO, llms.txt) | `site/` | `site/README.md` |

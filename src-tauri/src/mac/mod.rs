@@ -20,6 +20,7 @@ pub mod icons;
 pub mod input;
 pub mod keys;
 pub mod locale;
+pub mod media;
 pub mod mute;
 pub mod ocr;
 pub mod pasteboard;

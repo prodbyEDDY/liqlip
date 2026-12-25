@@ -14,7 +14,7 @@ use crate::model::{
     CaptureStatus, ClipsChanged, DictationLevel, DictationPartial, DictationState, HotkeysCaptured, HudShow, ImportProgress, OcrProgress,
     PickerClose, PickerLayout, PickerOpen, ResolvedTheme, Settings, SettingsNavigate, ShotAdded,
     ShotEditorPayload, ShotEnd, ShotSession, SnippetExpand, Stack,
-    SttEngineStatus, SttModelProgress, TriggerCaptured, UpdateProgress,
+    SttEngineStatus, SttModelProgress, Transcript, TriggerCaptured, UpdateProgress,
 };
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, EventTarget};
@@ -59,6 +59,7 @@ pub const DICTATION_PARTIAL: &str = "dictation:partial";
 pub const DICTATION_MODEL: &str = "dictation:model";
 pub const DICTATION_ENGINE: &str = "dictation:engine";
 pub const DICTATION_TRIGGER_CAPTURED: &str = "dictation:trigger_captured";
+pub const TRANSCRIBE_CHANGED: &str = "transcribe:changed";
 
 fn log_err(event: &str, r: tauri::Result<()>) {
     if let Err(e) = r {
@@ -229,4 +230,9 @@ pub fn dictation_engine(app: &AppHandle, payload: &SttEngineStatus) {
 /// dictation → settings
 pub fn dictation_trigger_captured(app: &AppHandle, payload: &TriggerCaptured) {
     to(app, SETTINGS, DICTATION_TRIGGER_CAPTURED, payload);
+}
+
+/// transcribe → settings
+pub fn transcribe_changed(app: &AppHandle, payload: &Transcript) {
+    to(app, SETTINGS, TRANSCRIBE_CHANGED, payload);
 }

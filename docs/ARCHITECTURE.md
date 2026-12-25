@@ -1308,7 +1308,7 @@ SWP_NOACTIVATE)` и прячется `ShowWindow(SW_HIDE)`; tao `show()` не в
 активации → перепроверка геометрии; автоскрытие через 1.66 с после последнего показа (фронт начинает
 выход на 1.4 с); повторный показ того же тоста только продлевает его. Кто показывает: вставка —
 `copied` (focus_lost/нет цели) и `elevated`; очередь на пути хоткея — `stack_empty`; хоткеи паузы и
-пропуска — `paused`/`resumed`/`skip_next`. Фронт — `src/windows/hud/` (капсула 999px не шире 392 px — W3-D: самая длинная фраза, RU «Окно
+пропуска — `paused`/`resumed`/`skip_next`; расшифровка файлов при закрытых настройках — `transcript_ready`. Фронт — `src/windows/hud/` (капсула 999px не шире 392 px — W3-D: самая длинная фраза, RU «Окно
 администратора — нажмите» + «Ctrl+Shift+V», 379 px, раньше резалась до «нажм…»; `--shadow-pop`,
 иконка + текст, `{keys}` → чип `Kbd`, вход 240 мс, выход 140 мс, reduced-motion без
 движения; превью `/hud.html?kind=copied|elevated|stack_empty|paused|resumed|skip_next`,
@@ -1562,6 +1562,11 @@ export interface StackItem { key: string; clipId: number; kind: Kind; preview: s
 export interface Stack { items: StackItem[] }
 export interface StorageStats { clips: number; dbBytes: number; mediaBytes: number }
 export interface ImportProbe { found: boolean; path: string | null; clips: number; favorites: number; folders: number }
+export type TranscriptState = 'queued' | 'running' | 'done' | 'error'
+export type TranscriptError = 'unreadable' | 'unsupported' | 'no_audio' | 'damaged' | 'no_speech' | 'no_model' | 'model_failed'
+export interface TranscriptSegment { startMs: number; endMs: number; text: string }
+export interface Transcript { id: number; name: string; state: TranscriptState; doneMs: number; durationMs: number; /* 0 = неизвестно */
+  error: TranscriptError | null; segments: TranscriptSegment[] }
 export interface ImportReport { imported: number; skipped: number; folders: number; errors: number }
 ```
 
@@ -1665,6 +1670,11 @@ export interface ImportReport { imported: number; skipped: number; folders: numb
 | `dictation_key_clear` | → `()` — Delete the key | dictation · polish (v1.2) |
 | `dictation_key_test` | → `()` — Check the key with Anthropic (`invalid: key`, `failed: network`, …) | dictation · polish (v1.2) |
 | `dictation_polish_test` | `text: string` → `string` — Run the polish step on a sample | dictation · polish (v1.2) |
+| `transcribe_pick` | диалог аудио и видео, выбранное встаёт в очередь | transcribe ([transcribe.md](transcribe.md)) |
+| `transcribe_drop` | macOS: на страницу бросили файлы, пути знает только система | transcribe |
+| `transcribe_list` | → `Transcript[]` — все файлы с запуска приложения | transcribe |
+| `transcribe_retry` | `id: number` — ещё раз с начала | transcribe |
+| `transcribe_remove` | `id: number` — забыть файл; текущий останавливается | transcribe |
 
 Ошибки команд — `Result<T, String>` с машинным кодом в начале строки (`"not_found: …"`,
 `"busy: …"`, `"invalid: …"`, `"failed: …"` — сбой ОС/плагина, добавлен в W0; заглушки —
@@ -1700,6 +1710,7 @@ export interface ImportReport { imported: number; skipped: number; folders: numb
 | `dictation:model` | `SttModelProgress` | dictation → settings — v1.2 |
 | `dictation:engine` | `SttEngineStatus` | dictation → settings — v1.2 |
 | `dictation:trigger_captured` | `TriggerCaptured` | dictation → settings — v1.2 |
+| `transcribe:changed` | `Transcript` (файл целиком) | transcribe → settings |
 
 **Фронт отличает свои изменения от чужих по `origin`:** плашка «Новые записи» — только для
 `origin: 'capture'`.
@@ -2039,6 +2050,8 @@ the_shared_browser_args` (6 окон из 7 без drop-обработчика w
   `screenshot/{grab,targets,session,frame,commit,files}.rs` — W6-A, `{windows,qao,editor,pin,status}.rs`
   — W6-B: каждая зона держит своё состояние в своём файле (`ScreenshotState` хранит `Mutex<зона::State>`),
   так что `mod.rs` им править не нужно.
+- **Расшифровка файлов:** `src-tauri/src/transcribe/`, `src/windows/settings/transcribe/`, `src/lib/ipc/dropFiles.ts`,
+  `src/lib/ipc/mock/transcribe.ts` — [transcribe.md](transcribe.md).
 - Контракт: агент может **аддитивно** добавить поле/команду, если без этого задача не решается,
   — в обоих файлах (`model.rs` + `types.ts`) и с явным пунктом в отчёте. Переименовывать и
   удалять — нельзя. Регистрацию новой команды в `lib.rs` агент сдаёт сниппетом.
@@ -2535,7 +2548,7 @@ release-сборка.
 - **Нативные файлы диктовки** (sherpa-onnx, ONNX Runtime, DirectML, Silero VAD) — список `NATIVE` в скрипте, тексты в
   `public/licenses/native/`. Уведомления о частях ONNX Runtime ставятся в `stt/licenses/`.
 
-На 2026-12-24: 314 крейтов + 36 npm-пакетов, 190 уникальных текстов, 397 КБ.
+На 2026-12-24: 346 крейтов + 36 npm-пакетов, 200 уникальных текстов, 447 КБ.
 
 **Где лежит.** Vite копирует `public/licenses/` в `dist`, и Tauri вшивает файлы в exe. Раздел «О
 Liqlip» показывает все три текста (`LICENSE.txt`, `THIRD-PARTY.txt`, `heroicons.txt`) внутри окна.

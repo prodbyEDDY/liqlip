@@ -27,6 +27,18 @@ pub struct Resampler {
     /// Output instant inside `buf`: whole input samples + `frac / 16000`.
     base: usize,
     frac: u64,
+    /// The kernel at every position an output instant takes between two input samples, made when
+    /// first met: 160 of them for 44.1 kHz, one for 48. Empty for odd rates with too many.
+    phases: Vec<Vec<f32>>,
+    /// `frac` of neighbouring phases differs by this much.
+    phase_step: u64,
+}
+
+/// More phases than this are computed on the fly: the cache would be larger than it is worth.
+const MAX_PHASES: u64 = 1024;
+
+fn gcd(a: u64, b: u64) -> u64 {
+    if b == 0 { a } else { gcd(b, a % b) }
 }
 
 /// Modified Bessel function of the first kind, order 0 (power series).
@@ -58,7 +70,10 @@ impl Resampler {
             })
             .collect();
         // `half` zeros before the first sample: output 0 lies exactly on input 0.
-        Resampler { rate, table, scale, half, buf: vec![0.0; half], base: half, frac: 0 }
+        let phase_step = gcd(u64::from(OUT_RATE), rate);
+        let count = u64::from(OUT_RATE) / phase_step;
+        let phases = if count <= MAX_PHASES { vec![Vec::new(); count as usize] } else { Vec::new() };
+        Resampler { rate, table, scale, half, buf: vec![0.0; half], base: half, frac: 0, phases, phase_step }
     }
 
     pub fn process(&mut self, input: &[f32], out: &mut Vec<f32>) {
@@ -90,23 +105,47 @@ impl Resampler {
         }
     }
 
-    fn at_instant(&self) -> f32 {
+    fn at_instant(&mut self) -> f32 {
+        let first = self.base + 1 - self.half;
+        let phase = (self.frac / self.phase_step) as usize;
+        if self.phases.is_empty() {
+            return dot(&self.buf[first..=self.base + self.half], &self.kernel());
+        }
+        if self.phases[phase].is_empty() {
+            self.phases[phase] = self.kernel();
+        }
+        dot(&self.buf[first..=self.base + self.half], &self.phases[phase])
+    }
+
+    /// The weights of the `2 · half` samples around the current instant.
+    fn kernel(&self) -> Vec<f32> {
         let frac = self.frac as f64 / f64::from(OUT_RATE);
         let to_table = self.scale * STEPS as f64;
-        let first = self.base + 1 - self.half;
-        let window = &self.buf[first..=self.base + self.half];
-        let mut sum = 0f32;
-        for (i, s) in window.iter().enumerate() {
-            let distance = (i as f64 + 1.0 - self.half as f64 - frac).abs() * to_table;
-            let k = distance as usize;
-            if k + 1 >= self.table.len() {
-                continue;
-            }
-            let mix = (distance - k as f64) as f32;
-            sum += s * (self.table[k] + (self.table[k + 1] - self.table[k]) * mix);
-        }
-        sum
+        (0..2 * self.half)
+            .map(|i| {
+                let distance = (i as f64 + 1.0 - self.half as f64 - frac).abs() * to_table;
+                let k = distance as usize;
+                if k + 1 >= self.table.len() {
+                    return 0.0;
+                }
+                let mix = (distance - k as f64) as f32;
+                self.table[k] + (self.table[k + 1] - self.table[k]) * mix
+            })
+            .collect()
     }
+}
+
+/// Eight sums side by side: the compiler turns them into vector instructions.
+fn dot(a: &[f32], b: &[f32]) -> f32 {
+    let (x, y) = (a.chunks_exact(8), b.chunks_exact(8));
+    let rest: f32 = x.remainder().iter().zip(y.remainder()).map(|(a, b)| a * b).sum();
+    let mut sums = [0f32; 8];
+    for (x, y) in x.zip(y) {
+        for i in 0..8 {
+            sums[i] += x[i] * y[i];
+        }
+    }
+    sums.iter().sum::<f32>() + rest
 }
 
 #[cfg(test)]

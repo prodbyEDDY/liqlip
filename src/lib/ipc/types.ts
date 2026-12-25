@@ -532,7 +532,7 @@ export interface HotkeysCaptured {
 
 /** `resumed` / `skip_next` — W1-D, additive: feedback for the pause / skip hotkeys.
  *  `countdown` (text = seconds left) / `shot_failed` / `text_copied` / `text_empty` — W5, additive (§18.10). */
-export type HudKind = "copied" | "stack_empty" | "paused" | "elevated" | "resumed" | "skip_next" | "countdown" | "shot_failed" | "text_copied" | "text_empty" | "text_unavailable" | "save_failed" | "copy_failed" | "dictation_ready" | "dictation_kept" | "dictation_none";
+export type HudKind = "copied" | "stack_empty" | "paused" | "elevated" | "resumed" | "skip_next" | "countdown" | "shot_failed" | "text_copied" | "text_empty" | "text_unavailable" | "save_failed" | "copy_failed" | "dictation_ready" | "dictation_kept" | "dictation_none" | "transcript_ready";
 
 export interface HudShow {
   kind: HudKind;
@@ -945,4 +945,31 @@ export interface ApiKeyStatus {
   present: boolean;
   /** last 4 characters, `""` when absent */
   hint: string;
+}
+
+// ── transcribing files (docs/transcribe.md) ─────────────────────────────────
+
+export type TranscriptState = "queued" | "running" | "done" | "error";
+
+/** Why a file has no text, or not all of it. `damaged` with `state: "done"` — the file broke off, the text up to there is kept. */
+export type TranscriptError = "unreadable" | "unsupported" | "no_audio" | "damaged" | "no_speech" | "no_model" | "model_failed";
+
+/** Up to 20 seconds of speech. */
+export interface TranscriptSegment {
+  startMs: number;
+  endMs: number;
+  text: string;
+}
+
+/** `transcribe:changed` payload: one file of the queue, whole. */
+export interface Transcript {
+  id: number;
+  name: string;
+  state: TranscriptState;
+  /** how much of the file is behind */
+  doneMs: number;
+  /** 0 = not known */
+  durationMs: number;
+  error: TranscriptError | null;
+  segments: TranscriptSegment[];
 }

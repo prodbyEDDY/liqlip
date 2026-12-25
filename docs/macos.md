@@ -28,6 +28,7 @@
 | Текст с картинки | `Windows.Media.Ocr` | Vision |
 | Ключ Claude | DPAPI | Связка ключей |
 | Диктовка | CPU и DirectML | CPU |
+| Расшифровка файлов: редкие форматы | Media Foundation | AVFoundation |
 
 ## 2. Клавиши и тексты
 

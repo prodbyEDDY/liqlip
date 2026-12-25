@@ -15,14 +15,13 @@ mod resample;
 mod ring;
 
 pub use meter::{is_silent, LevelMeter, SilenceTracker};
-pub use resample::OUT_RATE;
+pub use resample::{Resampler, OUT_RATE};
 
 use crate::events;
 use crate::model::*;
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{FromSample, Sample, SampleFormat, SizedSample, StreamError};
 use parking_lot::Mutex;
-use resample::Resampler;
 use ring::Ring;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{mpsc, Arc, OnceLock};

@@ -914,6 +914,12 @@ fn current_target(app: &AppHandle) -> Option<TargetInfo> {
 
 // ── Commands (ARCHITECTURE §9.6) ────────────────────────────────────────────
 
+/// Somebody is dictating or waits for the text: other work with the model steps aside.
+pub fn busy() -> bool {
+    let idle = |h: &Hub| matches!(h.state.lock().phase, DictationPhase::Idle | DictationPhase::Error);
+    trial::active() || HUB.get().is_some_and(|h| !idle(h))
+}
+
 /// Current phase (the overlay and settings ask on load).
 #[tauri::command]
 pub async fn dictation_state() -> Result<DictationState, String> {
