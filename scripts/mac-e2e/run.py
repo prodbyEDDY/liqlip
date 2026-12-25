@@ -66,7 +66,7 @@ def diagnose():
             sh("sample", p, "1", "-file", TMP / "sample.txt", check=False)
             print(*[l[:170] for l in (TMP / "sample.txt").read_text().splitlines() if "Thread_" in l or "liqlip::" in l or "in liqlip" in l][:120], sep="\n")
         log = DATA / "logs/liqlip.log"
-        print("the log ends:", *log.read_text(errors="replace").splitlines()[-6:], sep="\n")
+        print("the log ends:", *log.read_text(errors="replace").splitlines()[-60:], sep="\n")
     except Exception as e:
         print("no diagnosis:", e)
 

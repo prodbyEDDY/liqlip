@@ -206,6 +206,7 @@ fn run_calls(app: &AppHandle, calls: mpsc::Receiver<Call>) {
             continue; // cancelled before it began
         }
         HELD_MS.store(c.held_ms, Ordering::SeqCst);
+        crate::logx::warn("trace", &format!("call {}", c.pressed));
         session::on_trigger(app, c.mode, c.pressed);
         if c.pressed && !current(&c) {
             session::cancel(app); // cancelled while it was starting

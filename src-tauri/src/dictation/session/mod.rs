@@ -342,6 +342,7 @@ fn actor(rx: &Receiver<Msg>) {
             Err(RecvTimeoutError::Disconnected) => return,
         };
         for effect in machine.step(at, event) {
+            crate::logx::warn("trace", &format!("effect {effect:?}"));
             // The machine must survive whatever happens in here.
             let run = std::panic::AssertUnwindSafe(|| hub.run(effect, window));
             if std::panic::catch_unwind(run).is_err() {
