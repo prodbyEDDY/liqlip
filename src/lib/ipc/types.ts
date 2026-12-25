@@ -205,6 +205,8 @@ export interface GeneralSettings {
   theme: ThemePref;
   autostart: boolean;
   onboardingDone: boolean;
+  /** look for a newer version once a day */
+  updateCheck: boolean;
 }
 
 export interface PickerSettings {

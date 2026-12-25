@@ -43,7 +43,7 @@ Repo: `github.com/prodbyEDDY/liqlip` (open source, [GPL-3.0-or-later](LICENSE)),
 
 ## Stack
 Tauri 2 (Rust) · Svelte 5 (runes) · Vite MPA (one HTML entry per window: `picker`, `settings`,
-`hud`, `capture`, `shots`, `editor`, `pin`, `dictation`) · Tailwind v4 · TypeScript · Heroicons via local `src/lib/heroicons/` + `<Ico>` · Inter +
+`hud`, `capture`, `shots`, `editor`, `pin`, `dictation`, `update`) · Tailwind v4 · TypeScript · Heroicons via local `src/lib/heroicons/` + `<Ico>` · Inter +
 JetBrains Mono (`@fontsource-variable/*`). Rust: `rusqlite` (bundled, FTS5), `windows` 0.62
 (Win32/WinRT), `image` (png), `serde`, `parking_lot`, `base64`, `tokio` (sync). Input is
 `SendInput` directly (no `enigo`). Plugins: `single-instance`, `autostart`, `dialog`, `opener`.
@@ -95,8 +95,8 @@ Liquid Tools after the W1 design review) and the audit [`docs/design-audit.md`](
    callback (deadlocks the event loop on Windows). Managed state (`Store`, settings) must exist
    before the first window is built. `CloseRequested` is intercepted on every pre-created window
    (hide, never destroy). **Only exception** (ARCHITECTURE §18.2): the screenshot windows `shots`,
-   `editor`, `pin-*` are built on demand from an `async` command or a spawned thread (Tauri's
-   documented safe path) and `editor`/`pin-*` are destroyed on close.
+   `editor`, `pin-*` and the update notice `update` (§19) are built on demand from an `async` command or a spawned thread (Tauri's
+   documented safe path) and `editor`/`pin-*`/`update` are destroyed on close.
 3. **Low-level hook callbacks do no work** — no IPC, no windows, no I/O; update state, decide
    whether to swallow, schedule, return. Windows silently removes a slow hook.
 4. **Clipboard access is short and retried.** One `OpenClipboard` per snapshot/write, closed
@@ -141,6 +141,7 @@ Liquid Tools after the W1 design review) and the audit [`docs/design-audit.md`](
 | Capture overlay / QAO / pins | `src/windows/capture/` · `src/windows/shots/` · `src/windows/pin/` | ARCHITECTURE §18.7–18.8 |
 | Dictation | `src-tauri/src/dictation/` · `src/windows/dictation/` · `src/windows/settings/dictation/` | docs/dictation.md |
 | Transcribing files | `src-tauri/src/transcribe/` · `src/windows/settings/transcribe/` | docs/transcribe.md |
+| Updates | `src-tauri/src/update/` · `src/windows/update/` · `src/windows/settings/updater.svelte.ts` | ARCHITECTURE §19 |
 | macOS | `src-tauri/src/mac/` · `src/lib/platform.ts` · `src/lib/i18n/mac.ts` · `tauri.macos.conf.json` | docs/macos.md |
 | Design tokens | `src/app.css` | `docs/design-system.md` |
 | Website (EN + RU, SEO, llms.txt) | `site/` | `site/README.md` |

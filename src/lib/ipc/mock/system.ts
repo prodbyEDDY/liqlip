@@ -39,6 +39,7 @@ import { fail, flags, mockEmit, mockListen, now } from "./bus";
 import { db, type Args } from "./clips";
 import { currentSettings } from "./settings";
 
+const NEW_RELEASE: UpdateInfo = { version: "9.9.9", notes: "• Dictation starts faster\n• Lists can be imported from a file" };
 const updateMode = (): string | null => (typeof location === "undefined" ? null : new URLSearchParams(location.search).get("mock-update"));
 
 // ── capture state ────────────────────────────────────────────────────────────
@@ -415,15 +416,19 @@ export const systemHandlers: Record<string, (args: Args) => unknown> = {
     console.info(`[mock] ${String(name)}\n${String(text)}`);
     return `C:\\Users\\me\\Documents\\${String(name)}`;
   },
-  // `?mock-update=new` — there is a newer release; `none` — nothing published; else the latest
+  // `?mock-update=new` — there is a newer release; `busy` — it cannot be installed now; `none` — nothing published; else the latest
   update_check: async (): Promise<UpdateInfo | null> => {
     await new Promise((r) => setTimeout(r, 500));
     const mode = updateMode();
     if (flags.error) throw fail("failed", "mock-error");
     if (mode === "none") throw fail("not_found", "no update information");
-    return mode === "new" ? { version: "9.9.9", notes: "• Dictation starts faster\n• Lists can be imported from a file" } : null;
+    return mode === "new" ? NEW_RELEASE : null;
   },
+  update_found: (): UpdateInfo | null => (["new", "busy"].includes(updateMode() ?? "") ? NEW_RELEASE : null),
+  update_notice_ready: () => {},
+  update_notice_close: () => {},
   update_install: async () => {
+    if (updateMode() === "busy") throw fail("busy", "transcribe");
     const total = 26_000_000;
     for (let i = 0; i <= 20; i++) {
       mockEmit<UpdateProgress>("update:progress", { received: (total / 20) * i, total });

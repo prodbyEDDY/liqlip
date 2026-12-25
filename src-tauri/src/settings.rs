@@ -36,6 +36,7 @@ impl Default for Settings {
                 theme: ThemePref::System,
                 autostart: true,
                 onboarding_done: false,
+                update_check: true,
             },
             picker: PickerSettings {
                 position: Position::Center,

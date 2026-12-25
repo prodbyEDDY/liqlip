@@ -40,7 +40,7 @@ Liqlip is one app for Windows and Mac with voice dictation, clipboard history an
 ## Privacy
 
 - **No account.** No sign-up, no trial, no telemetry.
-- **The network, when you ask.** To download a model you picked, to check for an update when you press the button, or to tidy text up with Claude if you turned that on.
+- **The network, only for this.** To see once a day whether an update is out (you can turn it off), to download a model or an update you agreed to, and to tidy text up with Claude if you turned that on.
 - **Open code.** Every line is on [GitHub](https://github.com/prodbyEDDY/liqlip) under GPL-3.0, from the microphone to the paste.
 
 ## Questions

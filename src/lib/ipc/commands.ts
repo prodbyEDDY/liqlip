@@ -105,6 +105,15 @@ export const saveTextFile = (name: string, text: string): Promise<string | null>
 /** `update_check` — Is there a newer release on GitHub? `null` = this is the latest version. */
 export const updateCheck = (): Promise<UpdateInfo | null> => call<UpdateInfo | null>("update_check");
 
+/** `update_found` — The newer release found earlier, without asking GitHub. */
+export const updateFound = (): Promise<UpdateInfo | null> => call<UpdateInfo | null>("update_found");
+
+/** `update_notice_ready` — The update window has its text: show it. */
+export const updateNoticeReady = (): Promise<void> => call<void>("update_notice_ready");
+
+/** `update_notice_close` — Close the update window. */
+export const updateNoticeClose = (): Promise<void> => call<void>("update_notice_close");
+
 /** `update_install` — Download what the check found (`update:progress`) and restart into it. */
 export const updateInstall = (): Promise<void> => call<void>("update_install");
 

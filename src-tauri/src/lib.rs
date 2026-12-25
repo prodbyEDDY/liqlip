@@ -164,6 +164,9 @@ pub fn run() {
                 picker::show_settings(&handle, Some("onboarding"));
             }
 
+            // 10a. The daily look for a newer version.
+            update::start(&handle);
+
             // 11. `liqlip --capture [mode]` that STARTED the process (a running instance gets a
             //     later launch's arguments in the single-instance callback above). The capture
             //     runs on its own thread; its main-thread calls run once the event loop starts,
@@ -182,6 +185,9 @@ pub fn run() {
             settings::pick_folder,
             settings::save_text_file,
             update::update_check,
+            update::update_found,
+            update::update_notice_ready,
+            update::update_notice_close,
             update::update_install,
             // store (W1-A)
             store::commands::clips_list,

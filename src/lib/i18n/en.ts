@@ -735,7 +735,7 @@ export const en = {
   "settings.import.restored": "Restored: {imported}. Skipped: {skipped}.",
 
   "settings.about.version": "Version {version}",
-  "settings.about.local": "Everything stays on this computer. Liqlip goes online only to download a dictation model, to check for and download an update when you ask, and, if you turn it on, to send dictated text to Claude.",
+  "settings.about.local": "Everything stays on this computer. Liqlip goes online only to download a dictation model, to ask GitHub once a day whether an update is out (you can turn this off) and download it when you say so, and, if you turn it on, to send dictated text to Claude.",
   "settings.about.dataDir": "Data folder",
   "settings.about.dataDir.desc": "History, images and settings live here.",
   "settings.about.logDir": "Logs",
@@ -752,6 +752,9 @@ export const en = {
   "settings.about.license.error": "Couldn't open the license text.",
   "settings.update": "Updates",
   "settings.update.idle": "Liqlip checks for them only when you press the button.",
+  "settings.update.daily": "Liqlip checks once a day and tells you when there is one.",
+  "settings.update.auto": "Check once a day",
+  "settings.update.auto.desc": "Liqlip asks GitHub for the number of the latest version. Nothing of yours is sent. If you don't update, the next dictation reminds you.",
   "settings.update.check": "Check",
   "settings.update.latest": "You have the latest version.",
   "settings.update.found": "Version {version} is out",
@@ -764,6 +767,7 @@ export const en = {
   "settings.update.error.signature": "The downloaded file failed the signature check, so it was not installed. Try again.",
   "settings.update.error.editor": "The screenshot editor is open. Save the picture, close the window and try again.",
   "settings.update.error.import": "An import or a backup is running. Wait for it to finish and try again.",
+  "settings.update.error.transcribe": "A recording is being turned into text. Wait for it to finish and try again.",
   "settings.about.error": "Couldn't read the app info.",
 
   // --- onboarding.* (W1-F) ---
@@ -779,6 +783,11 @@ export const en = {
 
   // --- hud.* (W1-D) ---
   // {keys} renders as a key chip (hud.pasteKeys).
+  "update.title": "Time to update Liqlip",
+  "update.desc": "Version {version} is out. It downloads and installs itself, your history stays.",
+  "update.later": "Later",
+  "update.news": "What's new",
+
   "hud.copied": "Copied — press {keys}",
   "hud.elevated": "Administrator window — press {keys}",
   "hud.stackEmpty": "Paste stack is empty",
@@ -1505,7 +1514,7 @@ export const en = {
   "settings.keys.link": "Shortcuts",
   "settings.keys.link.taken": "One of the shortcuts does not work",
   "settings.about.network": "What goes online",
-  "settings.about.network.desc": "Only what you start or turn on yourself.",
+  "settings.about.network.desc": "What you start or turn on yourself, and a daily check for updates.",
   "settings.window.group": "Window",
   "settings.window.order": "Card order",
   "settings.window.paste": "Pasting",

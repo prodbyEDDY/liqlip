@@ -492,6 +492,7 @@ impl Hub {
         let idle = |v: &View| v.phase == DictationPhase::Idle;
         if !idle(&new) && (idle(&old) || new.id != old.id) {
             overlay::show(&self.app);
+            crate::update::dictation_started(&self.app);
         }
         self.publish(new);
         if idle(&new) {

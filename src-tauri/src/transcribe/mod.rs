@@ -79,6 +79,11 @@ pub fn add(app: &AppHandle, paths: Vec<PathBuf>) {
     start(app);
 }
 
+/// A file is being worked on or waits.
+pub fn busy() -> bool {
+    QUEUE.lock().working
+}
+
 fn start(app: &AppHandle) {
     {
         let mut q = QUEUE.lock();
