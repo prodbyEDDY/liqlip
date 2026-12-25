@@ -13,7 +13,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const root = dirname(here);
 
 export const LANGS = ["en", "ru"];
-export const ARTICLES = ["features", "wispr-flow-alternative", "spokenly-alternative", "superwhisper-alternative", "handy-vs-liqlip", "tinyasr", "free-dictation-windows"];
+export const ARTICLES = ["features", "wispr-flow-alternative", "spokenly-alternative", "superwhisper-alternative", "handy-vs-liqlip", "tinyasr", "free-dictation-windows", "windows-voice-typing-offline", "voice-coding", "transcribe-audio-video", "clipboard-history-windows"];
 /** The day the texts were last changed; goes to the sitemap and the structured data. */
 const UPDATED = "2026-12-25";
 /** Proves to Google Search Console that the site is ours. Without the file the access is lost. */
@@ -43,13 +43,15 @@ const inline = (s) =>
 const glue = (html) => html.replace(/>[^<]+/g, (text) => text.replace(/(\d) (?=\d{3}(?!\d)|[$%]|[MGМГ][BБ]|ms|мс)/g, "$1\u00a0"));
 const plain = (s) => s.replace(/[`*]/g, "").replace(/\[([^\]]+)\]\([^)]+\)/g, "$1");
 
-/** The little Markdown the articles use: headings, paragraphs, "- " lists and tables. */
+/** The little Markdown the articles use: headings, paragraphs, "- " lists, tables and ![alt](media:name) for media/name-<lang>.webp. */
 function markdown(text) {
   const blocks = text.trim().split(/\n{2,}/);
   return blocks
     .map((b, i) => {
       const heading = b.match(/^(#{2,3}) (.+)$/);
       if (heading) return `<h${heading[1].length}>${inline(heading[2])}</h${heading[1].length}>`;
+      const picture = b.match(/^!\[([^\]]+)\]\(media:([a-z-]+)\)$/);
+      if (picture) return `<img class="shot" src="media:${picture[2]}" width="1920" height="1200" loading="lazy" alt="${esc(picture[1])}">`;
       if (b.startsWith("- ")) return `<ul>${b.split("\n").map((l) => `<li>${inline(l.slice(2))}</li>`).join("")}</ul>`;
       if (b.startsWith("|")) {
         const rows = b.split("\n").filter((r) => !/^\|[-|]+$/.test(r)).map((r) => r.slice(1, -1).split("|").map((c) => c.trim()));
@@ -213,7 +215,7 @@ function document({ lang, slug, page, home, articles, site, version }) {
   const href = (s, l = lang) => base + pathOf(l, s);
   const url = site + pathOf(lang, slug);
   // page:slug in the articles.
-  const link = (html) => html.replace(/href="page:([a-z-]+)"/g, (_, s) => `href="${href(s)}"`);
+  const link = (html) => html.replace(/href="page:([a-z-]+)"/g, (_, s) => `href="${href(s)}"`).replace(/src="media:([a-z-]+)"/g, (_, s) => `src="${base}media/${s}-${lang}.webp"`);
   const buttons = `<a class="button" data-download href="${RELEASES}">${home.download}</a>`;
   const ctx = { base, lang, ui, href, link, buttons, articles };
   const other = lang === "en" ? "ru" : "en";
@@ -305,7 +307,7 @@ export async function build({ out = join(here, "dist"), site = process.env.SITE_
       const page = slug ? articles.find((a) => a.slug === slug) : home;
       const path = pathOf(lang, slug);
       const absolute = (s) => site + pathOf(lang, s);
-      const link = (s) => s.replace(/\(page:([a-z-]+)\)/g, (_, n) => `(${absolute(n)})`);
+      const link = (s) => s.replace(/\(page:([a-z-]+)\)/g, (_, n) => `(${absolute(n)})`).replace(/\(media:([a-z-]+)\)/g, (_, n) => `(${site}media/${n}-${lang}.webp)`);
       const md = `${slug ? `# ${page.h1}\n\n${link(page.body.trim())}` : homeMarkdown(home, lang)}\n`;
       await put(`${path}index.html`, document({ lang, slug, page, home, articles, site, version }));
       await put(`${path}index.md`, md);
