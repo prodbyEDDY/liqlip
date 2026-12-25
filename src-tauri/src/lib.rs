@@ -35,6 +35,7 @@ mod update;
 use model::Bounds;
 use std::sync::mpsc;
 use std::time::Duration;
+use tauri::utils::config::BackgroundThrottlingPolicy;
 use tauri::{
     AppHandle, Manager, PhysicalPosition, PhysicalSize, RunEvent, WebviewUrl, WebviewWindow,
     WebviewWindowBuilder, WindowEvent,
@@ -168,6 +169,9 @@ pub fn run() {
                 picker::show_settings(&handle, Some("onboarding"));
             }
 
+            // 10a. The daily look for a newer version.
+            update::start(&handle);
+
             // 11. `liqlip --capture [mode]` that STARTED the process (a running instance gets a
             //     later launch's arguments in the single-instance callback above). The capture
             //     runs on its own thread; its main-thread calls run once the event loop starts,
@@ -186,6 +190,9 @@ pub fn run() {
             settings::pick_folder,
             settings::save_text_file,
             update::update_check,
+            update::update_found,
+            update::update_notice_ready,
+            update::update_notice_close,
             update::update_install,
             // store (W1-A)
             store::commands::clips_list,
@@ -355,6 +362,9 @@ fn build_windows(app: &AppHandle, current: &model::Settings) -> tauri::Result<()
     // `focused(false)` on every hidden window: with it WebView2 does not take the focus while it is
     // being created, so a start (at sign-in too) leaves the user's window alone.
     //
+    // `background_throttling`: WebKit slows the timers of a hidden page and suspends it after about
+    // five minutes; the shelf would then open empty. Only macOS knows the setting.
+    //
     // Shelf: transparent, frameless, always-on-top, no taskbar button. Sized for the
     // centre layout + bleed; `picker` re-docks it on every summon.
     let picker = WebviewWindowBuilder::new(app, events::PICKER, WebviewUrl::App("picker.html".into()))
@@ -369,6 +379,7 @@ fn build_windows(app: &AppHandle, current: &model::Settings) -> tauri::Result<()
         .focused(false)
         .visible(false)
         .inner_size(760.0 + 2.0 * PICKER_BLEED, 640.0 + 2.0 * PICKER_BLEED)
+        .background_throttling(BackgroundThrottlingPolicy::Disabled)
         .additional_browser_args(screenshot::windows::BROWSER_ARGS)
         .on_navigation(screenshot::windows::navigation_guard(app))
         // WebView2's own drag-drop handler would swallow the native OLE drag-out of cards
@@ -389,6 +400,7 @@ fn build_windows(app: &AppHandle, current: &model::Settings) -> tauri::Result<()
         .focused(false)
         .visible(false)
         .inner_size(440.0, 112.0) // = picker::geometry::HUD_SIZE: HUD capsule + shadow bleed
+        .background_throttling(BackgroundThrottlingPolicy::Disabled)
         .additional_browser_args(screenshot::windows::BROWSER_ARGS)
         .on_navigation(screenshot::windows::navigation_guard(app))
         .build()?;
@@ -418,6 +430,7 @@ fn build_windows(app: &AppHandle, current: &model::Settings) -> tauri::Result<()
         .focused(false)
         .visible(false)
         .inner_size(800.0, 600.0)
+        .background_throttling(BackgroundThrottlingPolicy::Disabled)
         .additional_browser_args(screenshot::windows::BROWSER_ARGS)
         .on_navigation(screenshot::windows::navigation_guard(app))
         .disable_drag_drop_handler()

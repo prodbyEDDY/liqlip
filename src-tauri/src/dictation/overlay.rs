@@ -167,6 +167,8 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
         .visible(false)
         .inner_size(SIZE.0, SIZE.1)
         .theme(w::native_theme(app))
+        // WebKit suspends a hidden page (as the shelf, lib.rs).
+        .background_throttling(tauri::utils::config::BackgroundThrottlingPolicy::Disabled)
         .additional_browser_args(w::BROWSER_ARGS)
         .on_navigation(w::navigation_guard(app))
         .disable_drag_drop_handler()

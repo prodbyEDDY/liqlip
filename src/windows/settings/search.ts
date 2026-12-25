@@ -148,6 +148,7 @@ export const PLACES: readonly Place[] = [
   ...inSection("about", [
     { label: "settings.section.about", words: "версия version" },
     { label: "settings.update", words: "обновления обновить версия новая update version github обновление проверить check" },
+    { label: "settings.update.auto", words: "автообновление автоматически проверка напоминание уведомление окошко отключить каждый день auto update automatic reminder daily turn off" },
     { label: "settings.about.logDir", words: "журнал ошибка log error debug" },
     { label: "settings.about.licenses", words: "gpl открытый код версия version open source" },
   ]),

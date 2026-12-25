@@ -18,7 +18,7 @@ ID = "com.liqlip.app"
 DATA = HOME / "Library/Application Support" / ID
 TMP = pathlib.Path("/tmp/liqlip-e2e")
 MODEL, MODEL_NAME = "tinyasr-en-ru-uk", "TinyASR Russian, English, Ukrainian"
-ENTER, ESC, V, DOWN = 36, 53, 9, 125
+ENTER, ESC, V, RIGHT = 36, 53, 9, 124
 results = []
 
 
@@ -151,6 +151,34 @@ def summon():
     time.sleep(0.7)
 
 
+def pixel(x, y):
+    """The colour on the screen; a window that is there may still have nothing drawn in it."""
+    png, bmp = TMP / "pixel.png", TMP / "pixel.bmp"
+    sh("screencapture", "-x", png)
+    sh("sips", "-s", "format", "bmp", png, "--out", bmp)
+    d = bmp.read_bytes()
+    at, w, h, bits = (int.from_bytes(d[o:o + n], "little", signed=True) for o, n in ((10, 4), (18, 4), (22, 4), (28, 2)))
+    row = (w * bits // 8 + 3) // 4 * 4
+    i = at + row * (y if h < 0 else h - 1 - y) + x * bits // 8
+    return tuple(d[i:i + 3][::-1])
+
+
+def allow_capture():
+    """macOS asks once more at the first screenshot, whatever the database says: "Allow" there."""
+    end = time.time() + 8
+    while time.time() < end:
+        for l in drv("windows").splitlines():
+            _, layer, x, y, w, h, owner = l.split(" ", 6)
+            x, y, w, h = map(int, (x, y, w, h))
+            if 240 <= w <= 290 and 300 <= h <= 360 and not owner.startswith("Liqlip"):
+                print("the question of", owner)
+                drv("click", x + w // 2, y + round(h * 0.805))
+                time.sleep(1)
+                return
+        time.sleep(0.5)
+    print("no question about screenshots")
+
+
 def grant(db_path, service, sudo):
     req = sh("codesign", "-d", "-r-", APP).split("designated => ")[-1].strip()
     sh("csreq", "-r-", "-b", TMP / "req.bin", input=req)
@@ -210,7 +238,7 @@ def without_permissions():
     wait("TextEdit", lambda: front() == "TextEdit")
     time.sleep(1)
     summon()
-    drv("key", DOWN)
+    drv("key", RIGHT)
     time.sleep(0.2)
     drv("key", ENTER)
     time.sleep(1.2)
@@ -254,13 +282,16 @@ def paste_textedit():
     activate("TextEdit")
     summon()
     shoot("03-shelf")
+    # Below TextEdit there is only the black desktop, so light here is the shelf itself.
+    seen = pixel(800, 640)
+    assert min(seen) > 200, f"the shelf is open but not drawn: {seen}"
     drv("key", ENTER)
     wait("the text in TextEdit", lambda: notes() == "newest line", 4)
     wait("the shelf is gone", lambda: not shelf_open(), 3)
     assert front() == "TextEdit", front()
     drv("key", ENTER)
     summon()
-    drv("key", DOWN)
+    drv("key", RIGHT)
     time.sleep(0.2)
     drv("key", ENTER)
     wait("the second text", lambda: notes().endswith("older: Привет, мир 👋"), 4)
@@ -292,6 +323,10 @@ def search():
     drv("key", ENTER)
     wait("the found text", lambda: notes().endswith("needle in the hay"), 4)
     summon()
+    keys("needle")
+    drv("key", ESC)  # the first one clears the search
+    time.sleep(0.4)
+    assert shelf_open(), "Esc closed the shelf instead of clearing the search"
     drv("key", ESC)
     wait("the shelf is gone", lambda: not shelf_open(), 3)
     wait("the focus is back", lambda: front() == "TextEdit", 3)
@@ -337,12 +372,13 @@ def formats():
     shot = next(SHOTS.glob("01*.png"))
     subprocess.run(["osascript", "-e", f'set the clipboard to (read (POSIX file "{shot}") as «class PNGf»)'], check=True)
     wait("a picture", lambda: db("SELECT 1 FROM clips WHERE kind = 'image'"))
-    sh("sh", "-c", "printf '<b>bold</b> text' | textutil -stdin -stdout -format html -convert rtf | pbcopy -Prefer rtf")
+    board = "ObjC.import('AppKit'); const p=$.NSPasteboard.generalPasteboard; p.clearContents; "
+    sh("osascript", "-l", "JavaScript", "-e",
+       board + r"p.setStringForType('bold text', 'public.utf8-plain-text'); p.setStringForType('{\\rtf1 {\\b bold} text}', 'public.rtf')")
     wait("formatted text", lambda: db("SELECT 1 FROM clip_formats WHERE format = 'rtf'"))
     before = db("SELECT max(id) FROM clips")
     sh("osascript", "-l", "JavaScript", "-e",
-       "ObjC.import('AppKit'); const p=$.NSPasteboard.generalPasteboard; p.clearContents; "
-       "p.setStringForType('secret-password', 'public.utf8-plain-text'); p.setStringForType('', 'org.nspasteboard.ConcealedType')")
+       board + "p.setStringForType('secret-password', 'public.utf8-plain-text'); p.setStringForType('', 'org.nspasteboard.ConcealedType')")
     time.sleep(1.5)
     assert db("SELECT max(id) FROM clips") == before, "a password got into the history"
 
@@ -377,6 +413,7 @@ def shot_screen():
     new = wait("the file", lambda: shots() - old, 8).pop()
     time.sleep(1.5)
     shoot("05-after-shot")
+    allow_capture()
     size = sh("sips", "-g", "pixelWidth", "-g", "pixelHeight", new)
     shutil.copy(new, SHOTS / "taken-screen.png")
     assert "png" in sh("osascript", "-e", "clipboard info").lower(), "the shot is not on the pasteboard"
@@ -441,9 +478,6 @@ def model():
     time.sleep(1.5)
     shoot("09-dictation")
     print(drv("tree", p))
-    drv("press", p, "AXButton", "Choose a model")
-    time.sleep(1.5)
-    shoot("10-models")
     drv("press", p, "AXButton", f"Download {MODEL_NAME}")
     ready = DATA / "models" / MODEL
     wait("the model", lambda: ready.is_dir(), 180, 1)

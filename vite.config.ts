@@ -60,6 +60,8 @@ export default defineConfig({
         pin: resolve(root, "pin.html"),
         // Dictation overlay (v1.2), pre-created.
         dictation: resolve(root, "dictation.html"),
+        // "A newer version is out", built on demand.
+        update: resolve(root, "update.html"),
       },
     },
   },

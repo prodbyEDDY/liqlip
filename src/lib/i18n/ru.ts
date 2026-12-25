@@ -736,7 +736,7 @@ export const ru: Record<TranslationKey, string> = {
   "settings.import.restored": "Восстановлено: {imported}. Пропущено: {skipped}.",
 
   "settings.about.version": "Версия {version}",
-  "settings.about.local": "Всё хранится на этом компьютере. В интернет Liqlip выходит, только чтобы скачать модель для диктовки, проверить и скачать обновление по вашей кнопке и, если вы это включите, отправить надиктованный текст в Claude.",
+  "settings.about.local": "Всё хранится на этом компьютере. В интернет Liqlip выходит, только чтобы скачать модель для диктовки, раз в сутки узнать на GitHub, не вышло ли обновление (это можно выключить), скачать его, когда вы согласитесь, и, если вы это включите, отправить надиктованный текст в Claude.",
   "settings.about.dataDir": "Папка данных",
   "settings.about.dataDir.desc": "Здесь лежат история, картинки и настройки.",
   "settings.about.logDir": "Журнал работы",
@@ -753,6 +753,9 @@ export const ru: Record<TranslationKey, string> = {
   "settings.about.license.error": "Не удалось открыть текст лицензии.",
   "settings.update": "Обновления",
   "settings.update.idle": "Liqlip проверяет их, только когда вы нажмёте кнопку.",
+  "settings.update.daily": "Liqlip проверяет их раз в сутки и скажет, когда выйдет новая версия.",
+  "settings.update.auto": "Проверять раз в сутки",
+  "settings.update.auto.desc": "Liqlip узнаёт на GitHub номер последней версии. Ваши данные не отправляются. Если не обновиться, он напомнит при следующей диктовке.",
   "settings.update.check": "Проверить",
   "settings.update.latest": "У вас последняя версия.",
   "settings.update.found": "Вышла версия {version}",
@@ -765,6 +768,7 @@ export const ru: Record<TranslationKey, string> = {
   "settings.update.error.signature": "Скачанный файл не прошёл проверку подписи, поэтому не установлен. Попробуйте ещё раз.",
   "settings.update.error.editor": "Открыт редактор снимков. Сохраните снимок, закройте окно и попробуйте ещё раз.",
   "settings.update.error.import": "Идёт импорт или резервное копирование. Дождитесь конца и попробуйте ещё раз.",
+  "settings.update.error.transcribe": "Запись сейчас превращается в текст. Дождитесь конца и попробуйте ещё раз.",
   "settings.about.error": "Не удалось получить сведения о приложении.",
 
   // --- onboarding.* (W1-F) ---
@@ -779,6 +783,11 @@ export const ru: Record<TranslationKey, string> = {
   "onboarding.done.toastNoHotkey": "Liqlip готов — откройте его значком в трее",
 
   // --- hud.* (W1-D) ---
+  "update.title": "Пора обновить Liqlip",
+  "update.desc": "Вышла версия {version}. Скачается и установится сама, история останется.",
+  "update.later": "Позже",
+  "update.news": "Что нового",
+
   "hud.copied": "Скопировано — нажмите {keys}",
   "hud.elevated": "Окно администратора — нажмите {keys}",
   "hud.stackEmpty": "Очередь пуста",
@@ -1504,7 +1513,7 @@ export const ru: Record<TranslationKey, string> = {
   "settings.keys.link": "Сочетания клавиш",
   "settings.keys.link.taken": "Есть сочетание, которое не работает",
   "settings.about.network": "Что уходит в интернет",
-  "settings.about.network.desc": "Только то, что вы сами запустите или включите.",
+  "settings.about.network.desc": "То, что вы сами запустите или включите, и проверка обновлений раз в сутки.",
   "settings.window.group": "Окно",
   "settings.window.order": "Порядок карточек",
   "settings.window.paste": "Вставка",

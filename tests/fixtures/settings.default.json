@@ -4,7 +4,8 @@
     "language": "system",
     "theme": "system",
     "autostart": true,
-    "onboardingDone": false
+    "onboardingDone": false,
+    "updateCheck": true
   },
   "picker": {
     "position": "center",

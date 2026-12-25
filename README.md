@@ -427,8 +427,10 @@ Liqlip is private by default. Every protection below is on out of the box:
   them to show them.
 - **Local only.** History lives in a SQLite database in `%APPDATA%\com.liqlip.app`. Its logs
   never contain what you copy or dictate.
-- **When the network is used.** When you press **Check** under Settings → About to look for an update
-  on GitHub, and for dictation, which is off by default. Speech is recognized
+- **When the network is used.** To look for an update and for dictation, which is off by default.
+  Versions after 1.3.0 ask GitHub for the number of the latest version once a day; nothing about you
+  is in the request, and you can turn it off in Settings → About. An update is downloaded only when
+  you say so. Speech is recognized
   on your PC; downloading a speech model fetches its files. If you save your own Anthropic API key
   for clean-up with Claude (it can be turned off), the **text** of a dictation, your clean-up
   instructions and your vocabulary are sent to `api.anthropic.com`. Audio and clipboard history
@@ -448,7 +450,8 @@ Liqlip is private by default. Every protection below is on out of the box:
    if you want it, dictation.
 
 Liqlip starts with Windows; you can turn that off in Settings → General. To update, press **Check**
-in Settings → About (from version 1.2.1; an older one is updated by installing over it). WebView2 is part of
+in Settings → About (from version 1.2.1; an older one is updated by installing over it). Versions after
+1.3.0 also look once a day by themselves and tell you when there is a new one. WebView2 is part of
 Windows 10 and 11. If it's missing, the installer downloads it.
 
 **Uninstall:** Settings → Apps → Installed apps → Liqlip. Tick **Delete the application data**
@@ -579,7 +582,7 @@ Developer docs are in [`docs/`](docs/), written in Russian:
 
 - **No Apple signature or notarization**, hence **Open Anyway** on the first launch and
   permissions that may have to be given again after an update.
-- **No updates inside the app.** Install a new `.dmg` from Releases.
+- **Updates are not installed from the app.** Install a new `.dmg` from Releases.
 - **Dictation runs on the CPU.**
 - **A shortcut that another app already uses isn't reported:** macOS gives it to both.
 

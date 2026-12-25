@@ -20,7 +20,7 @@ mod files;
 pub(crate) mod frame;
 pub(crate) mod grab;
 mod pin;
-mod qao;
+pub(crate) mod qao;
 mod session;
 mod sound;
 mod status;
