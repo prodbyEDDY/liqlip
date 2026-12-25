@@ -20,7 +20,7 @@ Liqlip бесплатно делает на Windows главное, за что 
 | Текст во время речи | Да, с потоковыми моделями | Не сравнивали |
 | Чистка текста с ИИ | По желанию, с вашим ключом Anthropic | Встроена |
 | История буфера и скриншоты | Встроены | Нет |
-| Системы | Windows 10 и 11, macOS 14+ со следующего релиза | Windows, Mac, Linux, iPhone, iPad, Android |
+| Системы | Windows 10 и 11, macOS 14+ | Windows, Mac, Linux, iPhone, iPad, Android |
 
 Данные Wispr Flow взяты с его [страницы цен](https://wisprflow.ai/pricing), из [статьи про лимиты](https://docs.wisprflow.ai/articles/4760791189) и со [страницы о данных](https://wisprflow.ai/data-controls) 24 декабря 2026. У разных аккаунтов лимиты могут отличаться.
 

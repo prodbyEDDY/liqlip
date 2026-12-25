@@ -25,7 +25,7 @@ Checked on 24 December 2026 on the makers' pages, linked below.
 
 Hold the right `Alt`, talk, and watch the words appear. The first model is [39 MB](page:tinyasr) and runs on an ordinary processor. There are more than 80 others, up to Whisper Large v3. Dictated text goes into the same history as your clipboard and screenshots.
 
-**Why not Liqlip:** it is Windows only for now, it does not transcribe files or meetings, and the project is young.
+**Why not Liqlip:** it does not record meetings, its Mac version is brand new, and the project is young.
 
 ## Windows voice typing
 

@@ -63,8 +63,7 @@
 - `pnpm tauri build` → `src-tauri/target/release/bundle/dmg/Liqlip_<версия>_<aarch64|x64>.dmg`.
 - **CI** — `.github/workflows/macos.yml`: тесты Rust, `.dmg` под обе архитектуры, `scripts/smoke-macos.sh`
   (подпись, библиотеки, запуск, копия попала в историю; снимки экрана — в артефактах `smoke-*`).
-- **Релиз:** после публикации релиза на GitHub тот же workflow сам прикладывает к нему оба `.dmg`. К готовому
-  релизу — «Run workflow» с его тегом. Собирается код этого тега, поэтому 1.2.2 и старше так не собрать.
+- **Релиз:** оба `.dmg` кладёт в черновик релиза workflow «Release» (ARCHITECTURE §19).
 
 ## 5. Чего нет
 

@@ -1,58 +1,47 @@
 <div align="center">
 
-<img src="design/app-icon.svg" width="96" height="96" alt="Liqlip">
+<img src="design/app-icon.svg" width="88" height="88" alt="Liqlip">
 
 # Liqlip
 
-**Free, open source voice dictation, clipboard history and screenshots for Windows.**<br>
-Hold the right `Alt` and talk: a 40 MB speech model types it into any app, offline. Everything you
-copy is one `Alt + V` away, every screenshot one `PrtSc` away. All of it stays on your PC.
+**Say it. It's written.**<br>
+Free, open source voice dictation for Windows and Mac. Hold a key and talk: a 40 MB model on your own
+computer types it into any app. No cloud, no account, no subscription.
 
-[![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-171717?style=flat-square)](LICENSE)
-[![Windows 10 / 11](https://img.shields.io/badge/Windows-10%20%7C%2011-171717?style=flat-square)](#install)
-[![macOS 14+](https://img.shields.io/badge/macOS-14%2B-171717?style=flat-square)](#macos)
-[![Tauri 2](https://img.shields.io/badge/Tauri-2-171717?style=flat-square)](https://v2.tauri.app)
-[![Svelte 5](https://img.shields.io/badge/Svelte-5-171717?style=flat-square)](https://svelte.dev)
-[![CI](https://img.shields.io/github/actions/workflow/status/prodbyEDDY/liqlip/ci.yml?branch=main&style=flat-square&label=CI&color=171717)](https://github.com/prodbyEDDY/liqlip/actions/workflows/ci.yml)
+<a href="https://prodbyeddy.github.io/liqlip/"><img src="docs/media/dictation-live.webp" width="840" alt="Dictation in Liqlip: the words appear in a small black capsule while you speak, then the finished text lands in the message field"></a>
 
-[Download](https://github.com/prodbyEDDY/liqlip/releases/latest) ·
+**[Download for Windows](https://github.com/prodbyEDDY/liqlip/releases/latest)** ·
+[Mac](#macos) ·
+[Website](https://prodbyeddy.github.io/liqlip/) ·
 [Features](#features) ·
 [Compared to paid apps](#a-free-alternative-to-wispr-flow-spokenly-and-superwhisper) ·
-[Screenshots](#screenshots) ·
 [Shortcuts](#keyboard-shortcuts) ·
-[Privacy](#privacy) ·
-[Build from source](#build-from-source)
+[Privacy](#privacy)
 
-<br>
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/media/shelf-dark.png">
-  <img src="docs/media/shelf-light.png" width="760" alt="The Liqlip shelf: a grid of clipboard cards with search, type pills and keyboard hints">
-</picture>
+[![Release](https://img.shields.io/github/v/release/prodbyEDDY/liqlip?style=flat-square&label=release&color=171717)](https://github.com/prodbyEDDY/liqlip/releases/latest)
+[![Windows 10 / 11](https://img.shields.io/badge/Windows-10%20%7C%2011-171717?style=flat-square)](#windows)
+[![macOS 14+](https://img.shields.io/badge/macOS-14%2B-171717?style=flat-square)](#macos)
+[![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-171717?style=flat-square)](LICENSE)
+[![CI](https://img.shields.io/github/actions/workflow/status/prodbyEDDY/liqlip/ci.yml?branch=main&style=flat-square&label=CI&color=171717)](https://github.com/prodbyEDDY/liqlip/actions/workflows/ci.yml)
 
 </div>
 
-## About
+## What it does
 
-Hold the right `Alt` and talk, and the text appears at the caret in any app. Speech is recognized on
-your PC, not in a cloud. The model Liqlip offers first, TinyASR, is a 39 MB download, uses about
-90 MB of memory while you dictate and shows the words as you speak. There are more than eighty others,
-up to Whisper Large v3.
+**Dictation.** Hold the right `Alt` and talk, and the text appears at the caret in any app. The words show up
+as you speak. The first model Liqlip offers, TinyASR, is a 39 MB download and uses about 90 MB of memory
+while you dictate. There are more than eighty others, up to Whisper Large v3. The same models turn
+[audio and video files](#transcribe-files) into text or subtitles.
 
-Liqlip keeps your clipboard history: text, links, code, colors, contacts, images and files. Press
-`Alt + V` in any app and a monochrome shelf of cards opens over it. Start typing to search, or
-use the arrow keys and press `Enter`. The item is pasted back into the window you were working
-in, at the caret.
+**Clipboard history.** `Alt + V` opens everything you copied: text, links, code, colors, images and files.
+Start typing to search, press `Enter`, and the item is pasted where you were working.
 
-Press `PrtSc` and it takes a screenshot. Click a window or drag an area, draw arrows, boxes and
-text right on the frozen screen, and press `Enter`. The shot is on the clipboard at once, saved
-as a file, and kept in the same history, with annotations you can still move later.
+**Screenshots.** `PrtSc` freezes the screen. Take a window or an area, draw arrows and text right there,
+press `Enter`. The shot is on the clipboard, in a file and in the same history.
 
-It is free, open source, and works offline: your clipboard, screenshots and voice never leave the PC.
-Copies from password managers are never recorded.
+It all works offline, and your voice, clipboard and screenshots never leave the computer.
 
-Liqlip started as the clipboard part of Liquid Tools and was rebuilt as a standalone app.
-Version 1.1 added screenshots, version 1.2 added dictation.
+<img src="docs/media/shelf.webp" width="840" alt="The Liqlip shelf over a letter: clipboard history as cards with text, pictures, colors, links and files">
 
 ## Features
 
@@ -77,7 +66,10 @@ Version 1.1 added screenshots, version 1.2 added dictation.
 - Come back within a minute and the shelf is where you left it, unless you copied something new.
 - **Quick Look** (`Space`): the full item with details. Edit text in place with `Ctrl + E`.
 - **Actions menu** (`Ctrl + K`): a searchable list of everything you can do with the item,
-  including 14 text transforms (case, trim, sort lines, JSON, URL, Base64, slug…).
+  including text transforms (case, trim, sort lines, JSON, Base64, slug, transliteration, text typed in
+  the wrong keyboard layout…).
+- **Take from the text:** pick the links, e-mails, phone numbers or codes out of a long text, or out of a
+  picture whose text was recognized.
 - Drag cards out of the shelf into other apps. Undo with `Ctrl + Z`.
 - Five positions (center, top, bottom, left, right). Light and dark themes.
 
@@ -88,20 +80,22 @@ Version 1.1 added screenshots, version 1.2 added dictation.
   administrator, the item is copied and a small HUD tells you which shortcut to press.
 - A paste shortcut per app (`Ctrl + V`, `Shift + Insert` or your own), for terminals and other
   special cases.
-- Plain-text paste, paste as a chosen format, and paste-and-keep-open.
+- Plain-text paste, paste as a chosen format, and paste-and-keep-open. A shortcut of your own can paste
+  the clipboard without formatting in any window, and links can go without their tracking tail.
 
 **Organize**
 - Favorites and folders, both in your own order (drag, or `Alt + arrows`).
 - **Snippets** with placeholders: `{clipboard}`, `{date}`, `{time}`, `{uuid}`,
   `{date format="d MMMM yyyy"}`, `{date offset="+1d"}`, modifiers such as `| trim | uppercase`,
-  and `{cursor}` to place the caret after pasting.
+  and `{cursor}` to place the caret after pasting. Give a snippet a keyword such as `!sig`, type it in
+  any window, and it turns into the text.
 - **Paste stack:** queue several items, then press `Alt + Shift + V` to paste them one by one,
   in order, without opening the shelf.
 - **OCR:** text in images is recognized in the background with the built-in Windows OCR engine.
   That text becomes searchable, and **Copy text from image** puts it on the clipboard.
 
 **Everything else**
-- A classic settings window with eight sections and a search (`Ctrl + F`), and a three-step onboarding.
+- A settings window with one place for each setting and a search (`Ctrl + F`), and a three-step onboarding.
 - Retention by age, by item count and by disk space.
 - Backups to a single `.liqlip` file, restored by replacing or by merging without duplicates.
 - Read-only import of history from Liquid Tools, screenshots included, safe to repeat.
@@ -110,26 +104,17 @@ Version 1.1 added screenshots, version 1.2 added dictation.
 <table>
   <tr>
     <td width="50%">
-      <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="docs/media/search-dark.png">
-        <img src="docs/media/search-light.png" alt="Search with an app filter token">
-      </picture>
-      <p align="center"><b>Search with filter tokens</b><br><sub><code>app:telegram</code> becomes a chip; type to narrow further.</sub></p>
+      <img src="docs/media/search.webp" alt="Search narrowed to one app">
+      <p align="center"><b>Search with filter tokens</b><br><sub><code>app:messages</code> becomes a chip; type to narrow further.</sub></p>
     </td>
     <td width="50%">
-      <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="docs/media/quicklook-dark.png">
-        <img src="docs/media/quicklook-light.png" alt="Quick Look with item details">
-      </picture>
+      <img src="docs/media/quicklook.webp" alt="Quick Look with item details">
       <p align="center"><b>Quick Look</b><br><sub>The full item, its source, size and history. <code>Ctrl + E</code> to edit.</sub></p>
     </td>
   </tr>
   <tr>
     <td width="50%">
-      <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="docs/media/actions-dark.png">
-        <img src="docs/media/actions-light.png" alt="The actions menu">
-      </picture>
+      <img src="docs/media/actions.webp" alt="The actions menu">
       <p align="center"><b>Actions menu</b><br><sub>Every action for the item, searchable, with its shortcut.</sub></p>
     </td>
     <td width="50%">
@@ -137,7 +122,7 @@ Version 1.1 added screenshots, version 1.2 added dictation.
         <source media="(prefers-color-scheme: dark)" srcset="docs/media/settings-dark.png">
         <img src="docs/media/settings-light.png" alt="Privacy settings">
       </picture>
-      <p align="center"><b>Settings</b><br><sub>A familiar Windows window. Privacy defaults are already on.</sub></p>
+      <p align="center"><b>Settings</b><br><sub>Clear pages with a search. Privacy defaults are already on.</sub></p>
     </td>
   </tr>
 </table>
@@ -159,7 +144,10 @@ Off by default. Turn it on in the onboarding or in Settings → Dictation and pi
   Save a sample file, let an AI chat fill it with your terms, and import the list.
 - **Claude, if you want it**, with your own Anthropic key: tidies the text up. The default mode is made
   for developers and restores product names and terms.
-- What you dictate is kept in the same history, so nothing is lost if you click away.
+- **Nothing is lost.** Cancelled a dictation or clicked away? `Alt + Shift + Z` brings the last one back.
+  What you dictate is also kept in the same history.
+- **Say "press enter"** at the end, and the message is sent.
+- **A style for each app:** clean-up with Claude can write one way in mail and another in a chat.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/media/dictation-dark.png">
@@ -177,6 +165,11 @@ you use for dictation.
 - Works in the background and steps aside while you dictate. The file never leaves the PC, and the
   text is kept only until you quit, unless you save it.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/media/transcribe-dark.png">
+  <img src="docs/media/transcribe-light.png" width="760" alt="The Transcribe files page: the text of a video with buttons to copy it, save it or take subtitles">
+</picture>
+
 ### Screenshots
 
 **Capture**
@@ -187,7 +180,9 @@ you use for dictation.
   (`Shift` for a square, `Alt` from the center, hold `Space` to move it), or click the desktop
   for the whole monitor.
 - A magnifier with a crosshair and coordinates for pixel-exact edges (`M` to toggle, the mouse
-  wheel to zoom), and the live size of the area. Arrow keys move the cursor by one pixel.
+  wheel to zoom), and the live size of the area. Click the size to type exact numbers or pick
+  proportions. Arrow keys move the cursor by one pixel.
+- The edges of the area catch on the borders of windows, so a neat frame takes one drag.
 - The frame stays adjustable while you draw: its handles sit outside the area, so drawing never
   grabs them, and the tool panel docks beside the frame.
 - `Ctrl + PrtSc` takes the screen under the cursor without the overlay. Capturing the active
@@ -212,8 +207,8 @@ you use for dictation.
 - `Enter` copies the shot, saves it to the folder and adds it to your history, then returns
   focus to the window you were in, so `Ctrl + V` pastes it right away. All three are optional.
 - A stack of up to four thumbnails in the bottom corner, which never takes focus. Click one to
-  edit it, drag it into any app as a PNG file, or hover for **Copy**, **Edit**, **Pin**,
-  **Save** (or **Show in folder**), **Text** and **Delete**. It hides after 10 seconds unless you
+  edit it, drag it into any app as a PNG file, or hover for **Copy**, **Save** (or **Show in folder**),
+  edit, pin, copy text and delete. It hides after 10 seconds unless you
   hover it; the delay is configurable.
 - **Editor window:** the same tools plus a non-destructive crop, zoom and pan. **Done** writes
   the result back into the same history item. Any image from your history opens here too
@@ -233,28 +228,13 @@ you use for dictation.
 
 <table>
   <tr>
-    <td colspan="2">
-      <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="docs/media/capture-dark.png">
-        <img src="docs/media/capture-light.png" alt="The capture overlay: a frame around a browser window with a rectangle, an arrow, text, numbered counters and a hidden e-mail address, the tool panel docked under the frame">
-      </picture>
-      <p align="center"><b>Annotate in place</b><br><sub><code>PrtSc</code>, click a window, draw, press <code>Enter</code>. The panel docks to the frame.</sub></p>
+    <td width="68%">
+      <img src="docs/media/capture.webp" alt="The capture overlay: a chart is selected, a red arrow points at a bar, the tool panel is docked under the frame">
+      <p align="center"><b>Annotate in place</b><br><sub><code>PrtSc</code>, select, draw, press <code>Enter</code>. The panel docks to the frame.</sub></p>
     </td>
-  </tr>
-  <tr>
-    <td width="65%">
-      <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="docs/media/editor-dark.png">
-        <img src="docs/media/editor-light.png" alt="The editor window with an annotated screenshot and a selected text badge">
-      </picture>
-      <p align="center"><b>Editor window</b><br><sub>Open any shot from history; its annotations are still objects.</sub></p>
-    </td>
-    <td width="35%">
-      <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="docs/media/qao-dark.png">
-        <img src="docs/media/qao-light.png" alt="A stack of three screenshot thumbnails in the corner of the screen, one showing its buttons">
-      </picture>
-      <p align="center"><b>Thumbnails</b><br><sub>Click to edit, drag into any app.</sub></p>
+    <td width="32%">
+      <img src="docs/media/thumbnail.webp" alt="The thumbnail of a new screenshot in the corner of the screen with its buttons">
+      <p align="center"><b>Thumbnail</b><br><sub>Drag it into a chat or click to edit.</sub></p>
     </td>
   </tr>
 </table>
@@ -277,7 +257,7 @@ account or the internet, this is how Liqlip compares.
 <sub>From the makers' pages on 24 December 2026: [Wispr Flow](https://wisprflow.ai/pricing) and its
 [limits](https://docs.wisprflow.ai/articles/4760791189), [Spokenly](https://spokenly.app/pricing),
 [superwhisper](https://superwhisper.com/docs/billing/plans.md). They also do things Liqlip doesn't: phones,
-meetings, files. Names belong to their owners.</sub>
+meetings. Names belong to their owners.</sub>
 
 **How good is a 40 MB model?** The same 30 FLEURS recordings on a Core i7-14700KF, 4 threads:
 
@@ -313,6 +293,7 @@ European and many Asian languages with other TinyASR models, 99 languages with W
 |---|---|
 | `Alt + V` | Open or close the shelf |
 | right `Alt` | Dictate, once dictation is on: hold and talk, or tap to start and stop |
+| `Alt + Shift + Z` | Insert the last dictation again, or bring back a cancelled one |
 | `Alt + Shift + V` | Paste the next item from the paste stack |
 | `PrtSc` | Screenshot: pick a window or an area |
 | `Ctrl + PrtSc` | Screenshot of the screen under the cursor |
@@ -455,7 +436,7 @@ Liqlip is private by default. Every protection below is on out of the box:
 
 ### Windows
 
-1. Download `Liqlip_1.2.2_x64-setup.exe` from
+1. Download `Liqlip_1.3.0_x64-setup.exe` from
    [Releases](https://github.com/prodbyEDDY/liqlip/releases/latest).
 2. Run it. No administrator rights are needed: it installs per user into `%LOCALAPPDATA%\Liqlip`.
    The installer isn't code-signed, so SmartScreen may warn you. Choose **More info → Run
@@ -476,9 +457,7 @@ macOS 14 or later, Apple silicon or Intel. The Mac version is new and has had fa
 Windows one: please report what breaks.
 
 1. Download the `.dmg` for your Mac from [Releases](https://github.com/prodbyEDDY/liqlip/releases):
-   `aarch64` for Apple silicon, `x64` for Intel. Version 1.2.2 and older have no Mac build; until the
-   next release, take it from the latest run of the
-   [macOS workflow](https://github.com/prodbyEDDY/liqlip/actions/workflows/macos.yml) (needs a GitHub account).
+   `aarch64` for Apple silicon, `x64` for Intel. Version 1.2.2 and older have no Mac build.
 2. Drag Liqlip to Applications and open it. It isn't signed with an Apple certificate, so macOS
    blocks the first launch: go to System Settings → Privacy & Security and choose **Open Anyway**.
 3. Press `⌥V`. Liqlip lives in the menu bar and has no Dock icon.

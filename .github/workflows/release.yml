@@ -1,0 +1,48 @@
+# Builds the version of package.json for Windows and the Mac and puts everything into a draft release,
+# with docs/releases/<version>.md as its text. "node scripts/release.mjs" on the PC with the signing key
+# then signs the installer for updates inside the app and publishes the draft (ARCHITECTURE §19).
+name: Release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  windows:
+    uses: ./.github/workflows/windows.yml
+
+  macos:
+    uses: ./.github/workflows/macos.yml
+
+  draft:
+    name: Draft release
+    needs: [windows, macos]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/download-artifact@v5
+        with:
+          pattern: Liqlip-*
+          path: files
+          merge-multiple: true
+
+      - name: Draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(jq -r .version package.json)
+          ls -l files
+          test -f "files/Liqlip_${version}_x64-setup.exe"
+          test "$(ls files/Liqlip_"${version}"_*.dmg | wc -l)" = 2
+          gh release create "v$version" files/* --draft --target "$GITHUB_SHA" \
+            --title "Liqlip $version" --notes-file "docs/releases/$version.md"
