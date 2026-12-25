@@ -390,18 +390,21 @@ def paste_terminal():
 @check
 def formats():
     """Pictures, files and formatted text get into the history"""
-    subprocess.run(["osascript", "-e", f'set the clipboard to (POSIX file "{TMP}/page.html")'], check=True)
+    # Not AppleScript's "set the clipboard": it can leave the pasteboard empty when osascript exits.
+    board = "ObjC.import('AppKit'); const p=$.NSPasteboard.generalPasteboard; p.clearContents; "
+
+    def put(js):
+        sh("osascript", "-l", "JavaScript", "-e", board + js)
+
+    put(f"p.setStringForType('file://{TMP}/page.html', 'public.file-url')")
     wait("a file", lambda: db("SELECT 1 FROM clips WHERE kind = 'file'"))
     shot = next(SHOTS.glob("01*.png"))
-    subprocess.run(["osascript", "-e", f'set the clipboard to (read (POSIX file "{shot}") as «class PNGf»)'], check=True)
+    put(f"p.setDataForType($.NSData.dataWithContentsOfFile('{shot}'), 'public.png')")
     wait("a picture", lambda: db("SELECT 1 FROM clips WHERE kind = 'image'"))
-    board = "ObjC.import('AppKit'); const p=$.NSPasteboard.generalPasteboard; p.clearContents; "
-    sh("osascript", "-l", "JavaScript", "-e",
-       board + r"p.setStringForType('bold text', 'public.utf8-plain-text'); p.setStringForType('{\\rtf1 {\\b bold} text}', 'public.rtf')")
+    put(r"p.setStringForType('bold text', 'public.utf8-plain-text'); p.setStringForType('{\\rtf1 {\\b bold} text}', 'public.rtf')")
     wait("formatted text", lambda: db("SELECT 1 FROM clip_formats WHERE format = 'rtf'"))
     before = db("SELECT max(id) FROM clips")
-    sh("osascript", "-l", "JavaScript", "-e",
-       board + "p.setStringForType('secret-password', 'public.utf8-plain-text'); p.setStringForType('', 'org.nspasteboard.ConcealedType')")
+    put("p.setStringForType('secret-password', 'public.utf8-plain-text'); p.setStringForType('', 'org.nspasteboard.ConcealedType')")
     time.sleep(1.5)
     assert db("SELECT max(id) FROM clips") == before, "a password got into the history"
 
