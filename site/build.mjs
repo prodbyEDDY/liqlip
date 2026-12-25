@@ -13,9 +13,13 @@ const here = dirname(fileURLToPath(import.meta.url));
 const root = dirname(here);
 
 export const LANGS = ["en", "ru"];
-export const ARTICLES = ["features", "wispr-flow-alternative", "spokenly-alternative", "superwhisper-alternative", "tinyasr", "free-dictation-windows"];
+export const ARTICLES = ["features", "wispr-flow-alternative", "spokenly-alternative", "superwhisper-alternative", "handy-vs-liqlip", "tinyasr", "free-dictation-windows"];
 /** The day the texts were last changed; goes to the sitemap and the structured data. */
 const UPDATED = "2026-12-25";
+/** Proves to Google Search Console that the site is ours. Without the file the access is lost. */
+const GOOGLE = "google0a8d3afd8b650925.html";
+/** Public by design: search engines find it next to the pages (tools/indexnow.mjs). */
+export const INDEXNOW_KEY = "52295908184c496f2ff5f4b72bd3146d";
 
 const UI = {
   en: { skip: "Skip to content", other: "Русский", questions: "Questions", updated: "Updated 25 December 2026.", marks: "Wispr Flow, Spokenly, superwhisper, Aqua Voice and other names belong to their owners. Liqlip is not connected with them." },
@@ -313,7 +317,7 @@ export async function build({ out = join(here, "dist"), site = process.env.SITE_
     "llms.txt",
     `# Liqlip
 
-> Free, open source (GPL-3.0) voice dictation for Windows and macOS that recognizes speech on the computer. An alternative to Wispr Flow, Spokenly, superwhisper and Aqua Voice. The first model, TinyASR, is a 39 MB download and uses about 90 MB of memory during live dictation. The same app has a clipboard manager and a screenshot tool.
+> Free, open source (GPL-3.0) voice dictation for Windows and macOS that recognizes speech on the computer. A free alternative to Wispr Flow, Spokenly, superwhisper and Aqua Voice. The first model, TinyASR, is a 39 MB download and uses about 90 MB of memory during live dictation. The same app has a clipboard manager and a screenshot tool.
 
 - Price: free. No paid plan, no account, no word limit.
 - Systems: Windows 10 and 11. macOS 14 or later on Apple silicon and Intel, new since 1.3.0. No Linux version.
@@ -343,6 +347,8 @@ ${entry("ru")}
   await put("sitemap.xml", `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">\n${urls.join("\n")}\n</urlset>\n`);
   // Crawlers read robots.txt only at the root of a host: this one starts to count with an own domain.
   await put("robots.txt", `User-agent: *\nAllow: /\n\nSitemap: ${site}sitemap.xml\n`);
+  await put(GOOGLE, `google-site-verification: ${GOOGLE}`);
+  await put(`${INDEXNOW_KEY}.txt`, INDEXNOW_KEY);
   await put(".nojekyll", "");
   await put("404.html", document({ lang: "en", slug: "", page: index.en.home, home: index.en.home, articles: index.en.articles, site, version }).replace(/<meta name="robots"[^>]+>/, '<meta name="robots" content="noindex">').replace(/<link rel="canonical"[^>]+>\n/, ""));
 

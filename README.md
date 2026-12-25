@@ -259,6 +259,9 @@ account or the internet, this is how Liqlip compares.
 [superwhisper](https://superwhisper.com/docs/billing/plans.md). They also do things Liqlip doesn't: phones,
 meetings. Names belong to their owners.</sub>
 
+Among the free, open source apps, the closest is [Handy](https://github.com/cjpais/Handy). It runs on Linux too and does
+only dictation. Here is [how the two differ](https://prodbyeddy.github.io/liqlip/handy-vs-liqlip/).
+
 **How good is a 40 MB model?** The same 30 FLEURS recordings on a Core i7-14700KF, 4 threads:
 
 | | TinyASR (Russian, English, Ukrainian) | Parakeet Ultra int8 |
