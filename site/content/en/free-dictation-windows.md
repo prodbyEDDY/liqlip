@@ -61,7 +61,7 @@ These are commercial apps with free plans. The first two run local models for fr
 
 ### What is the best free dictation app for Windows?
 
-For private, offline voice typing with live text we suggest Liqlip, and we make it. Handy is a strong choice if you want the same app on Mac and Linux. For rare use, the built-in Win + H is enough.
+For private, offline voice typing with live text we suggest Liqlip, and we make it. Handy is a strong choice if you want the same app on Linux. For rare use, the built-in Win + H is enough.
 
 ### Can I dictate on Windows without the internet?
 

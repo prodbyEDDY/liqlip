@@ -5,7 +5,7 @@ name: Spokenly alternative
 h1: An open source alternative to Spokenly for Windows
 ---
 
-Both apps let you dictate on Windows with local models for free, so price alone will not decide it. Choose Liqlip if you want open source code, a 40 MB model instead of one of several hundred, and a clipboard manager with screenshots in the same app. Choose Spokenly if you also dictate on a Mac or a phone.
+Both apps let you dictate on Windows with local models for free, so price alone will not decide it. Choose Liqlip if you want open source code, a 40 MB model instead of one of several hundred, and a clipboard manager with screenshots in the same app. Choose Spokenly if you also dictate on a phone or on Linux.
 
 ## Side by side
 
@@ -19,7 +19,7 @@ Both apps let you dictate on Windows with local models for free, so price alone 
 | AI clean-up | Claude, with your own key | In Pro, or with your own keys |
 | Source code | Open, GPL-3.0 | Not stated |
 | Clipboard history and screenshots | Built in | No |
-| Systems | Windows 10 and 11 | Windows, Mac, Linux, iOS, Android |
+| Systems | Windows 10 and 11, macOS 14+ from the next release | Windows, Mac, Linux, iOS, Android |
 
 Spokenly's figures come from its [pricing page](https://spokenly.app/pricing), read on 24 December 2026.
 
@@ -35,7 +35,7 @@ Dictated text lands in the same history as everything you copy. You can find yes
 
 ## Where Spokenly is better
 
-- **More systems.** It runs on Mac, Linux, iPhone and Android, and can send dictation from a phone to a computer.
+- **More systems.** It runs on Linux, iPhone and Android too, and can send dictation from a phone to a computer.
 - **Cloud models.** If you want them, they are there. Liqlip has none.
 - **File transcription.** Spokenly turns recordings into text. Liqlip only does live dictation.
 

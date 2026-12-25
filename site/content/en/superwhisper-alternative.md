@@ -20,7 +20,7 @@ superwhisper has a good free plan: unlimited dictation with local Whisper models
 | File and meeting transcription | No | Pro, with a free trial allowance |
 | Source code | Open, GPL-3.0 | Not stated |
 | Clipboard history and screenshots | Built in | No |
-| Systems | Windows 10 and 11 | Windows, Mac and phones |
+| Systems | Windows 10 and 11, macOS 14+ from the next release | Windows, Mac and phones |
 
 superwhisper's figures come from its [plans page](https://superwhisper.com/docs/billing/plans.md), read on 24 December 2026.
 
@@ -38,7 +38,7 @@ Liqlip was made for Windows and tested there. It releases held modifier keys bef
 
 - **Meetings and files.** It records meetings on a Mac and transcribes audio and video files. Liqlip does live dictation only.
 - **Modes.** It has AI modes that shape text for different uses. Liqlip has a simpler clean-up with Claude.
-- **One license for every device.** Mac, Windows and phones.
+- **Phones.** One license covers Mac, Windows and phones.
 
 ## Questions
 
