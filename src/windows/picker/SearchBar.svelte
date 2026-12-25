@@ -397,7 +397,10 @@
     padding-block: 4px;
     overflow-x: auto;
     overflow-y: hidden;
-    scrollbar-width: none;
+  }
+  /* Not scrollbar-width: it turns these rules off, and a Mac then draws its own (app.css). */
+  .field::-webkit-scrollbar {
+    display: none;
   }
   .searchrow__input {
     flex: 1 1 auto;

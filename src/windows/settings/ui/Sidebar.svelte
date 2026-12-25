@@ -140,7 +140,11 @@
     margin: -4px -4px 0;
     padding: 4px 4px 16px;
     overflow-y: auto;
-    scrollbar-width: none;
+  }
+  /* Not scrollbar-width: it turns these rules off, and a Mac then draws its own (app.css). */
+  nav::-webkit-scrollbar,
+  .found::-webkit-scrollbar {
+    display: none;
   }
   .clusters {
     display: flex;

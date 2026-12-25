@@ -426,8 +426,11 @@
     padding: 4px var(--pad-panel);
     overflow-x: auto;
     overflow-y: hidden;
-    scrollbar-width: none;
     scroll-padding-inline: calc(var(--pad-panel) + var(--fade));
+  }
+  /* Not scrollbar-width: it turns these rules off, and a Mac then draws its own (app.css). */
+  .tabs::-webkit-scrollbar {
+    display: none;
   }
   .tabs--fade-start {
     mask-image: linear-gradient(to right, transparent 0, #000 var(--fade), #000 100%);

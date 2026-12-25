@@ -273,7 +273,10 @@
     min-width: 0;
     padding: 4px 0 8px;
     scrollbar-gutter: auto;
-    scrollbar-width: none;
+  }
+  /* Not scrollbar-width: it turns these rules off, and a Mac then draws its own (app.css). */
+  .list-wrap--row::-webkit-scrollbar {
+    display: none;
   }
   .list-wrap--row.list-wrap--fade-start {
     mask-image: linear-gradient(to right, transparent 0, #000 var(--fade), #000 100%);
