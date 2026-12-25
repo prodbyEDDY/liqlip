@@ -72,3 +72,8 @@ jobs:
       - id: deploy
         if: steps.pages.outputs.on
         uses: actions/deploy-pages@v5
+
+      - name: Tell the search engines
+        if: steps.pages.outputs.on
+        continue-on-error: true
+        run: node site/tools/indexnow.mjs

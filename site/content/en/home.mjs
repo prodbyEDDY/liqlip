@@ -1,8 +1,8 @@
 export default {
-  title: "Liqlip: free offline voice dictation for Windows",
-  description: "Free, open source alternative to Wispr Flow and Spokenly for Windows. Speech is recognized on your PC by a 40 MB model. No account, no word limit, no cloud.",
+  title: "Liqlip: free offline voice dictation for Windows and Mac",
+  description: "Free, open source alternative to Wispr Flow for Windows and Mac. Speech is recognized on your computer by a 40 MB model. No account, no word limit, no cloud.",
   h1: "Say it. It's written.",
-  lead: "Free voice dictation for Windows. It runs on your PC, with no cloud and no subscription.",
+  lead: "Free voice dictation for Windows and Mac. It runs on your computer, with no cloud and no subscription.",
   download: "Download for free",
   chat: {
     name: "Kate",
@@ -43,7 +43,7 @@ export default {
   faq: {
     h2: "Questions",
     items: [
-      ["Is there a free alternative to Wispr Flow for Windows?", "Yes. Liqlip is free and open source, has no word limit, and recognizes speech on your PC instead of in the cloud. It runs on Windows 10 and 11."],
+      ["Is there a free alternative to Wispr Flow for Windows?", "Yes. Liqlip is free and open source, has no word limit, and recognizes speech on your PC instead of in the cloud. It runs on Windows 10 and 11, and on macOS 14 and later."],
       ["Is Liqlip really free?", "Yes. No paid plan, no trial and no account. The only thing that can cost money is optional: clean-up by Claude with your own Anthropic key."],
       ["Does it work without the internet?", "Yes. After the model is downloaded, dictation, the clipboard and screenshots work offline."],
       ["Which languages can I dictate in?", "The first model covers Russian, English and Ukrainian. Other TinyASR models cover most European and many Asian languages, and Whisper models cover 99."],

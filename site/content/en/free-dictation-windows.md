@@ -19,7 +19,7 @@ For free dictation on Windows without the cloud, the choice is between a few goo
 | superwhisper | Local Whisper | Yes | Not stated | Moving to Pro later for AI modes |
 | Wispr Flow | 2,000 words a week | No | No | AI rewriting without setup |
 
-Checked on 24 December 2026 on the makers' pages, linked below.
+Checked on 24 and 25 December 2026 on the makers' pages, linked below.
 
 ## Liqlip
 
@@ -35,7 +35,7 @@ Press `Win + H` in any text field. It is already on your PC and costs nothing. M
 
 ## Handy
 
-[Handy](https://github.com/cjpais/Handy) is free, open source and works offline with Whisper and Parakeet models on Windows, Mac and Linux. It does one job: you speak, let go of the key, and the text is pasted.
+[Handy](https://github.com/cjpais/Handy) is free, open source and works offline on Windows, Mac and Linux, with a long list of models. It does one job, dictation, and shows live text with streaming models. The small ones of those know only English. We compared [Liqlip and Handy](page:handy-vs-liqlip) in detail.
 
 **Take it over Liqlip if** you want the same tool on three systems.
 
