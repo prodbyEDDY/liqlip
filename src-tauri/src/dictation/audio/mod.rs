@@ -324,6 +324,18 @@ fn classify(text: &str) -> OpenError {
 
 /// The chosen device, or the system default when it is not set, unplugged or cannot be opened.
 fn open(host: &cpal::Host, mic: &str, shared: &Arc<Shared>) -> Result<OpenStream, DictationErrorCode> {
+    // Without the permission CoreAudio opens the microphone all the same and gives silence.
+    #[cfg(target_os = "macos")]
+    {
+        use crate::mac::permissions;
+        let answer = permissions::microphone();
+        if answer != MicPermission::Granted {
+            if answer == MicPermission::Ask {
+                permissions::ask_microphone();
+            }
+            return Err(DictationErrorCode::MicDenied);
+        }
+    }
     let mut denied = false;
     if !mic.is_empty() {
         let chosen = host.input_devices().ok().and_then(|mut all| all.find(|d| device_id(d).as_deref() == Some(mic)));

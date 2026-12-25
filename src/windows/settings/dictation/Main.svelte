@@ -11,6 +11,7 @@
   import { nav } from "../nav.svelte";
   import { settings } from "../settings.svelte";
   import Group from "../ui/Group.svelte";
+  import MacAccess from "../ui/MacAccess.svelte";
   import KeysLink from "../ui/KeysLink.svelte";
   import LinkRow from "../ui/LinkRow.svelte";
   import Row from "../ui/Row.svelte";
@@ -62,6 +63,8 @@
     {/snippet}
   </Row>
 {/snippet}
+
+<MacAccess need={["microphone", "accessibility"]} missing />
 
 <Group>
   <Row label={t("settings.dict.enabled")} desc={t(d.enabled ? "settings.dict.enabled.on" : coming ? "settings.dict.enabled.soon" : "settings.dict.enabled.off")} error={settings.message("dictation.enabled")}>

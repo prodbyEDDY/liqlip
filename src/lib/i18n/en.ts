@@ -1701,6 +1701,16 @@ export const en = {
   "shots.v13.folder": "Show file",
   "shots.v13.closeAll": "Close · Shift — all",
   // <<< screenshot round v1.3
+  // permissions of macOS: settings.access.*
+  "settings.access.title": "Permissions of macOS",
+  "settings.access.allow": "Allow",
+  "settings.access.on": "Allowed",
+  "settings.access.accessibility": "Accessibility",
+  "settings.access.accessibility.desc": "Pasting into other apps, the dictation key and snippets by keyword.",
+  "settings.access.screen": "Screen recording",
+  "settings.access.screen.desc": "Screenshots. macOS will offer to reopen Liqlip: agree, or nothing changes.",
+  "settings.access.microphone": "Microphone",
+  "settings.access.microphone.desc": "Dictation. The sound never leaves this Mac.",
 } as const;
 
 export type TranslationKey = keyof typeof en;

@@ -1140,6 +1140,33 @@ pub enum WindowsSettingsPage {
     Keyboard,
 }
 
+/// What macOS has to allow first (`mac_permission_ask`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum MacPermission {
+    Accessibility,
+    Screen,
+    Microphone,
+}
+
+/// The microphone has a third answer: macOS has not asked yet.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum MicPermission {
+    Granted,
+    Denied,
+    Ask,
+}
+
+/// `mac_permissions`; `null` on Windows.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MacPermissions {
+    pub accessibility: bool,
+    pub screen: bool,
+    pub microphone: MicPermission,
+}
+
 /// Physical px of a monitor frame (`ShotCommit.rect`, `ShotSession.lastRegion`). Numbers, not
 /// integers, on the wire: the overlay maps pointer positions and may send fractions — the
 /// commit rounds and clamps to the frame (W6-A, `clamp_crop`).
@@ -1840,6 +1867,11 @@ mod tests {
         round_trip(&HudKind::TranscriptReady, json!("transcript_ready"));
         round_trip(&PathKind::Shots, json!("shots"));
         round_trip(&WindowsSettingsPage::Keyboard, json!("keyboard"));
+        round_trip(&MacPermission::Screen, json!("screen"));
+        round_trip(
+            &MacPermissions { accessibility: true, screen: false, microphone: MicPermission::Ask },
+            json!({ "accessibility": true, "screen": false, "microphone": "ask" }),
+        );
         round_trip(&ShotAfterCapture::None, json!("none"));
         round_trip(
             &ClipMeta { shot: Some(ShotMeta { saved_path: None, edited: true }), ..Default::default() },

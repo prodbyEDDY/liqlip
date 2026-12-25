@@ -22,6 +22,7 @@
   import { toasts } from "../ui.svelte";
   import BrandMark from "../ui/BrandMark.svelte";
   import Group from "../ui/Group.svelte";
+  import MacAccess from "../ui/MacAccess.svelte";
   import HotkeyRow from "../ui/HotkeyRow.svelte";
   import ImportProgressBar from "../ui/ImportProgressBar.svelte";
   import Row from "../ui/Row.svelte";
@@ -122,7 +123,10 @@
       {#if current === "clipboard"}
         <h1 class="ob__title" id="onboarding-title">{t("onboarding.clipboard.title")}</h1>
         <p class="ob__desc">{t("onboarding.clipboard.desc")}</p>
-        <div class="ob__part"><Group><HotkeyRow action="summon" compact /></Group></div>
+        <div class="ob__part ob__part--gap">
+          <Group><HotkeyRow action="summon" compact /></Group>
+          <MacAccess need={["accessibility"]} />
+        </div>
         <ol class="how">
           <li>{t("onboarding.clipboard.how1")}</li>
           <li>{summon ? t("onboarding.clipboard.how2", { keys: comboLabel(summon) }) : t("onboarding.clipboard.how2.tray")}</li>
@@ -154,12 +158,13 @@
       {:else if current === "screenshot"}
         <h1 class="ob__title" id="onboarding-title">{t("onboarding.shot.title")}</h1>
         <p class="ob__desc">{t("onboarding.shot.desc")}</p>
-        <div class="ob__part">
+        <div class="ob__part ob__part--gap">
           <Group>
             <!-- Windows gives PrtSc to the Snipping Tool: say so, and offer both ways out. -->
             {#if snipping}<SnippingWarning />{/if}
             <HotkeyRow action="shotRegion" compact />
           </Group>
+          <MacAccess need={["screen"]} />
         </div>
         <ol class="how">
           <li>{t("onboarding.shot.p1")}</li>
@@ -170,12 +175,13 @@
       {:else}
         <h1 class="ob__title" id="onboarding-title">{t("onboarding.dict.title")}</h1>
         <p class="ob__desc">{t("onboarding.dict.desc", { key: triggerLabel(s.dictation.triggers[0]?.input ?? "RAlt") })}</p>
-        <div class="ob__part">
+        <div class="ob__part ob__part--gap">
           {#if s.dictation.enabled}
             <p class="ob__note ob__note--ok"><Ico name="checkCircle" size={16} />{t("onboarding.dict.on")}</p>
           {:else}
             <Advice single />
           {/if}
+          <MacAccess need={["microphone"]} />
         </div>
         {#if dict.starting}<p class="ob__note">{t("onboarding.dict.background")}</p>{/if}
       {/if}
@@ -297,6 +303,10 @@
   }
   .ob__part {
     margin-top: 20px;
+  }
+  /* The permission of macOS a step needs, right under its key. */
+  .ob__part--gap :global(.group + .group) {
+    margin-top: 8px;
   }
   .how {
     display: flex;

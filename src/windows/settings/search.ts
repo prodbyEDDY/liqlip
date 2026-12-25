@@ -3,6 +3,7 @@
 // finds the row by that title, so nothing has to be annotated in the sections. `words` are never
 // shown: they are what a person may call the thing (both languages, any layout of thought).
 import type { TranslationKey } from "$lib/i18n/en";
+import { isMac } from "$lib/platform";
 import { swapLayout } from "../picker/layoutSwap";
 import { parentOf, sectionTitleKey, type SectionKey, type Target } from "./sections";
 
@@ -76,6 +77,7 @@ export const PLACES: readonly Place[] = [
     { label: "settings.section.privacy", words: "интернет сеть онлайн internet network online безопасность конфиденциальность security" },
     { label: "settings.privacy.respectMarkers", words: "пароль keepass bitwarden 1password приватность privacy password" },
     { label: "settings.privacy.secretPatterns", words: "карта секрет пароль api token приватность privacy secret card" },
+    ...(isMac ? [{ label: "settings.access.title" as const, words: "разрешение доступ универсальный запись экрана микрофон permission accessibility screen recording microphone allow" }] : []),
     { label: "settings.privacy.ignored", words: "исключить программа исключения игнорировать банк приватность privacy ignore exclude исключение приложение" },
   ]),
   ...inSection("folders", [

@@ -22,6 +22,7 @@ mod mac;
 mod model;
 mod ocr;
 mod paste;
+mod permissions;
 mod picker;
 mod screenshot;
 mod settings;
@@ -114,6 +115,9 @@ pub fn run() {
             logx::init_at(&data_dir.join("logs"));
 
             // 2. Plugins are registered on the builder above.
+
+            #[cfg(target_os = "macos")]
+            mac::permissions::after_update(&data_dir, &app.package_info().version.to_string());
 
             // 3. Settings, then launch-on-login reconciliation.
             app.manage(settings::SettingsStore::load(&data_dir));
@@ -308,6 +312,9 @@ pub fn run() {
             transcribe::transcribe_list,
             transcribe::transcribe_retry,
             transcribe::transcribe_remove,
+            // macOS permissions
+            permissions::mac_permissions,
+            permissions::mac_permission_ask,
         ])
         .build(tauri::generate_context!())
         .expect("error while building Liqlip");

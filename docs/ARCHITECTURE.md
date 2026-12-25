@@ -1647,6 +1647,8 @@ export interface ImportReport { imported: number; skipped: number; folders: numb
 | `shots_pending` | → `ShotAdded[]` (страница QAO подписалась: `shot:added`, пришедшие раньше; дальше — событием) — INT-5 | screenshot · qao |
 | `shot_status` | → `ShotStatus` | screenshot · status (W6-B) |
 | `open_windows_settings` | `page: WindowsSettingsPage` → `()` (`keyboard` = `ms-settings:devices-keyboard`, до 24H2 с обновлением августа 2025 — `ms-settings:easeofaccess-keyboard`) | screenshot · status (W6-B) |
+| `mac_permissions` | → `MacPermissions \| null` (`null` — не macOS) | permissions (docs/macos.md §3) |
+| `mac_permission_ask` | `permission: MacPermission` → `()` (первый раз — вопрос системы, дальше — её страница настроек) | permissions |
 | `dictation_state` | → `DictationState` — Current phase (the overlay and settings ask on load) | dictation · session (v1.2) |
 | `dictation_toggle` | → `()` — Start / stop, as a toggle trigger does | dictation · session (v1.2) |
 | `dictation_cancel` | → `()` — Drop the current dictation | dictation · session (v1.2) |

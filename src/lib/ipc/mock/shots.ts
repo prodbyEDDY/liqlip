@@ -29,6 +29,7 @@
 // or an empty one with the monitor scale — the editor draws with its `unit`); "Pin" without a
 // record ends on the QAO card; `shot_editor_commit` answers `null` when "Save as…" is cancelled.
 import type {
+  MacPermissions,
   AnnotDoc,
   Clip,
   ClipsChanged,
@@ -517,6 +518,9 @@ function finite(v: unknown, what: string, min: number): number {
 
 // ── router table ─────────────────────────────────────────────────────────────
 
+/** `?mock-mac=1`: a Mac that has not allowed anything yet; "Allow" allows at once. */
+const macAccess: MacPermissions = { accessibility: false, screen: false, microphone: "ask" };
+
 export const shotsHandlers: Record<string, (args: Args) => unknown> = {
   shot_capture: capture,
   shot_session: async () => (session ? structuredClone(session) : openSession(shotFlags().text ? "text" : "region")),
@@ -577,6 +581,12 @@ export const shotsHandlers: Record<string, (args: Args) => unknown> = {
     const snipping = shotFlags().snipping;
     const taken = snipping && currentSettings().hotkeys.shotRegion === "PrtSc";
     return { snippingKey: snipping, hotkeyErrors: taken ? [{ field: "hotkeys.shotRegion", code: "taken" }] : [] };
+  },
+  mac_permissions: (): MacPermissions | null => (typeof location !== "undefined" && location.search.includes("mock-mac=") ? macAccess : null),
+  mac_permission_ask: ({ permission }) => {
+    if (permission === "microphone") macAccess.microphone = "granted";
+    else if (permission === "accessibility" || permission === "screen") macAccess[permission] = true;
+    else throw fail("invalid", `permission ${String(permission)}`);
   },
   open_windows_settings: ({ page }) => {
     if (page !== "keyboard") throw fail("invalid", `page ${String(page)}`);

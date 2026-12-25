@@ -24,6 +24,7 @@ pub mod media;
 pub mod mute;
 pub mod ocr;
 pub mod pasteboard;
+pub mod permissions;
 pub mod drag;
 pub mod shell;
 pub mod sound;

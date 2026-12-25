@@ -54,6 +54,8 @@ import type {
   TextPasteRequest,
   UndoResult,
   WindowsSettingsPage,
+  MacPermission,
+  MacPermissions,
   ApiKeyStatus,
   DictationResult,
   DictationState,
@@ -475,6 +477,14 @@ export const shotStatus = (): Promise<ShotStatus> =>
 /** `open_windows_settings` — Open a Windows Settings page (`keyboard` — the PrtSc switch). */
 export const openWindowsSettings = (page: WindowsSettingsPage): Promise<void> =>
   call<void>("open_windows_settings", { page });
+
+/** `mac_permissions` — What macOS allows Liqlip; `null` on Windows. */
+export const macPermissions = (): Promise<MacPermissions | null> =>
+  call<MacPermissions | null>("mac_permissions");
+
+/** `mac_permission_ask` — The system's question, or its settings page once it was asked. */
+export const macPermissionAsk = (permission: MacPermission): Promise<void> =>
+  call<void>("mac_permission_ask", { permission });
 
 // ── dictation (v1.2, docs/dictation.md) ─────────────────────────────
 

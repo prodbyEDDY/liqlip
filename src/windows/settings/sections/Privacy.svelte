@@ -8,6 +8,7 @@
   import { settings } from "../settings.svelte";
   import ExeList from "../ui/ExeList.svelte";
   import Group from "../ui/Group.svelte";
+  import MacAccess from "../ui/MacAccess.svelte";
   import Row from "../ui/Row.svelte";
 
   const pv = $derived(settings.value!.privacy);
@@ -40,3 +41,5 @@
     {/snippet}
   </Row>
 </Group>
+
+<MacAccess need={["accessibility", "screen", "microphone"]} title={t("settings.access.title")} />

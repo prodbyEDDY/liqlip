@@ -1700,4 +1700,14 @@ export const ru: Record<TranslationKey, string> = {
   "shots.v13.folder": "В папке",
   "shots.v13.closeAll": "Закрыть · Shift — все",
   // <<< screenshot round v1.3
+  // permissions of macOS: settings.access.*
+  "settings.access.title": "Разрешения macOS",
+  "settings.access.allow": "Разрешить",
+  "settings.access.on": "Разрешено",
+  "settings.access.accessibility": "Универсальный доступ",
+  "settings.access.accessibility.desc": "Вставка в другие приложения, клавиша диктовки и сниппеты по слову.",
+  "settings.access.screen": "Запись экрана",
+  "settings.access.screen.desc": "Скриншоты. macOS предложит открыть Liqlip заново: согласитесь, иначе ничего не изменится.",
+  "settings.access.microphone": "Микрофон",
+  "settings.access.microphone.desc": "Диктовка. Звук не покидает этот Mac.",
 };

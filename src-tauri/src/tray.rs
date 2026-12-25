@@ -243,6 +243,16 @@ fn chord_hint(combo: &str) -> String {
     combo.split('+').map(str::trim).collect::<Vec<_>>().join("+")
 }
 
+/// A menu item with its chord on the right: after a tab on Windows, a real key equivalent on a Mac
+/// (macOS prints it as ⌥V; it works only while the menu is open, so it never gets in the way).
+fn chord_item(app: &AppHandle, id: &str, label: &str, chord: &str) -> tauri::Result<MenuItem<tauri::Wry>> {
+    if cfg!(target_os = "macos") {
+        let key = Some(chord_hint(chord)).filter(|k| !k.is_empty());
+        return MenuItem::with_id(app, id, label, true, key.as_deref()).or_else(|_| MenuItem::with_id(app, id, label, true, None::<&str>));
+    }
+    MenuItem::with_id(app, id, with_chord(label, chord), true, None::<&str>)
+}
+
 /// A menu label with its chord right-aligned after a tab (none when the chord is not set).
 /// A tab right-aligns the text after it in a Win32 menu — muda uses the same mechanism for
 /// accelerators (muda windows/mod.rs), without parsing our chord.
@@ -256,13 +266,13 @@ fn with_chord(label: &str, chord: &str) -> String {
 
 fn build_menu(app: &AppHandle, st: &TrayState) -> tauri::Result<Menu<tauri::Wry>> {
     let open = MenuItem::with_id(app, "open", st.t(Key::TrayOpen), true, None::<&str>)?;
-    let clipboard = MenuItem::with_id(app, "clipboard", with_chord(st.t(Key::TrayClipboard), &st.summon), true, None::<&str>)?;
+    let clipboard = chord_item(app, "clipboard", st.t(Key::TrayClipboard), &st.summon)?;
 
     // Screenshots (SPEC §9.8): region, screen, window, previous region, delay ▸, text.
     let shot_items = SHOTS
         .iter()
         .zip(&st.shot_keys)
-        .map(|((id, _, key), chord)| MenuItem::with_id(app, *id, with_chord(st.t(*key), chord), true, None::<&str>))
+        .map(|((id, _, key), chord)| chord_item(app, id, st.t(*key), chord))
         .collect::<tauri::Result<Vec<_>>>()?;
     let delay_items = SHOT_DELAYS
         .iter()
@@ -306,10 +316,9 @@ fn build_menu(app: &AppHandle, st: &TrayState) -> tauri::Result<Menu<tauri::Wry>
     let dictation = match st.dictation {
         Some(recording) => {
             let key = if recording { Key::TrayDictationStop } else { Key::TrayDictationStart };
-            let last = with_chord(st.t(Key::TrayDictationLast), &st.dictation_last);
             Some((
                 MenuItem::with_id(app, "dictation", st.t(key), true, None::<&str>)?,
-                MenuItem::with_id(app, "dictation_last", last, true, None::<&str>)?,
+                chord_item(app, "dictation_last", st.t(Key::TrayDictationLast), &st.dictation_last)?,
                 PredefinedMenuItem::separator(app)?,
             ))
         }
