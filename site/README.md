@@ -16,6 +16,7 @@ pnpm vite preview --outDir site/dist --port 4173 --strictPort
 | Look | `src/style.css`: one theme, black and white |
 | Wallpaper, dictation in the hero, download button | `src/main.ts`, `src/folds.ts` |
 | Clipboard and screenshot demos | `demo/`: the app's own `Picker`, `Capture` and `Shots` in a frame, on the app's browser mock |
+| The film at the top of the README | `tools/film.mjs` makes `docs/media/dictation-live.webp` from the hero |
 | Pictures | `media/`, all made by `tools/media.mjs` (the icon aside) |
 
 **The demos** are the real windows of the app, so they change with it. `demo/picker.ts` and

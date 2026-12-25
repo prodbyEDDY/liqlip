@@ -1,5 +1,5 @@
 # The Windows installer as an artifact of every run, to try a build before there is a release.
-# Tests are in ci.yml. Not signed for in-app updates: releases are built with scripts/release.mjs.
+# Tests are in ci.yml. release.yml takes the same installer; scripts/release.mjs signs it for updates.
 name: Windows installer
 
 on:
@@ -7,6 +7,7 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read

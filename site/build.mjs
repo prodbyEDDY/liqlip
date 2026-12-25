@@ -15,11 +15,11 @@ const root = dirname(here);
 export const LANGS = ["en", "ru"];
 export const ARTICLES = ["features", "wispr-flow-alternative", "spokenly-alternative", "superwhisper-alternative", "tinyasr", "free-dictation-windows"];
 /** The day the texts were last changed; goes to the sitemap and the structured data. */
-const UPDATED = "2026-12-24";
+const UPDATED = "2026-12-25";
 
 const UI = {
-  en: { skip: "Skip to content", other: "Русский", questions: "Questions", updated: "Updated 24 December 2026.", marks: "Wispr Flow, Spokenly, superwhisper, Aqua Voice and other names belong to their owners. Liqlip is not connected with them." },
-  ru: { skip: "К содержанию", other: "English", questions: "Вопросы", updated: "Обновлено 24 декабря 2026.", marks: "Wispr Flow, Spokenly, superwhisper, Aqua Voice и другие названия принадлежат их владельцам. Liqlip с ними не связан." },
+  en: { skip: "Skip to content", other: "Русский", questions: "Questions", updated: "Updated 25 December 2026.", marks: "Wispr Flow, Spokenly, superwhisper, Aqua Voice and other names belong to their owners. Liqlip is not connected with them." },
+  ru: { skip: "К содержанию", other: "English", questions: "Вопросы", updated: "Обновлено 25 декабря 2026.", marks: "Wispr Flow, Spokenly, superwhisper, Aqua Voice и другие названия принадлежат их владельцам. Liqlip с ними не связан." },
 };
 
 // ── Text ────────────────────────────────────────────────────────────────────
@@ -162,7 +162,7 @@ function structured({ lang, slug, page, url, home, articles, site, version }) {
     description: home.description,
     applicationCategory: "UtilitiesApplication",
     applicationSubCategory: "Dictation software",
-    operatingSystem: "Windows 10, Windows 11",
+    operatingSystem: "Windows 10, Windows 11, macOS 14",
     softwareVersion: version,
     fileSize: "26 MB",
     isAccessibleForFree: true,
@@ -313,11 +313,12 @@ export async function build({ out = join(here, "dist"), site = process.env.SITE_
     "llms.txt",
     `# Liqlip
 
-> Free, open source (GPL-3.0) voice dictation for Windows 10 and 11 that recognizes speech on the PC. An alternative to Wispr Flow, Spokenly, superwhisper and Aqua Voice. The first model, TinyASR, is a 39 MB download and uses about 90 MB of memory during live dictation. The same app has a clipboard manager and a screenshot tool.
+> Free, open source (GPL-3.0) voice dictation for Windows and macOS that recognizes speech on the computer. An alternative to Wispr Flow, Spokenly, superwhisper and Aqua Voice. The first model, TinyASR, is a 39 MB download and uses about 90 MB of memory during live dictation. The same app has a clipboard manager and a screenshot tool.
 
 - Price: free. No paid plan, no account, no word limit.
-- Systems: Windows 10 and 11. A macOS version (macOS 14 or later, Apple silicon and Intel) is finished and new; its first download comes with the release after 1.2.2. No Linux version.
-- Not included: transcription of files and meetings, mobile apps, cloud recognition.
+- Systems: Windows 10 and 11. macOS 14 or later on Apple silicon and Intel, new since 1.3.0. No Linux version.
+- Also turns audio and video files into text or SRT subtitles, on the computer.
+- Not included: recording of meetings, mobile apps, cloud recognition.
 - Download: ${RELEASES}
 - Source: ${REPO}
 - Facts checked: ${CHECKED}

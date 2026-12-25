@@ -20,7 +20,7 @@ Liqlip does the main job of Wispr Flow on Windows for free: hold a key, talk, an
 | Text while you speak | Yes, with streaming models | Not compared |
 | AI clean-up | Optional, with your own Anthropic key | Built in |
 | Clipboard history and screenshots | Built in | No |
-| Systems | Windows 10 and 11, macOS 14+ from the next release | Windows, Mac, Linux, iPhone, iPad, Android |
+| Systems | Windows 10 and 11, macOS 14+ | Windows, Mac, Linux, iPhone, iPad, Android |
 
 Wispr Flow's figures come from its [pricing page](https://wisprflow.ai/pricing), its [help article on limits](https://docs.wisprflow.ai/articles/4760791189) and its [data controls page](https://wisprflow.ai/data-controls), read on 24 December 2026. Limits can differ between accounts.
 

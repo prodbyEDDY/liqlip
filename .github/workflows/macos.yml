@@ -1,20 +1,14 @@
 # The Mac build: tests on a real Mac and a .dmg for each architecture. Windows is ci.yml and windows.yml.
 #
-# The .dmg files are artifacts of every run. When a release is published they are attached to it;
-# "Run workflow" with a tag attaches them to an existing release.
+# The .dmg files are artifacts of every run; release.yml puts them into a release.
 name: macOS
 
 on:
   push:
     branches: [main]
   pull_request:
-  release:
-    types: [published]
   workflow_dispatch:
-    inputs:
-      tag:
-        description: Attach the .dmg files to this release (leave empty for artifacts only)
-        required: false
+  workflow_call:
 
 permissions:
   contents: read
@@ -36,8 +30,6 @@ jobs:
           - { name: Intel, runner: macos-15-intel, target: x86_64-apple-darwin }
     steps:
       - uses: actions/checkout@v5
-        with:
-          ref: ${{ inputs.tag || github.ref }}
 
       - uses: actions/setup-node@v5
         with:
@@ -101,21 +93,3 @@ jobs:
           name: Liqlip-macOS-${{ matrix.target }}
           path: src-tauri/target/${{ matrix.target }}/release/bundle/dmg/*.dmg
           if-no-files-found: error
-
-  attach:
-    name: Attach to the release
-    needs: build
-    if: github.event_name == 'release' || inputs.tag
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@v5
-        with:
-          path: dmg
-          merge-multiple: true
-      - name: Upload
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ inputs.tag || github.event.release.tag_name }}
-        run: gh release upload "$TAG" dmg/*.dmg --clobber --repo "$GITHUB_REPOSITORY"

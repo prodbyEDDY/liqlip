@@ -2566,7 +2566,7 @@ CARGO_TARGET_DIR=… pnpm tauri build   # beforeBuildCommand = fetch-stt-runtime
 `nsis_tauri_utils` CLI Tauri при первой сборке сам скачивает в `%LOCALAPPDATA%\tauri\NSIS`.
 
 **Без своей сборки:** `.github/workflows/windows.yml` кладёт установщик в артефакты каждого прогона
-(`Liqlip-Windows-x64`). Подписи для обновлений в приложении у него нет, релиз собирает `scripts/release.mjs` (§19).
+(`Liqlip-Windows-x64`). Подписи для обновлений в приложении у него нет, её добавляет релиз (§19).
 
 **В `dist` не попадают:** `.map` (sourcemap включается только при `TAURI_ENV_DEBUG`), тесты и
 фикстуры.
@@ -4416,8 +4416,10 @@ opener) из JS не вызывает ни одна страница — их з
 - **Установка:** скачали и проверили в памяти → открытое окно редактора или идущий импорт → `busy: …` → выгрузили модель (её процесс
   держит наши DLL) → плагин запускает NSIS `/P /R /UPDATE` и завершает процесс (`std::process::exit`, `RunEvent::Exit` не приходит).
   Установщик показывает полоску и сам открывает новую версию. База, настройки и модели не трогаются.
-- **Релиз:** `node scripts/release.mjs notes.txt` собирает установщик с `tauri.release.conf.json` (`createUpdaterArtifacts`; в обычной
-  сборке выключено, ключ ей не нужен), рядом кладёт `.sig` и `latest.json`. Все три файла загрузить в релиз `v<версия>`.
+- **Релиз:** поднять версию (`package.json`, `tauri.conf.json`, `Cargo.toml`, `Cargo.lock`) и написать `docs/releases/<версия>.md`,
+  смержить в `main`. Workflow «Release» (`release.yml`, запуск вручную) собирает Windows и оба `.dmg` и кладёт их в черновик релиза.
+  Затем на ПК с ключом `node scripts/release.mjs`: скачивает установщик из черновика, подписывает, прикладывает `.sig` и
+  `latest.json` и публикует. Раздел «What's new» из заметок приложение показывает под кнопкой «Проверить».
 
 ## 20. macOS (`mac/`)
 

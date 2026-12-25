@@ -5,7 +5,7 @@ name: Features
 h1: What Liqlip does
 ---
 
-Liqlip is one Windows app with voice dictation, clipboard history and screenshots. Everything runs on your PC, without an account and for free.
+Liqlip is one app for Windows and Mac with voice dictation, clipboard history and screenshots. Everything runs on your PC, without an account and for free.
 
 ## Dictation
 
@@ -16,6 +16,12 @@ Liqlip is one Windows app with voice dictation, clipboard history and screenshot
 - **Your own words.** A vocabulary and replacements for names and terms. Filler words are removed, spoken punctuation is understood.
 - **Any key.** The right Alt or Ctrl, F13 to F24, a side mouse button or a chord. Hold it, or tap to start and stop.
 - **Claude, if you want it.** With your own Anthropic key it tidies the text up. Off until you add a key, and only the text is sent, never audio.
+
+## Files
+
+- **Audio and video to text.** MP4, MOV, MKV, MP3, M4A, OGG, WAV and more, with the model you use for dictation.
+- **Text or subtitles.** Copy the text, save it with timecodes, or take an SRT file.
+- **On your PC.** The recording is not uploaded.
 
 ## Clipboard
 
@@ -49,4 +55,4 @@ It isn't code-signed yet, so SmartScreen may show a warning. Choose More info, t
 
 ### Can Liqlip transcribe recordings and meetings?
 
-No. It is made for quick voice typing. For files and calls, OpenWhispr or Spokenly is a better pick.
+Yes, if you have the file. Drop audio or video on the Transcribe files page in Settings and take the text or SRT subtitles. It does not record calls itself and does not tell speakers apart.
