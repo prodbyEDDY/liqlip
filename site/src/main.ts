@@ -172,25 +172,34 @@ for (const stage of still ? [] : document.querySelectorAll<HTMLElement>("[data-d
   near.observe(stage);
 }
 
-// ── Download ────────────────────────────────────────────────────────────────
-// The link leads to the latest release. A click asks GitHub for the installer's own address, so the
-// file starts at once; no answer in time, and the release page opens as usual. Other systems than
-// Windows get the page, where they can see what there is.
+// ── A Mac ───────────────────────────────────────────────────────────────────
+// The visitor's own system first: the Mac button leads, and the texts name the keys of a Mac.
 
-if (/Windows/.test(navigator.userAgent)) {
-  for (const a of document.querySelectorAll<HTMLAnchorElement>("a[data-download]")) {
-    a.addEventListener("click", async (e) => {
-      if (e.ctrlKey || e.metaKey || e.shiftKey) return;
-      e.preventDefault();
-      let to = a.href;
-      try {
-        const r = await fetch("https://api.github.com/repos/prodbyEDDY/liqlip/releases/latest", { signal: AbortSignal.timeout(1500) });
-        const release: { assets: { name: string; browser_download_url: string }[] } = await r.json();
-        to = release.assets.find((f) => f.name.endsWith("-setup.exe"))?.browser_download_url ?? to;
-      } catch {
-        // The release page it is.
-      }
-      location.href = to;
-    });
+if (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints < 2) {
+  for (const a of document.querySelectorAll("[data-to-mac]")) {
+    a.previousElementSibling?.classList.add("second");
+    a.classList.remove("second");
+    a.parentElement!.prepend(a);
   }
+  for (const key of document.querySelectorAll<HTMLElement>("kbd[data-mac]")) key.textContent = key.dataset.mac!;
+}
+
+// ── Download ────────────────────────────────────────────────────────────────
+// The link leads to the latest release. A click asks GitHub for the address of the file whose name ends
+// as `data-download` says, so it starts at once; no answer in time, and the release page opens as usual.
+
+for (const a of document.querySelectorAll<HTMLAnchorElement>("a[data-download]")) {
+  a.addEventListener("click", async (e) => {
+    if (e.ctrlKey || e.metaKey || e.shiftKey) return;
+    e.preventDefault();
+    let to = a.href;
+    try {
+      const r = await fetch("https://api.github.com/repos/prodbyEDDY/liqlip/releases/latest", { signal: AbortSignal.timeout(1500) });
+      const release: { assets: { name: string; browser_download_url: string }[] } = await r.json();
+      to = release.assets.find((f) => f.name.endsWith(a.dataset.download!))?.browser_download_url ?? to;
+    } catch {
+      // The release page it is.
+    }
+    location.href = to;
+  });
 }

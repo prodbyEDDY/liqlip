@@ -1,11 +1,11 @@
 ---
 title: Liqlip features: dictation, clipboard history, screenshots
-description: What Liqlip does on Windows: live dictation on your PC, more than 80 speech models, clipboard history with search, and screenshots you can annotate. All free.
+description: What Liqlip does on Windows and Mac: live dictation offline, more than 80 speech models, clipboard history with search, and screenshots you can annotate. All free.
 name: Features
 h1: What Liqlip does
 ---
 
-Liqlip is one app for Windows and Mac with voice dictation, clipboard history and screenshots. Everything runs on your PC, without an account and for free.
+Liqlip is one app for Windows and Mac with voice dictation, clipboard history and screenshots. Everything runs on your computer, without an account and for free.
 
 ## Dictation
 
