@@ -273,9 +273,8 @@
     min-width: 0;
     padding: 4px 0 8px;
     scrollbar-gutter: auto;
-    scrollbar-width: none;
   }
-  /* The same for WebKit before Safari 18.2 (macOS), which has no scrollbar-width. */
+  /* Not scrollbar-width: it turns these rules off, and a Mac then draws its own (app.css). */
   .list-wrap--row::-webkit-scrollbar {
     display: none;
   }

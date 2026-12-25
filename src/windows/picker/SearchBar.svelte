@@ -397,9 +397,8 @@
     padding-block: 4px;
     overflow-x: auto;
     overflow-y: hidden;
-    scrollbar-width: none;
   }
-  /* The same for WebKit before Safari 18.2 (macOS), which has no scrollbar-width. */
+  /* Not scrollbar-width: it turns these rules off, and a Mac then draws its own (app.css). */
   .field::-webkit-scrollbar {
     display: none;
   }

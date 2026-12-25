@@ -426,10 +426,9 @@
     padding: 4px var(--pad-panel);
     overflow-x: auto;
     overflow-y: hidden;
-    scrollbar-width: none;
     scroll-padding-inline: calc(var(--pad-panel) + var(--fade));
   }
-  /* The same for WebKit before Safari 18.2 (macOS), which has no scrollbar-width. */
+  /* Not scrollbar-width: it turns these rules off, and a Mac then draws its own (app.css). */
   .tabs::-webkit-scrollbar {
     display: none;
   }
