@@ -41,7 +41,9 @@ the shelf or the overlay, run `node site/tools/media.mjs` for new first pictures
 
 **Search engines.** After each publication `tools/indexnow.mjs` sends the addresses from the sitemap to
 IndexNow, which Bing and Yandex read. Google does not: its Search Console holds the sitemap, and the file
-`google….html` in `build.mjs` keeps the access to it.
+`google….html` in `build.mjs` keeps the access to it. The `msvalidate.01` tag does the same for Bing.
+The badge under the footer of the home page and in the main README is the price of the free listing on
+opensourcealternatives.to.
 
 **Own domain.** Set the repository variable `SITE_URL` (such as `https://liqlip.app/`) and the domain in
 Settings → Pages. Until then `robots.txt` is not read by crawlers, because it is not at the root of the host.
