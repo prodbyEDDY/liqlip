@@ -20,7 +20,7 @@ Liqlip does the main job of Wispr Flow on Windows for free: hold a key, talk, an
 | Text while you speak | Yes, with streaming models | Not compared |
 | AI clean-up | Optional, with your own Anthropic key | Built in |
 | Clipboard history and screenshots | Built in | No |
-| Systems | Windows 10 and 11 | Windows, Mac, Linux, iPhone, iPad, Android |
+| Systems | Windows 10 and 11, macOS 14+ from the next release | Windows, Mac, Linux, iPhone, iPad, Android |
 
 Wispr Flow's figures come from its [pricing page](https://wisprflow.ai/pricing), its [help article on limits](https://docs.wisprflow.ai/articles/4760791189) and its [data controls page](https://wisprflow.ai/data-controls), read on 24 December 2026. Limits can differ between accounts.
 
@@ -42,7 +42,7 @@ For everyday text, yes. The model Liqlip offers first is [TinyASR, a 39 MB downl
 
 ## Where Wispr Flow is better
 
-- **Phones and Mac.** Wispr Flow runs nearly everywhere. Liqlip is for Windows. A macOS version is in the works.
+- **Phones and Linux.** Wispr Flow runs nearly everywhere. Liqlip is for Windows, and its Mac version is brand new.
 - **Rewriting out of the box.** Its AI edits what you said without any setup. In Liqlip that part needs your own Anthropic key.
 - **Teams.** Shared workspaces, SSO and admin controls. Liqlip has none of it.
 

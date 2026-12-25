@@ -48,7 +48,7 @@ export default {
       ["Does it work without the internet?", "Yes. After the model is downloaded, dictation, the clipboard and screenshots work offline."],
       ["Which languages can I dictate in?", "The first model covers Russian, English and Ukrainian. Other TinyASR models cover most European and many Asian languages, and Whisper models cover 99."],
       ["How much memory does it take?", "The TinyASR weights take 40 to 46 MB, and live dictation as a whole about 90 MB. Parakeet Ultra took about 1 GB in the same test."],
-      ["Is there a Mac version?", "Not yet. A macOS port is in the works. Windows is the main platform."],
+      ["Is there a Mac version?", "Yes, for macOS 14 and later, on Apple silicon and Intel. It is new, and the first download comes with the next release. Windows stays the main platform."],
     ],
   },
   end: "Say something",
