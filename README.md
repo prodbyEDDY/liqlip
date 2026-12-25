@@ -595,3 +595,5 @@ the checks and the house rules. To report a vulnerability, see [SECURITY.md](SEC
 Third-party components keep their own licenses; see
 [`public/licenses/THIRD-PARTY.txt`](public/licenses/THIRD-PARTY.txt). Icons are
 [Heroicons](https://heroicons.com) (MIT).
+
+[![As seen on Open Source Alternatives](site/media/badge-osa.svg)](https://www.opensourcealternatives.to)

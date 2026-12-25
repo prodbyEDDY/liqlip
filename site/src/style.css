@@ -742,6 +742,16 @@ details p {
 .end nav a:hover {
   color: #ffffff;
 }
+/* The directory asks for its badge on the home page. Kept in the colors of the site. */
+.listed {
+  position: relative;
+  align-self: center;
+  margin-bottom: 40px;
+  filter: grayscale(1);
+}
+.listed img {
+  display: block;
+}
 .end :focus-visible,
 .privacy :focus-visible {
   outline-color: #ffffff;

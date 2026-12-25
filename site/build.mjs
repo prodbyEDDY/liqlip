@@ -18,6 +18,8 @@ export const ARTICLES = ["features", "wispr-flow-alternative", "spokenly-alterna
 const UPDATED = "2026-12-25";
 /** Proves to Google Search Console that the site is ours. Without the file the access is lost. */
 const GOOGLE = "google0a8d3afd8b650925.html";
+/** The same for Bing Webmaster Tools, as a tag on the home page. */
+const BING = "9C081B8DF5734A09822113E43A9BD419";
 /** Public by design: search engines find it next to the pages (tools/indexnow.mjs). */
 export const INDEXNOW_KEY = "52295908184c496f2ff5f4b72bd3146d";
 
@@ -229,7 +231,7 @@ ${LANGS.map((l) => `<link rel="alternate" hreflang="${l}" href="${site + pathOf(
 <link rel="alternate" hreflang="x-default" href="${site + pathOf("en", slug)}">
 <link rel="alternate" type="text/markdown" href="${url}index.md">
 <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1">
-<meta name="theme-color" content="#ffffff">
+${slug ? "" : `<meta name="msvalidate.01" content="${BING}">\n`}<meta name="theme-color" content="#ffffff">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Liqlip">
 <meta property="og:title" content="${esc(page.title)}">
@@ -257,7 +259,7 @@ ${lang === "ru" ? `<link rel="preload" href="${base}inter-cyrillic.woff2" as="fo
 <footer class="end">
 <canvas class="folds" data-folds="end" aria-hidden="true"></canvas>
 <div class="last"><h2>${home.end}</h2>${buttons}</div>
-<nav>${articles.map((a) => `<a href="${href(a.slug)}">${esc(a.name)}</a>`).join("")}<a href="${REPO}/releases">Releases</a><a href="${REPO}/blob/main/LICENSE">GPL-3.0</a></nav>
+<nav>${articles.map((a) => `<a href="${href(a.slug)}">${esc(a.name)}</a>`).join("")}<a href="${REPO}/releases">Releases</a><a href="${REPO}/blob/main/LICENSE">GPL-3.0</a></nav>${slug ? "" : `\n<a class="listed" href="https://www.opensourcealternatives.to"><img src="${base}badge-osa.svg" width="270" height="20" loading="lazy" alt="As seen on Open Source Alternatives"></a>`}
 </footer>
 </body>
 </html>
