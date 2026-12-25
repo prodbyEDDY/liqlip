@@ -264,9 +264,8 @@ def without_permissions():
     drv("key", RIGHT)
     time.sleep(0.2)
     drv("key", ENTER)
-    time.sleep(1.2)
+    wait("the copy on the pasteboard", lambda: sh("pbpaste") == "no permission yet")  # the first start is slow
     shoot("02-no-permission")
-    assert sh("pbpaste") == "no permission yet", f"the pasteboard has {sh('pbpaste')!r}"
     assert notes() == "", f"TextEdit has {notes()!r}"
 
 
