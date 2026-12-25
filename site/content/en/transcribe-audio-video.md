@@ -1,5 +1,5 @@
 ---
-title: Transcribe audio and video to text offline, free on Windows
+title: Transcribe audio and video to text offline on Windows and Mac
 description: Turn MP4, MP3, M4A or OGG files into text or SRT subtitles on your own PC or Mac. No upload, no minute limit. How to do it in Liqlip and when to take Vibe.
 name: Audio and video to text
 h1: Audio and video to text, without uploading

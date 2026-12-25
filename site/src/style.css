@@ -114,6 +114,18 @@ kbd {
 .button:active {
   transform: scale(0.97);
 }
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.button.second {
+  background: rgb(0 0 0 / 0.08);
+  color: var(--ink);
+}
+.button.second:hover {
+  background: rgb(0 0 0 / 0.14);
+}
 .more,
 .links a,
 .article p a,
@@ -669,7 +681,7 @@ details p {
 .article .lead {
   max-width: none;
 }
-.article .button {
+.article .buttons {
   margin: 32px 0 8px;
 }
 .article .shot {
@@ -733,6 +745,17 @@ details p {
 }
 .last .button:hover {
   background: #dedede;
+}
+.last .buttons,
+.hero .buttons {
+  justify-content: center;
+}
+.last .button.second {
+  background: rgb(255 255 255 / 0.14);
+  color: #ffffff;
+}
+.last .button.second:hover {
+  background: rgb(255 255 255 / 0.24);
 }
 .end nav {
   position: relative;

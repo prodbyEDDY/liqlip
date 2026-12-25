@@ -13,7 +13,9 @@ const here = dirname(fileURLToPath(import.meta.url));
 const root = dirname(here);
 
 export const LANGS = ["en", "ru"];
-export const ARTICLES = ["features", "wispr-flow-alternative", "spokenly-alternative", "superwhisper-alternative", "handy-vs-liqlip", "tinyasr", "free-dictation-windows", "windows-voice-typing-offline", "voice-coding", "transcribe-audio-video", "clipboard-history-windows"];
+export const ARTICLES = ["features", "mac", "wispr-flow-alternative", "spokenly-alternative", "superwhisper-alternative", "handy-vs-liqlip", "tinyasr", "free-dictation-windows", "windows-voice-typing-offline", "voice-coding", "transcribe-audio-video", "clipboard-history-windows"];
+/** Where "Contact the developers" leads. */
+const AUTHOR = "https://prodbyeddy.com/";
 /** The day the texts were last changed; goes to the sitemap and the structured data. */
 const UPDATED = "2026-12-25";
 /** Proves to Google Search Console that the site is ours. Without the file the access is lost. */
@@ -181,7 +183,7 @@ function structured({ lang, slug, page, url, home, articles, site, version }) {
     screenshot: [`${site}media/picker-large-${lang}.webp`, `${site}media/capture-large-${lang}.webp`],
     image: `${site}icon-512.png`,
     sameAs: [REPO],
-    author: { "@type": "Person", name: "prodbyEDDY", url: "https://github.com/prodbyEDDY" },
+    author: { "@type": "Person", name: "prodbyEDDY", url: AUTHOR, sameAs: "https://github.com/prodbyEDDY" },
     featureList: features,
   };
   const faq = slug ? page.faq : home.faq.items;
@@ -216,7 +218,12 @@ function document({ lang, slug, page, home, articles, site, version }) {
   const url = site + pathOf(lang, slug);
   // page:slug in the articles.
   const link = (html) => html.replace(/href="page:([a-z-]+)"/g, (_, s) => `href="${href(s)}"`).replace(/src="media:([a-z-]+)"/g, (_, s) => `src="${base}media/${s}-${lang}.webp"`);
-  const buttons = `<a class="button" data-download href="${RELEASES}">${home.download}</a>`;
+  // On the Mac page the two files; elsewhere the installer and the way to that page. main.ts turns the links into direct downloads.
+  const buttons = `<div class="buttons">${
+    slug === "mac"
+      ? `<a class="button" data-download="_aarch64.dmg" href="${RELEASES}">${home.dmg.arm}</a><a class="button second" data-download="_x64.dmg" href="${RELEASES}">${home.dmg.intel}</a>`
+      : `<a class="button" data-download="-setup.exe" href="${RELEASES}">${home.download}</a><a class="button second" data-to-mac href="${href("mac")}">${home.mac}</a>`
+  }</div>`;
   const ctx = { base, lang, ui, href, link, buttons, articles };
   const other = lang === "en" ? "ru" : "en";
   const body = glue(slug ? articleBody(page, ctx) : homeBody(home, ctx));
@@ -260,7 +267,7 @@ ${lang === "ru" ? `<link rel="preload" href="${base}inter-cyrillic.woff2" as="fo
 <main id="main">${body}</main>
 <footer class="end">
 <canvas class="folds" data-folds="end" aria-hidden="true"></canvas>
-<div class="last"><h2>${home.end}</h2>${buttons}</div>
+<div class="last"><h2>${home.end}</h2>${buttons}<a class="button second" href="${AUTHOR}">${home.contact}</a></div>
 <nav>${articles.map((a) => `<a href="${href(a.slug)}">${esc(a.name)}</a>`).join("")}<a href="${REPO}/releases">Releases</a><a href="${REPO}/blob/main/LICENSE">GPL-3.0</a></nav>${slug ? "" : `\n<a class="listed" href="https://www.opensourcealternatives.to"><img src="${base}badge-osa.svg" width="270" height="20" loading="lazy" alt="As seen on Open Source Alternatives"></a>`}
 </footer>
 </body>
@@ -274,12 +281,12 @@ const mdTable = (columns, rows) => [columns, columns.map(() => "---"), ...rows].
 
 /** The home page as Markdown, from the same texts. */
 function homeMarkdown(t, lang) {
-  const text = (html) => strip(html.replace(/<\/?kbd>/g, "`"));
+  const text = (html) => strip(html.replace(/<\/?kbd[^>]*>/g, "`"));
   return [
     `# Liqlip: ${t.h1}`,
     text(t.lead),
     text(t.how),
-    `- ${t.download}: ${RELEASES}\n- GitHub: ${REPO}`,
+    `- ${t.download}: ${RELEASES}\n- ${t.mac}: ${RELEASES}\n- GitHub: ${REPO}`,
     ...[t.model, t.clip, t.shots, t.privacy].map((s) => `## ${s.h2}\n\n${text(s.lead)}`),
     `## ${t.compare.h2}\n\n${t.compare.lead}\n\n${mdTable(COMPARE[lang].columns, COMPARE[lang].rows)}\n\n${Object.values(SOURCES).map((s) => `- ${s}`).join("\n")}`,
     `## ${t.faq.h2}\n\n${t.faq.items.map(([q, a]) => `### ${q}\n\n${a}`).join("\n\n")}`,
@@ -327,7 +334,8 @@ export async function build({ out = join(here, "dist"), site = process.env.SITE_
 - Systems: Windows 10 and 11. macOS 14 or later on Apple silicon and Intel, new since 1.3.0. No Linux version.
 - Also turns audio and video files into text or SRT subtitles, on the computer.
 - Not included: recording of meetings, mobile apps, cloud recognition.
-- Download: ${RELEASES}
+- Download: ${RELEASES} (Windows: -setup.exe; Mac: _aarch64.dmg for Apple silicon, _x64.dmg for Intel)
+- Developer: ${AUTHOR}
 - Source: ${REPO}
 - Facts checked: ${CHECKED}
 
