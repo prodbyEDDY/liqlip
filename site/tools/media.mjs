@@ -48,7 +48,7 @@ async function webp(png, out, quality) {
   );
   writeFileSync(join(site, "media", out), Buffer.from(data.split(",")[1], "base64"));
 }
-for (const name of ["hero", "clipboard", "shots", "end"]) {
+for (const name of ["say", "clipboard", "shots", "end"]) {
   const png = await page.evaluate((scene) => {
     const canvas = Object.assign(document.createElement("canvas"), { width: 2560, height: 1600 });
     folds.painter(canvas, folds.SCENES[scene])(folds.SCENES[scene].shape, 0);
@@ -101,13 +101,13 @@ for (const lang of ["en", "ru"]) {
 for (const lang of ["en", "ru"]) {
   const { h1, lead } = (await import(`../content/${lang}/home.mjs`)).default;
   const card = await browser.newPage({ viewport: { width: 1200, height: 630 } });
-  await card.goto(`${origin}/site/tools/desk.html?lang=${lang}&wall=/work/hero.png`);
+  await card.goto(`${origin}/site/tools/desk.html?lang=${lang}&wall=/work/say.png`);
   await card.evaluate(
     ([title, text]) => {
       document.querySelectorAll(".win").forEach((el) => el.remove());
-      document.body.insertAdjacentHTML("beforeend", `<div style="display:grid;align-content:center;justify-items:center;gap:26px;height:100%;padding:0 60px;color:#111;text-align:center"><b style="font-size:122px;font-weight:600;letter-spacing:-.045em;line-height:1">${title}</b><span style="max-width:22em;font-size:35px;letter-spacing:-.02em;line-height:1.3">${text}</span><b style="margin-top:14px;font-size:35px;font-weight:600;letter-spacing:-.03em">Liqlip</b></div>`);
+      document.body.insertAdjacentHTML("beforeend", `<div style="display:grid;align-content:end;gap:26px;height:100%;padding:0 64px 60px;color:#fff"><b style="font-size:138px;font-weight:650;letter-spacing:-.045em;line-height:.95">${title}</b><span style="max-width:22em;font-size:34px;letter-spacing:-.02em;line-height:1.3;color:#dcdcdc">${text}</span><b style="position:absolute;top:54px;font-size:38px;font-weight:650;letter-spacing:-.03em">Liqlip</b></div>`);
     },
-    [h1, lead],
+    [h1.replace(/(?<!\.) /g, "\u00a0"), lead],
   );
   await card.evaluate(() => document.fonts.ready);
   await card.waitForTimeout(300);
