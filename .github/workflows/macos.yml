@@ -1,12 +1,17 @@
 # The Mac build: tests on a real Mac and a .dmg for each architecture. Windows is ci.yml and windows.yml.
 #
+# A pull request is checked on Intel only: GitHub is often out of Apple silicon machines, and a job that gets
+# none fails the run. main and a release need both. mac-retry.yml starts a job without a machine again.
+#
 # The .dmg files are artifacts of every run; release.yml puts them into a release.
 name: macOS
 
 on:
   push:
     branches: [main]
+    paths-ignore: &not-the-app ["site/**", "docs/**", "*.md", ".github/workflows/site.yml"]
   pull_request:
+    paths-ignore: *not-the-app
   workflow_dispatch:
   workflow_call:
 
@@ -19,15 +24,13 @@ concurrency:
 
 jobs:
   build:
-    name: ${{ matrix.name }}
-    runs-on: ${{ matrix.runner }}
+    name: ${{ matrix.target == 'x86_64-apple-darwin' && 'Intel' || 'Apple silicon' }}
+    runs-on: ${{ matrix.target == 'x86_64-apple-darwin' && 'macos-15-intel' || 'macos-15' }}
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { name: Apple silicon, runner: macos-15, target: aarch64-apple-darwin }
-          - { name: Intel, runner: macos-15-intel, target: x86_64-apple-darwin }
+        target: ${{ fromJSON(github.event_name == 'pull_request' && '["x86_64-apple-darwin"]' || '["aarch64-apple-darwin", "x86_64-apple-darwin"]') }}
     steps:
       - uses: actions/checkout@v5
 
