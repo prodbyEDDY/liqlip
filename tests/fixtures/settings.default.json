@@ -59,7 +59,8 @@
       "1password.exe",
       "bitwarden.exe"
     ],
-    "secretPatterns": true
+    "secretPatterns": true,
+    "countInstall": true
   },
   "stack": {
     "newlineAfterPaste": false

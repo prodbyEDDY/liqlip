@@ -1,0 +1,46 @@
+# GitHub sometimes has no Mac for a job: after a while it gives up, and the run fails although nothing ran.
+# Such a job is started again here. A run in which anything really failed stays as it is.
+name: Mac retry
+
+on:
+  workflow_run:
+    workflows: [macOS, Release]
+    types: [completed]
+
+permissions:
+  actions: write
+  checks: read
+
+jobs:
+  retry:
+    name: Start again without a machine
+    if: >-
+      github.event.workflow_run.run_attempt < 6 &&
+      (github.event.workflow_run.conclusion == 'failure' || github.event.workflow_run.conclusion == 'cancelled')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Retry
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: repos/${{ github.repository }}
+          RUN: ${{ github.event.workflow_run.id }}
+          WORKFLOW: ${{ github.event.workflow_run.workflow_id }}
+          EVENT: ${{ github.event.workflow_run.event }}
+          BRANCH: ${{ github.event.workflow_run.head_branch }}
+        run: |
+          # An old run started again would cancel the newer one of the same branch.
+          newest=$(gh api -X GET "$REPO/actions/workflows/$WORKFLOW/runs" -f branch="$BRANCH" -f event="$EVENT" -F per_page=1 --jq '.workflow_runs[0].id')
+          if [ "$newest" != "$RUN" ]; then echo "A newer run exists: $newest"; exit 0; fi
+
+          # "skipped" is a job that waited for the others.
+          jobs=$(gh api "$REPO/actions/runs/$RUN/jobs?per_page=100" --jq '.jobs[] | select(.conclusion != "success" and .conclusion != "skipped") | .id')
+          if [ -z "$jobs" ]; then echo "No job to start again"; exit 0; fi
+          for job in $jobs; do
+            messages=$(gh api "$REPO/check-runs/$job/annotations" --jq '.[].message')
+            case "$messages" in
+              *"was not acquired by Runner"*) echo "Job $job got no machine" ;;
+              *) echo "Job $job failed or was cancelled for another reason: nothing is started again"; exit 0 ;;
+            esac
+          done
+          gh api -X POST "$REPO/actions/runs/$RUN/rerun-failed-jobs"

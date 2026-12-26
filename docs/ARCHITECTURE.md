@@ -73,6 +73,7 @@ liqlip/
     src/
       lib.rs                    ← ФАЙЛ-УЗЕЛ: run(), плагины, окна, порядок init, регистрация команд, URI-схема
       model.rs                  ← КОНТРАКТ: общие serde-типы (§9)
+      installs.rs               счётчик установок: одна отметка новой копии (§20)
       settings.rs               загрузка/сохранение/валидация Settings + рассылка изменений
       store/                    SQLite: схема, фид, поиск, папки, избранное, сниппеты, ретенция, медиа, undo
       expand/                   сниппеты по ключевому слову: автомат, хук клавиатуры, ответ шелфа (§6.10)
@@ -1532,7 +1533,8 @@ export interface Settings {
   storage: { retention: '1d' | '1w' | '1m' | '3m' | '6m' | '1y' | 'forever';
              maxEntries: number; maxSizeMb: number;          // 0 = без ограничения
              types: Record<Kind, boolean> };                 // + screenshot (W5)
-  privacy: { respectMarkers: boolean; ignoredApps: string[]; secretPatterns: boolean };
+  privacy: { respectMarkers: boolean; ignoredApps: string[]; secretPatterns: boolean;
+             countInstall: boolean /* один раз отметить новую установку, §20 */ };
   stack: { newlineAfterPaste: boolean };
   ocr: { enabled: boolean; language: 'auto' | string };
   window: { settingsBounds: { x: number; y: number; w: number; h: number } | null };
@@ -4453,6 +4455,23 @@ opener) из JS не вызывает ни одна страница — их з
 
 Отдельный документ — [`macos.md`](macos.md): слой `src-tauri/src/mac/`, `cfg(native)`, клавиши, разрешения, сборка.
 Разделы выше описывают Windows; на Mac контракт IPC, база и фронтенд те же.
+
+## 20. Счётчик установок (`installs.rs`)
+
+Своего сервера нет. Новая копия один раз скачивает `installed.txt` из релиза `installs` на GitHub, а число установок — это
+`download_count` файла. В запросе нет ни ID, ни версии, ни данных о человеке или компьютере (`User-Agent: Liqlip`).
+
+- **Новая или обновлённая:** при старте нет `installs.json` и онбординг не пройден → новая копия, пишем `{"done":false}`; онбординг уже
+  пройден → это обновление, сразу `{"done":true}`, не считаем. Испорченный файл = `done`: лучше не досчитать, чем посчитать дважды.
+  Метку не удалось записать → не считаем. Удаление программы папку данных не трогает, так что переустановка тоже не считается.
+- **Когда:** поток `liqlip-installs` просыпается раз в минуту и ждёт конца онбординга и `privacy.countInstall` (по умолчанию включено).
+  О счётчике говорит первый шаг онбординга, тумблер там же и в «Приватности». GitHub не ответил → повтор через час. Успех → `done`,
+  поток завершается. В debug-сборке не работает.
+- **Релиз `installs`:** помечен prerelease, поэтому `releases/latest` (обновления, сайт) его не видит. Создаёт `scripts/release.mjs`
+  перед публикацией версии, если его ещё нет. Удалить релиз или файл = обнулить счётчик.
+- **Посмотреть:** страница релиза `installs` на GitHub (у файлов видно число скачиваний тем, у кого есть право записи),
+  `node scripts/installs.mjs` или `https://api.github.com/repos/prodbyEDDY/liqlip/releases/tags/installs`
+  (`assets[0].download_count`). GitHub обновляет число с задержкой. Файл открыт всем, поэтому туда попадают и боты.
 
 ## 21. Запись экрана (`record/`, окно `recorder`)
 

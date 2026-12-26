@@ -595,6 +595,9 @@ pub struct PrivacySettings {
     pub respect_markers: bool,
     pub ignored_apps: Vec<String>,
     pub secret_patterns: bool,
+    /// Count this copy once among the installs (`installs.rs`)
+    #[serde(default = "crate::settings::default_count_install")]
+    pub count_install: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

@@ -735,7 +735,7 @@ export const en = {
   "settings.import.restored": "Restored: {imported}. Skipped: {skipped}.",
 
   "settings.about.version": "Version {version}",
-  "settings.about.local": "Everything stays on this computer. Liqlip goes online only to download a dictation model, to ask GitHub once a day whether an update is out (you can turn this off) and download it when you say so, and, if you turn it on, to send dictated text to Claude.",
+  "settings.about.local": "Everything stays on this computer. Liqlip goes online only to download a dictation model, to ask GitHub once a day whether an update is out (you can turn this off) and download it when you say so, and, if you turn it on, to send dictated text to Claude. A new copy is also counted once (you can turn this off below).",
   "settings.about.dataDir": "Data folder",
   "settings.about.dataDir.desc": "History, images and settings live here.",
   "settings.about.logDir": "Logs",
@@ -1514,7 +1514,7 @@ export const en = {
   "settings.keys.link": "Shortcuts",
   "settings.keys.link.taken": "One of the shortcuts does not work",
   "settings.about.network": "What goes online",
-  "settings.about.network.desc": "What you start or turn on yourself, and a daily check for updates.",
+  "settings.about.network.desc": "What you start or turn on yourself, a daily check for updates and one mark in the install counter.",
   "settings.window.group": "Window",
   "settings.window.order": "Card order",
   "settings.window.paste": "Pasting",
@@ -1720,6 +1720,10 @@ export const en = {
   "settings.access.screen.desc": "Screenshots. macOS will offer to reopen Liqlip: agree, or nothing changes.",
   "settings.access.microphone": "Microphone",
   "settings.access.microphone.desc": "Dictation. The sound never leaves this Mac.",
+  "settings.privacy.count.group": "Install counter",
+  "settings.privacy.count": "Count this install",
+  "settings.privacy.count.desc": "Once, after the first setup, Liqlip downloads a tiny file from GitHub, and the number of downloads is the number of installs. No ID, nothing about you. Updates are not counted.",
+  "onboarding.count": "Liqlip counts its installs: one mark, once, with no ID and nothing about you.",
   // screen recording (ARCHITECTURE §21)
   "hud.recordFailed": "Couldn't record the screen",
   "settings.shot.hotkey.shotRecord": "Record the screen",
