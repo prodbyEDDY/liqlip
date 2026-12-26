@@ -76,6 +76,7 @@ impl Default for Settings {
                 respect_markers: true,
                 ignored_apps: DEFAULT_IGNORED.iter().map(|s| s.to_string()).collect(),
                 secret_patterns: true,
+                count_install: default_count_install(),
             },
             stack: StackSettings { newline_after_paste: false },
             ocr: OcrSettings { enabled: true, language: "auto".into() },
@@ -182,6 +183,11 @@ pub(crate) fn default_dictation_last() -> String {
 
 /// `general.updateCheck` default — also the `serde(default)` of the field in `model.rs`.
 pub(crate) fn default_update_check() -> bool {
+    true
+}
+
+/// `privacy.countInstall` default — also the `serde(default)` of the field in `model.rs`.
+pub(crate) fn default_count_install() -> bool {
     true
 }
 
@@ -943,6 +949,7 @@ mod tests {
         let parsed: Settings = serde_json::from_value(with_type).expect("serde(default) fills the new fields");
         assert_eq!(parsed.hotkeys, s.hotkeys);
         assert!(s.general.update_check && parsed.general.update_check, "an upgraded app looks for updates");
+        assert!(s.privacy.count_install && parsed.privacy.count_install);
         assert_eq!(parsed.screenshot, d.screenshot);
         // A partial `screenshot` section keeps what it has (container-level default).
         let partial: ScreenshotSettings = serde_json::from_value(serde_json::json!({ "format": "jpg", "timeout": 0 })).unwrap();
