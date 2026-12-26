@@ -800,7 +800,7 @@ pub async fn open_path(app: AppHandle, which: PathKind) -> Result<(), String> {
 #[tauri::command]
 pub async fn open_channel(app: AppHandle) -> Result<(), String> {
     use tauri_plugin_opener::OpenerExt;
-    app.opener().open_url("https://t.me/eddyai", None::<&str>).map_err(|e| format!("failed: {e}"))
+    app.opener().open_url("https://t.me/slopsterz", None::<&str>).map_err(|e| format!("failed: {e}"))
 }
 
 /// Native "choose an .exe" dialog (ignored apps, paste chords). `null` = cancelled.

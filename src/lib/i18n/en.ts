@@ -1744,7 +1744,7 @@ export const en = {
   "settings.channel.title": "Developer's channel",
   "settings.channel.action": "Subscribe",
   "settings.channel.open": "Open the developer's Telegram channel in the browser",
-  "settings.channel.error": "The link didn't open. The channel is at t.me/eddyai",
+  "settings.channel.error": "The link didn't open. The channel is at t.me/slopsterz",
   "tray.label": "Liqlip menu",
   "tray.recent": "Copied last",
   "tray.copied": "Copied",

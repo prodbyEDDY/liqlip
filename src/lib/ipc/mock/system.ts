@@ -451,7 +451,7 @@ export const systemHandlers: Record<string, (args: Args) => unknown> = {
   open_path: ({ which }) => {
     if (which !== "data" && which !== "logs" && which !== "shots") throw fail("invalid", `which ${String(which)}`);
   },
-  open_channel: () => console.info("[mock] https://t.me/eddyai"),
+  open_channel: () => console.info("[mock] https://t.me/slopsterz"),
   tray_state: () => trayMenu(),
   tray_show: () => {},
   tray_close: () => {},

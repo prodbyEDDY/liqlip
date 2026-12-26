@@ -1743,7 +1743,7 @@ export const ru: Record<TranslationKey, string> = {
   "settings.channel.title": "Канал разработчика",
   "settings.channel.action": "Подписаться",
   "settings.channel.open": "Открыть канал разработчика в Telegram",
-  "settings.channel.error": "Ссылка не открылась. Канал здесь: t.me/eddyai",
+  "settings.channel.error": "Ссылка не открылась. Канал здесь: t.me/slopsterz",
   "tray.label": "Меню Liqlip",
   "tray.recent": "Скопировано последним",
   "tray.copied": "Скопировано",
