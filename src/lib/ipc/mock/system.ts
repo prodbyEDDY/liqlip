@@ -31,6 +31,7 @@ import type {
   Settings,
   SettingsNavigate,
   TargetInfo,
+  TrayMenu,
   UpdateInfo,
   UpdateProgress,
 } from "../types";
@@ -368,6 +369,18 @@ async function clipOcr({ id }: Args): Promise<string> {
   return c.ocrText;
 }
 
+// ── the tray menu ── `?mock-tray=top` — the taskbar is at the top; `rec` — the microphone is on; `stack` — a paste stack
+function trayMenu(): TrayMenu {
+  const mode = typeof location === "undefined" ? "" : (new URLSearchParams(location.search).get("mock-tray") ?? "");
+  return {
+    up: !mode.includes("top"),
+    originX: 260,
+    status: { ...capture },
+    stack: mode.includes("stack") ? 3 : 0,
+    dictation: currentSettings().dictation.enabled ? mode.includes("rec") : null,
+  };
+}
+
 // ── router table ─────────────────────────────────────────────────────────────
 
 export const systemHandlers: Record<string, (args: Args) => unknown> = {
@@ -437,6 +450,20 @@ export const systemHandlers: Record<string, (args: Args) => unknown> = {
   },
   open_path: ({ which }) => {
     if (which !== "data" && which !== "logs" && which !== "shots") throw fail("invalid", `which ${String(which)}`);
+  },
+  open_channel: () => console.info("[mock] https://t.me/eddyai"),
+  tray_state: () => trayMenu(),
+  tray_show: () => {},
+  tray_close: () => {},
+  tray_action: ({ id }) => {
+    const what = String(id);
+    if (what === "resume") resume();
+    else if (what === "ignore_next") {
+      capture.ignoreNext = !capture.ignoreNext;
+      emitCapture();
+    } else if (what.startsWith("pause:")) pause({ minutes: what === "pause:until" ? null : Number(what.slice(6)) });
+    else console.info(`[mock] tray ${what}`);
+    return trayMenu();
   },
   pick_exe: () => "C:\\Program Files\\Example App\\example.exe",
   // INT-5: the screenshot folder (`?mock-shot-dialog=cancel` — the dialog is cancelled)

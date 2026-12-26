@@ -35,6 +35,8 @@ pub const PIN_PREFIX: &str = "pin-";
 pub const DICTATION: &str = "dictation";
 /// "A newer version is out": built when there is one (`update/notice.rs`).
 pub const UPDATE: &str = "update";
+/// The tray menu of Windows (`tray/popup.rs`), built by the first right click.
+pub const TRAY: &str = "tray";
 
 pub const CLIPS_CHANGED: &str = "clips:changed";
 pub const PICKER_OPEN: &str = "picker:open";
@@ -62,6 +64,7 @@ pub const DICTATION_MODEL: &str = "dictation:model";
 pub const DICTATION_ENGINE: &str = "dictation:engine";
 pub const DICTATION_TRIGGER_CAPTURED: &str = "dictation:trigger_captured";
 pub const TRANSCRIBE_CHANGED: &str = "transcribe:changed";
+pub const TRAY_OPEN: &str = "tray:open";
 
 fn log_err(event: &str, r: tauri::Result<()>) {
     if let Err(e) = r {
@@ -237,4 +240,9 @@ pub fn dictation_trigger_captured(app: &AppHandle, payload: &TriggerCaptured) {
 /// transcribe → settings
 pub fn transcribe_changed(app: &AppHandle, payload: &Transcript) {
     to(app, SETTINGS, TRANSCRIBE_CHANGED, payload);
+}
+
+/// tray → its menu: a right click, draw the state of this moment
+pub fn tray_open(app: &AppHandle) {
+    to(app, TRAY, TRAY_OPEN, ());
 }

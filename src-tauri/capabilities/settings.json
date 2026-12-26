@@ -1,7 +1,13 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "settings",
-  "description": "The settings window hides itself when the onboarding finishes (Onboarding.svelte: getCurrentWindow().hide()).",
+  "description": "The settings window has no title bar of the system: its page moves, minimizes, maximizes and closes it (ui/WindowButtons.svelte, data-tauri-drag-region); closing hides it (CloseRequested). The onboarding hides the window when it finishes (Onboarding.svelte).",
   "windows": ["settings"],
-  "permissions": ["core:window:allow-hide"]
+  "permissions": [
+    "core:window:allow-hide",
+    "core:window:allow-start-dragging",
+    "core:window:allow-minimize",
+    "core:window:allow-toggle-maximize",
+    "core:window:allow-close"
+  ]
 }

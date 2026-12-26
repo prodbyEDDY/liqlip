@@ -35,7 +35,7 @@
 <style>
   .intro {
     max-width: 62ch;
-    margin: 0 16px 20px;
+    margin: 14px 22px 18px;
     color: var(--color-ink-2);
     font-size: var(--text-row);
     line-height: 1.55;

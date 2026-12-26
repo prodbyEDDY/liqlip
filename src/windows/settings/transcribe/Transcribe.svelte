@@ -135,7 +135,7 @@
     justify-content: space-between;
     gap: 12px;
     min-height: 0;
-    padding: 12px 12px 12px 16px;
+    padding: 12px 12px 12px 22px;
   }
   .drop--over {
     background: var(--color-raised);
@@ -154,7 +154,7 @@
     list-style: none;
   }
   .keep {
-    margin: 12px 16px 0;
+    margin: 12px 22px 0;
     color: var(--color-ink-3);
     font-size: var(--text-secondary);
     line-height: var(--text-secondary--line-height);

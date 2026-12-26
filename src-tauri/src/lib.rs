@@ -35,7 +35,7 @@ mod update;
 use model::Bounds;
 use std::sync::mpsc;
 use std::time::Duration;
-use tauri::utils::config::BackgroundThrottlingPolicy;
+use tauri::utils::config::{BackgroundThrottlingPolicy, Color};
 use tauri::{
     AppHandle, Manager, PhysicalPosition, PhysicalSize, RunEvent, WebviewUrl, WebviewWindow,
     WebviewWindowBuilder, WindowEvent,
@@ -186,6 +186,7 @@ pub fn run() {
             settings::settings_set,
             settings::app_info,
             settings::open_path,
+            settings::open_channel,
             settings::pick_exe,
             settings::pick_folder,
             settings::save_text_file,
@@ -319,6 +320,11 @@ pub fn run() {
             transcribe::transcribe_list,
             transcribe::transcribe_retry,
             transcribe::transcribe_remove,
+            // the tray menu of Windows
+            tray::tray_state,
+            tray::tray_show,
+            tray::tray_action,
+            tray::tray_close,
             // macOS permissions
             permissions::mac_permissions,
             permissions::mac_permission_ask,
@@ -522,10 +528,16 @@ pub(crate) fn build_settings_window(app: &AppHandle, initial_section: Option<&st
         Some(s) => format!("settings.html?section={s}"),
         None => "settings.html".into(),
     };
-    let settings_win =
+    // The page draws the header itself (`ui/WindowButtons.svelte`), so before it has loaded there is
+    // nothing to see but this colour (`--color-ground`).
+    let ground = match theme::resolved(app, current.general.theme) {
+        model::ResolvedTheme::Dark => Color(11, 11, 11, 255),
+        model::ResolvedTheme::Light => Color(235, 235, 234, 255),
+    };
+    let builder =
         WebviewWindowBuilder::new(app, events::SETTINGS, WebviewUrl::App(url.into()))
             .title(i18n_native::tr(lang, i18n_native::Key::SettingsWindowTitle))
-            .decorations(true)
+            .background_color(ground)
             .resizable(true)
             .min_inner_size(720.0, 520.0)
             .inner_size(960.0, 680.0)
@@ -534,8 +546,18 @@ pub(crate) fn build_settings_window(app: &AppHandle, initial_section: Option<&st
             .on_navigation(screenshot::windows::navigation_guard(app))
             .center()
             .visible(false)
-            .disable_drag_drop_handler()
-            .build()?;
+            .disable_drag_drop_handler();
+    // Windows: no title bar; the shadow, the rounded corners of Windows 11 and the resize edges stay
+    // (docs.rs tauri 2.11.2, `WebviewWindowBuilder::shadow`; tauri-runtime-wry `undecorated_resizing`).
+    #[cfg(not(target_os = "macos"))]
+    let builder = builder.decorations(false).shadow(true);
+    // macOS keeps its three buttons, over the floating sidebar.
+    #[cfg(target_os = "macos")]
+    let builder = builder
+        .title_bar_style(tauri::TitleBarStyle::Overlay)
+        .hidden_title(true)
+        .traffic_light_position(tauri::LogicalPosition::new(24.0, 32.0));
+    let settings_win = builder.build()?;
     if let Some(b) = current.window.settings_bounds {
         restore_settings_bounds(&settings_win, b);
     }

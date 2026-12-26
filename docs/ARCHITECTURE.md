@@ -1617,6 +1617,7 @@ export interface ImportReport { imported: number; skipped: number; folders: numb
 | `hotkey_record_start` / `hotkey_record_stop` | `()` | hotkeys |
 | `app_info` | → `{ version, dataDir, logDir }` | settings |
 | `open_path` | `which: 'data'\|'logs'\|'shots'` → `()` (`shots` — папка снимков: настройка, иначе `Изображения\Liqlip`; INT-5, аддитивно) | settings |
+| `open_channel` | → `()` — канал разработчика в Telegram, адрес задан в Rust | settings |
 | `pick_exe` | → `string \| null` (диалог) | settings |
 | `pick_folder` | → `string \| null` (диалог выбора папки снимков, родитель — окно настроек; INT-5, аддитивно) | settings |
 | `save_text_file` | `name: string, text: string` → `string \| null` (диалог «сохранить как», UTF-8; образцы списков диктовки, 1.2.1) | settings |
@@ -1650,6 +1651,8 @@ export interface ImportReport { imported: number; skipped: number; folders: numb
 | `shots_pending` | → `ShotAdded[]` (страница QAO подписалась: `shot:added`, пришедшие раньше; дальше — событием) — INT-5 | screenshot · qao |
 | `shot_status` | → `ShotStatus` | screenshot · status (W6-B) |
 | `open_windows_settings` | `page: WindowsSettingsPage` → `()` (`keyboard` = `ms-settings:devices-keyboard`, до 24H2 с обновлением августа 2025 — `ms-settings:easeofaccess-keyboard`) | screenshot · status (W6-B) |
+| `tray_state` / `tray_show` / `tray_close` | → `TrayMenu` / `()` / `()` — своё меню трея: что показать, страница готова (показать окно), спрятать | tray (§16.3) |
+| `tray_action` | `id: string` → `TrayMenu` — пункт меню, id те же, что у системного меню; `pause:*`, `resume`, `ignore_next` оставляют меню открытым | tray (§16.3) |
 | `mac_permissions` | → `MacPermissions \| null` (`null` — не macOS) | permissions (docs/macos.md §3) |
 | `mac_permission_ask` | `permission: MacPermission` → `()` (первый раз — вопрос системы, дальше — её страница настроек) | permissions |
 | `dictation_state` | → `DictationState` — Current phase (the overlay and settings ask on load) | dictation · session (v1.2) |

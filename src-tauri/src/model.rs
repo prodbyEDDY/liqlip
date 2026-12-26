@@ -913,6 +913,21 @@ pub struct AppMeta {
     pub log_dir: String,
 }
 
+/// `tray_state` / `tray_action` result: what the tray menu of Windows shows.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TrayMenu {
+    /// the menu stands on its bottom edge (the taskbar is below it)
+    pub up: bool,
+    /// the icon, logical px from the left edge of the window
+    pub origin_x: f64,
+    pub status: CaptureStatus,
+    /// items in the paste stack
+    pub stack: i64,
+    /// `None` = dictation is off; else "the microphone is on"
+    pub dictation: Option<bool>,
+}
+
 /// `update_check` result: a newer release.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

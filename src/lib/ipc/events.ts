@@ -62,6 +62,7 @@ export const EVENTS = {
   dictationEngine: "dictation:engine",
   dictationTriggerCaptured: "dictation:trigger_captured",
   transcribeChanged: "transcribe:changed",
+  trayOpen: "tray:open",
 } as const;
 
 export type EventName = (typeof EVENTS)[keyof typeof EVENTS];
@@ -123,3 +124,5 @@ export const onDictationEngine = (cb: (p: SttEngineStatus) => void) => on(EVENTS
 export const onDictationTriggerCaptured = (cb: (p: TriggerCaptured) => void) => on(EVENTS.dictationTriggerCaptured, cb);
 /** transcribe → settings: a file was added, went on or ended */
 export const onTranscribeChanged = (cb: (p: Transcript) => void) => on(EVENTS.transcribeChanged, cb);
+/** tray → its menu: a right click on the icon, draw the state of this moment */
+export const onTrayOpen = (cb: () => void) => on(EVENTS.trayOpen, cb);
