@@ -32,6 +32,8 @@ pub const VK_SHIFT: u16 = 0x10;
 pub const VK_CONTROL: u16 = 0x11;
 pub const VK_LEFT: u16 = 0x25;
 pub const VK_INSERT: u16 = 0x2D;
+#[cfg(target_os = "macos")]
+pub const VK_C: u16 = 0x43;
 pub const VK_V: u16 = 0x56;
 pub const VK_LWIN: u16 = 0x5B;
 pub const VK_RWIN: u16 = 0x5C;
@@ -116,6 +118,17 @@ pub fn chord_label(chord: PasteChord) -> &'static str {
 pub fn chord_sequence(chord: PasteChord) -> Vec<Key> {
     let keys = chord_keys(chord);
     keys.iter().map(|&vk| down(vk)).chain(keys.iter().rev().map(|&vk| up(vk))).collect()
+}
+
+/// Copy the selection. On Windows Ctrl+Insert, not Ctrl+C: they do the same everywhere (Chromium,
+/// Qt, Office, VS Code, Windows Terminal), but without a selection Ctrl+C interrupts the program
+/// that runs in a terminal.
+pub fn copy_sequence() -> Vec<Key> {
+    #[cfg(target_os = "macos")]
+    let (modifier, key) = (VK_LWIN, VK_C);
+    #[cfg(not(target_os = "macos"))]
+    let (modifier, key) = (VK_CONTROL, VK_INSERT);
+    vec![down(modifier), down(key), up(key), up(modifier)]
 }
 
 /// `n` taps of one key.

@@ -22,6 +22,10 @@ const ERRORS = {
   insert_failed: "dictation.error.insertFailed",
   elevated: "dictation.error.elevated",
   failed: "dictation.error.failed",
+  no_selection: "dictation.error.noSelection",
+  too_long: "dictation.error.tooLong",
+  bad_key: "dictation.error.badKey",
+  edit_failed: "dictation.error.editFailed",
 } as const satisfies Record<DictationErrorCode, TranslationKey>;
 
 const NOTICES: Record<string, TranslationKey> = {

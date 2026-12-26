@@ -40,6 +40,8 @@ pub struct Cfg {
     pub max_ms: Ms,
     /// Whole budget of the cloud pass; the local text is inserted after it.
     pub polish_ms: Ms,
+    /// The speech says what to do with the selected text: without Claude there is nothing to insert.
+    pub edit: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -70,6 +72,8 @@ pub enum Event {
     Recorded { id: u32, ms: Ms, silent: bool },
     Recognized { id: u32, result: Result<Recognized, DictationErrorCode> },
     Polished { id: u32, notice: bool },
+    /// A worker found out that the session cannot go on (nothing selected, no answer).
+    Failed { id: u32, code: DictationErrorCode },
     Inserted { id: u32, end: InsertEnd },
     /// Its thread panicked.
     Crashed { id: u32 },
@@ -93,7 +97,7 @@ pub enum InsertEnd {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Effect {
     /// Always the first effect of a new dictation: nothing may delay the microphone.
-    OpenMic { id: u32 },
+    OpenMic { id: u32, edit: bool },
     /// Target, model check, model loading, live stream.
     Prepare { id: u32 },
     /// Stop recording → `Recorded`.
@@ -192,7 +196,7 @@ fn flash_ms(error: Option<DictationErrorCode>) -> Ms {
     match error {
         None => 1800,
         Some(NoSpeech | TooShort) => 1600,
-        Some(MicDenied | NoModel | Elevated | InsertFailed) => 4000,
+        Some(MicDenied | NoModel | Elevated | InsertFailed | BadKey) => 4000,
         Some(_) => 2800,
     }
 }
@@ -280,6 +284,7 @@ impl Machine {
                 }
             }
             Event::MicFailed { id, code } => self.fail(now, id, code, &mut fx),
+            Event::Failed { id, code } => self.fail(now, id, code, &mut fx),
             Event::NoModel { id } => self.fail(now, id, DictationErrorCode::NoModel, &mut fx),
             Event::Crashed { id } => self.fail(now, id, DictationErrorCode::Failed, &mut fx),
             Event::MicLost { id } => {
@@ -367,7 +372,7 @@ impl Machine {
         self.done = false;
         let id = self.next_id();
         self.rec = Some(Rec { id, mode, cfg, live: false, held, pressed_at: now, deadline: now + START_LIMIT_MS });
-        fx.push(Effect::OpenMic { id });
+        fx.push(Effect::OpenMic { id, edit: cfg.edit });
         fx.push(Effect::Prepare { id });
     }
 
@@ -511,10 +516,12 @@ impl Machine {
                 self.fail(now, r.id, DictationErrorCode::NoMic, fx);
             }
         }
-        let late: Vec<(u32, Stage)> =
-            self.jobs.iter().filter(|j| j.stage != Stage::Ready && now >= j.deadline).map(|j| (j.id, j.stage)).collect();
-        for (id, stage) in late {
+        let late: Vec<(u32, Stage, bool)> =
+            self.jobs.iter().filter(|j| j.stage != Stage::Ready && now >= j.deadline).map(|j| (j.id, j.stage, j.cfg.edit)).collect();
+        for (id, stage, edit) in late {
             match stage {
+                // What was recognised is the request, not a text.
+                Stage::Polishing if edit => self.fail(now, id, DictationErrorCode::EditFailed, fx),
                 // The recognised text is there: insert it without the cloud.
                 Stage::Polishing => self.insert(now, id, Some(Notice::PolishTimeout), fx),
                 Stage::Recognizing => self.fail(now, id, DictationErrorCode::ModelFailed, fx),

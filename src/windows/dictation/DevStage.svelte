@@ -14,7 +14,7 @@
     "А, я бы хотел, чтобы, был доступен еще движок, TinyASR. Это движок, от разработчика одного из команды Telegram, и там есть таки маленькие, очень легкие модели. Там есть модель, которая одновременно русский, английский понимает, и они очень легковесные, но при этом работают хорошо и работают быстро.";
   const RTL = "שלום, אני רוצה להעביר את הפגישה שלנו ליום חמישי אחר הצהריים, כי ביום רביעי אני בדרכים כל היום ואוכל לענות רק בערב.";
   const CJK = "你好，我想把我们的会议改到星期四下午，因为星期三我整天都在路上，只有晚上才能好好回复你。请告诉我五点左右是否方便😀👍🏽谢谢。";
-  const ERRORS: DictationErrorCode[] = ["no_model", "model_loading", "model_failed", "no_mic", "mic_denied", "mic_lost", "too_short", "no_speech", "insert_failed", "elevated", "failed"];
+  const ERRORS: DictationErrorCode[] = ["no_model", "model_loading", "model_failed", "no_mic", "mic_denied", "mic_lost", "too_short", "no_speech", "insert_failed", "elevated", "failed", "no_selection", "too_long", "bad_key", "edit_failed"];
   const NOTICES = ["polish_failed", "polish_timeout", "copied"];
 
   const q = new URLSearchParams(location.search);

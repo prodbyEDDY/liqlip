@@ -2,6 +2,7 @@
 //! See docs/dictation.md §7. Dictated text is never logged, only codes and durations.
 
 mod anthropic;
+pub mod edit;
 mod guard;
 mod key;
 mod prompts;
@@ -81,9 +82,10 @@ pub fn run(
 }
 
 /// Open the connection to Anthropic while the user is still speaking. Returns at once; does
-/// nothing when polish is off or no key is saved, or when it ran within the last minute.
-pub fn prewarm(app: &AppHandle) {
-    if !settings::get(app).dictation.polish.enabled {
+/// nothing when polish is off (unless `edit`, which needs Claude anyway) or no key is saved, or when
+/// it ran within the last minute.
+pub fn prewarm(app: &AppHandle, edit: bool) {
+    if !edit && !settings::get(app).dictation.polish.enabled {
         return;
     }
     let app = app.clone();
@@ -94,6 +96,11 @@ pub fn prewarm(app: &AppHandle) {
             }
         }
     });
+}
+
+/// Is an Anthropic key saved?
+pub fn has_key(app: &AppHandle) -> bool {
+    key::get(app).is_some()
 }
 
 fn worth_cloud(prepared: &str, s: &DictationSettings) -> bool {
@@ -194,13 +201,17 @@ pub async fn dictation_key_status(app: AppHandle) -> Result<ApiKeyStatus, String
 /// Save the key (DPAPI).
 #[tauri::command]
 pub async fn dictation_key_set(app: AppHandle, key: String) -> Result<ApiKeyStatus, String> {
-    blocking(move || key::set(&app, &key)).await
+    let status = blocking(move || key::set(&app, &key)).await?;
+    super::triggers::key_changed();
+    Ok(status)
 }
 
 /// Delete the key.
 #[tauri::command]
 pub async fn dictation_key_clear(app: AppHandle) -> Result<(), String> {
-    blocking(move || key::clear(&app)).await
+    blocking(move || key::clear(&app)).await?;
+    super::triggers::key_changed();
+    Ok(())
 }
 
 /// Check the key with Anthropic (`invalid: key`, `failed: network`, …).

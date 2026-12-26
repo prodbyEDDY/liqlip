@@ -30,7 +30,6 @@ pub fn remember(text: &str) {
 
 /// Blocking.
 pub fn insert(app: &AppHandle, t: &Text<'_>, cancelled: &dyn Fn() -> bool) -> InsertEnd {
-    use DictationErrorCode::{Elevated, InsertFailed};
     if t.text.trim().is_empty() && !t.submit {
         // Only the space after pieces typed live: not worth an error or the clipboard.
         insert_live(app, t, cancelled);
@@ -41,7 +40,22 @@ pub fn insert(app: &AppHandle, t: &Text<'_>, cancelled: &dyn Fn() -> bool) -> In
     } else {
         target::insert(app, &request(t, false, cancelled))
     };
-    logx::warn("dictation", &format!("insert: {outcome:?}, {} characters", t.text.chars().count()));
+    end(outcome, t.text)
+}
+
+/// In place of `selected`, the selection of the window the session was started in. Blocking.
+pub fn over(app: &AppHandle, t: &Text<'_>, selected: &str, cancelled: &dyn Fn() -> bool) -> InsertEnd {
+    let outcome = if lock::is_locked() {
+        Outcome::NotInserted { copied: crate::paste::copy_text(t.text).is_ok() }
+    } else {
+        crate::paste::selection::replace(app, t.started_in, selected, t.text, t.restore_clipboard, cancelled)
+    };
+    end(outcome, t.text)
+}
+
+fn end(outcome: Outcome, text: &str) -> InsertEnd {
+    use DictationErrorCode::{Elevated, InsertFailed};
+    logx::warn("dictation", &format!("insert: {outcome:?}, {} characters", text.chars().count()));
     match outcome {
         Outcome::Inserted | Outcome::Cancelled => InsertEnd::Done,
         Outcome::NotInserted { copied: true } => InsertEnd::Copied(InsertFailed),

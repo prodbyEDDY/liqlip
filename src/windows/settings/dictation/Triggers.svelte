@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The keys that start a dictation: a list (key · mode · remove) and "Add a key". Adding records
+  // The keys that start a dictation (or, `field="editTriggers"`, change the selected text): a list (key · mode · remove) and "Add a key". Adding records
   // the press (`dictation_trigger_record` → `dictation:trigger_captured`) and offers one-click
   // chips for keys a person may not have under the fingers (mouse buttons, F13) — only then, so
   // that at rest there is nothing but the keys in use.
@@ -17,15 +17,19 @@
   import { saveList, triggerLabel as label } from "./dict.svelte";
   import { QUICK_TRIGGERS, triggerIssue, triggerParts, TRIGGERS_MAX } from "./logic";
 
-  const list = $derived(settings.value!.dictation.triggers);
-  const quick = $derived(QUICK_TRIGGERS.filter((q) => !list.some((x) => x.input === q)));
+  let { field = "triggers" }: { field?: "triggers" | "editTriggers" } = $props();
+  const edit = $derived(field === "editTriggers");
+  const list = $derived(settings.value!.dictation[field]);
+  /** A key starts one thing, so the other list is off limits. */
+  const other = $derived(settings.value!.dictation[edit ? "triggers" : "editTriggers"]);
+  const quick = $derived(QUICK_TRIGGERS.filter((q) => ![...list, ...other].some((x) => x.input === q)));
   const full = $derived(list.length >= TRIGGERS_MAX);
   let recording = $state(false);
   let localError = $state<string | null>(null);
   let adding = $state(false);
   let recEl = $state<HTMLButtonElement>();
   let addEl = $state<HTMLElement>();
-  const error = $derived(localError ?? settings.message("dictation.triggers"));
+  const error = $derived(localError ?? settings.message(`dictation.${field}`));
 
   const modes = $derived((["auto", "hold", "toggle"] as TriggerMode[]).map((v) => ({ value: v, label: t(`settings.dict.mode.${v}`) })));
 
@@ -42,7 +46,7 @@
   async function start() {
     localError = null;
     adding = true;
-    settings.clearError("dictation.triggers");
+    settings.clearError(`dictation.${field}`);
     recording = true;
     await tick();
     recEl?.focus();
@@ -74,23 +78,25 @@
   onDestroy(() => stop());
 
   function add(input: string) {
-    settings.clearError("dictation.triggers");
-    const issue = triggerIssue(input, list, settings.value!.hotkeys);
+    settings.clearError(`dictation.${field}`);
+    const issue = triggerIssue(input, list, settings.value!.hotkeys, other);
     localError = !issue
       ? null
       : issue.kind === "hotkey"
         ? t("settings.dict.trigger.issue.hotkey", { key: label(input), action: t(hotkeyLabelKey(issue.action)) })
-        : t(`settings.dict.trigger.issue.${issue.kind}`, { key: label(input) });
+        : issue.kind === "other"
+          ? t(edit ? "settings.dict.trigger.issue.dictation" : "settings.dict.trigger.issue.edit", { key: label(input) })
+          : t(`settings.dict.trigger.issue.${issue.kind}`, { key: label(input) });
     if (issue) return;
     adding = false;
-    saveList("triggers", [...list, { input, mode: "auto" }]);
+    saveList(field, [...list, { input, mode: edit ? "hold" : "auto" }]);
   }
   function setMode(i: number, mode: string) {
-    saveList("triggers", list.map((x, k) => (k === i ? { ...x, mode: mode as TriggerMode } : x)));
+    saveList(field, list.map((x, k) => (k === i ? { ...x, mode: mode as TriggerMode } : x)));
   }
   async function remove(i: number) {
     localError = null;
-    saveList("triggers", list.filter((_, k) => k !== i));
+    saveList(field, list.filter((_, k) => k !== i));
     await tick();
     recEl?.focus();
   }
@@ -100,9 +106,9 @@
 
 <div class="trig">
   {#if list.length === 0}
-    <p class="none">{t("settings.dict.trigger.none")}</p>
+    <p class="none">{t(edit ? "settings.dict.edit.none" : "settings.dict.trigger.none")}</p>
   {:else}
-    <ul class="list" aria-label={t("settings.dict.triggers")}>
+    <ul class="list" aria-label={t(edit ? "settings.dict.edit" : "settings.dict.triggers")}>
       {#each list as x, i (x.input)}
         <li class="item">
           <div class="item__line">

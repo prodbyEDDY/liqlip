@@ -23,6 +23,8 @@ struct Inner {
     /// Bumped on every pause/resume so a stale auto-resume timer does nothing.
     pause_gen: u64,
     own: VecDeque<u32>,
+    /// Every change is our own doing while this is above zero (reading a selection).
+    quiet: u32,
 }
 
 /// A scheduled auto-resume: fire `expire(gen, now)` at `deadline` (Unix ms).
@@ -179,7 +181,14 @@ impl CaptureState {
     }
 
     pub fn is_own(&self, seq: u32) -> bool {
-        seq != 0 && self.inner.lock().own.contains(&seq)
+        let i = self.inner.lock();
+        i.quiet > 0 || (seq != 0 && i.own.contains(&seq))
+    }
+
+    /// Changes from now until the matching `false` are made by Liqlip through another app.
+    pub fn set_quiet(&self, on: bool) {
+        let mut i = self.inner.lock();
+        i.quiet = if on { i.quiet + 1 } else { i.quiet.saturating_sub(1) };
     }
 }
 
@@ -235,6 +244,20 @@ mod tests {
         assert!(s.pause(Some(0), 0).unwrap_err().starts_with("invalid:"));
         assert!(s.pause(Some(-5), 0).is_err());
         assert!(s.pause(Some(MAX_PAUSE_MINUTES + 1), 0).is_err());
+    }
+
+    #[test]
+    fn a_quiet_stretch_covers_every_change() {
+        let s = CaptureState::new();
+        s.set_quiet(true);
+        s.set_quiet(true);
+        assert!(s.is_own(7));
+        s.set_quiet(false);
+        assert!(s.is_own(8), "somebody still reads");
+        s.set_quiet(false);
+        assert!(!s.is_own(7) && !s.is_own(8));
+        s.set_quiet(false);
+        assert!(!s.is_own(9));
     }
 
     #[test]

@@ -57,14 +57,16 @@ fn flag(vk: u16) -> Option<CGEventFlags> {
     Some(general | CGEventFlags::from_bits_retain(keys::device_bit(vk).unwrap_or(0)))
 }
 
-/// `V` is the key that types "v" in the user's Latin layout: menus match Cmd+V by character, and
+/// `V` (and `C`) is the key that types "v" in the user's Latin layout: menus match Cmd+V by character, and
 /// in Dvorak that is another key than on a US keyboard. A Cyrillic layout does not matter, macOS
 /// reads shortcuts through the Latin one.
 fn code_of(vk: u16) -> Option<u16> {
-    if vk == crate::paste::input::VK_V {
-        return super::locale::key_typing('v').or_else(|| keys::from_vk(vk));
-    }
-    keys::from_vk(vk)
+    let typed = match vk {
+        crate::paste::input::VK_V => super::locale::key_typing('v'),
+        crate::paste::input::VK_C => super::locale::key_typing('c'),
+        _ => None,
+    };
+    typed.or_else(|| keys::from_vk(vk))
 }
 
 /// The source of our events. Without a state of its own (`Private`) the modifiers the user holds
