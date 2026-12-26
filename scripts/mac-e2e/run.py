@@ -214,6 +214,19 @@ def grant(db_path, service, sudo):
     sh(*(["sudo"] if sudo else []), "sqlite3", db_path, sql)
 
 
+def restart_tccd():
+    """tccd reads the database at its start. Once it came back refusing everybody, even this script, which
+    the runner allows from the beginning; every later check then failed for a reason of its own."""
+
+    def allowed():
+        sh("sudo", "killall", "tccd", check=False)
+        time.sleep(1)
+        sh("osascript", "-e", 'tell application "System Events" to key code 105')  # F13: nobody listens to it
+        return True
+
+    wait("tccd knows the permissions", allowed, 30, 2)
+
+
 # ── Preparation ─────────────────────────────────────────────────────────────
 
 if not os.environ.get("CI"):
@@ -282,7 +295,7 @@ def permissions():
     plist = HOME / "Library/Group Containers/group.com.apple.replayd/ScreenCaptureApprovals.plist"
     for key in (ID, EXE):
         sh("defaults", "write", plist, key, "-date", "3024-01-01 00:00:00 +0000")
-    sh("sudo", "killall", "tccd", check=False)
+    restart_tccd()
     sh("killall", "replayd", check=False)
     db_file = sqlite3.connect(DATA / "liqlip.db")
     now = int(time.time() * 1000)
@@ -393,7 +406,13 @@ def formats():
     board = "ObjC.import('AppKit'); const p=$.NSPasteboard.generalPasteboard; p.clearContents; "
 
     def put(js):
-        sh("osascript", "-l", "JavaScript", "-e", board + js)
+        """osascript can exit before the pasteboard has the data and leave it empty: then once more."""
+
+        def there():
+            sh("osascript", "-l", "JavaScript", "-e", board + js)
+            return "pasteboard: " in (out := drv("taps")) and not re.search(r"^pasteboard: \d+ \[\]$", out, re.M)
+
+        wait("the data on the pasteboard", there, 15, 0.5)
 
     put(f"p.setStringForType('file://{TMP}/page.html', 'public.file-url')")
     wait("a file", lambda: db("SELECT 1 FROM clips WHERE kind = 'file'"))
