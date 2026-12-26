@@ -930,6 +930,7 @@ mod tests {
         {
             expected["hotkeys"]["shotRegion"] = "Alt + Shift + 4".into();
             expected["hotkeys"]["shotScreen"] = "Alt + Shift + 3".into();
+            expected["hotkeys"]["shotRecord"] = "".into();
             expected["privacy"]["ignoredApps"] = serde_json::json!(DEFAULT_IGNORED);
         }
         assert_eq!(serde_json::to_value(Settings::default()).unwrap(), expected);
