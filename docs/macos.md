@@ -29,7 +29,7 @@
 | Клавиша диктовки, сниппеты по слову | низкоуровневые хуки | `CGEventTap` |
 | Снимок экрана | GDI | ScreenCaptureKit |
 | Текст с картинки | `Windows.Media.Ocr` | Vision |
-| Ключ Claude | DPAPI | Связка ключей |
+| Ключи нейросетей | DPAPI | Связка ключей |
 | Диктовка | CPU и DirectML | CPU |
 | Расшифровка файлов: редкие форматы | Media Foundation | AVFoundation |
 

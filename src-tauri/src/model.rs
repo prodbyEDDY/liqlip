@@ -1371,7 +1371,19 @@ pub enum DictationOverlayPosition {
     Hidden,
 }
 
-/// What Claude does with the text (`custom` = only `prompt`).
+/// Whose model cleans the text up; the user brings the key.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PolishProvider {
+    #[default]
+    Anthropic,
+    Openai,
+    Gemini,
+    Deepseek,
+    Openrouter,
+}
+
+/// What the model does with the text (`custom` = only `prompt`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum PolishPreset {
@@ -1403,17 +1415,18 @@ pub struct Replacement {
     pub to: String,
 }
 
-/// Optional cloud post-processing through the Anthropic API (the key lives outside settings, DPAPI).
+/// Optional cloud post-processing through an AI service (the keys live outside settings, DPAPI).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct PolishSettings {
     pub enabled: bool,
+    pub provider: PolishProvider,
     pub preset: PolishPreset,
     /// extra instructions (all presets) — `""`
     pub prompt: String,
     /// target language of `translate`, BCP-47 — `"en"`
     pub translate_to: String,
-    /// Anthropic model id — `"claude-haiku-5-5"`
+    /// a model id of the service; `""` = the one Liqlip uses there
     pub model: String,
     /// the raw text is inserted after this — 8
     pub timeout_sec: u32,
@@ -1423,13 +1436,13 @@ pub struct PolishSettings {
     pub apps: Vec<AppPreset>,
 }
 
-/// What Claude does with a text dictated into one app.
+/// What the model does with a text dictated into one app.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AppPreset {
     /// file name, `"telegram.exe"`
     pub exe: String,
-    /// `null` = without Claude
+    /// `null` = without the service
     pub preset: Option<PolishPreset>,
 }
 
@@ -1440,7 +1453,7 @@ pub struct DictationSettings {
     /// false: no hooks, no microphone, no model in memory
     pub enabled: bool,
     pub triggers: Vec<DictationTrigger>,
-    /// keys that change the selected text by voice; they do nothing until an Anthropic key is saved
+    /// keys that change the selected text by voice; they do nothing until a key of the chosen service is saved
     pub edit_triggers: Vec<DictationTrigger>,
     /// catalog id of the active model; `""` = not chosen
     pub model: String,
@@ -1477,7 +1490,7 @@ pub struct DictationSettings {
     pub max_minutes: u32,
     pub overlay: DictationOverlayPosition,
     pub replacements: Vec<Replacement>,
-    /// names and terms: recognizer hotwords where supported, and hints for Claude
+    /// names and terms: recognizer hotwords where supported, and hints for the polish step
     pub vocabulary: Vec<String>,
     pub polish: PolishSettings,
 }
@@ -1511,11 +1524,11 @@ pub enum DictationErrorCode {
     Failed,
     /// Changing the selection by voice: nothing is selected
     NoSelection,
-    /// more is selected than Claude is given
+    /// more is selected than the model is given
     TooLong,
-    /// Anthropic refused the key
+    /// the service refused the key
     BadKey,
-    /// no usable answer from Claude; the selection is as it was
+    /// no usable answer from the service; the selection is as it was
     EditFailed,
 }
 

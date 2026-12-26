@@ -26,7 +26,7 @@ pub(crate) enum Job {
     Act(Act),
     /// Settings or the session changed: bring the hooks up to date.
     Sync,
-    /// An Anthropic key was saved or deleted, or has to be looked for: then as `Sync`.
+    /// The key of the service was saved or deleted, or has to be looked for: then as `Sync`.
     Key,
 }
 
@@ -95,7 +95,11 @@ pub fn init(app: &AppHandle) {
         follow(&current);
     }
     settings::subscribe(app, |old, new| {
-        let keys = |s: &Settings| (s.dictation.enabled, s.dictation.triggers.clone(), s.dictation.edit_triggers.clone());
+        let keys = |s: &Settings| {
+            let d = &s.dictation;
+            // The service too: the edit keys work only with a key saved for it.
+            (d.enabled, d.triggers.clone(), d.edit_triggers.clone(), d.polish.provider)
+        };
         if keys(old) != keys(new) {
             follow(&new.dictation);
         }
@@ -138,7 +142,7 @@ fn schedule(job: Job) {
     }
 }
 
-/// The Anthropic key was saved or deleted.
+/// A key was saved or deleted.
 pub fn key_changed() {
     schedule(Job::Key);
 }
@@ -199,7 +203,7 @@ fn run_job(app: &AppHandle, job: Job, calls: &mpsc::Sender<Call>) {
             if matches!(job, Job::Key) {
                 // Here, not at the start of the app: a Mac may ask the user about the Keychain.
                 let asked = WANT.lock().triggers.iter().any(|(_, s)| s.edit);
-                HAS_KEY.store(asked && polish::has_key(app), Ordering::SeqCst);
+                HAS_KEY.store(asked && polish::has_key(app, crate::settings::get(app).dictation.polish.provider), Ordering::SeqCst);
             }
             if let Err(e) = sync() {
                 logx::warn("dictation", &format!("hooks: {e}"));

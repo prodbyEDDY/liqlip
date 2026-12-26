@@ -29,6 +29,7 @@ import type {
   MonitorInfo,
   OcrStatus,
   Page,
+  PolishProvider,
   PinPayload,
   PasteOutcome,
   PasteRequest,
@@ -569,21 +570,21 @@ export const dictationEngineUnload = (): Promise<void> =>
 export const dictationTriggerRecord = (on: boolean): Promise<void> =>
   call<void>("dictation_trigger_record", { on });
 
-/** `dictation_key_status` — Is an Anthropic key saved. */
-export const dictationKeyStatus = (): Promise<ApiKeyStatus> =>
-  call<ApiKeyStatus>("dictation_key_status");
+/** `dictation_key_status` — Is a key of this service saved. */
+export const dictationKeyStatus = (provider: PolishProvider): Promise<ApiKeyStatus> =>
+  call<ApiKeyStatus>("dictation_key_status", { provider });
 
 /** `dictation_key_set` — Save the key (DPAPI). */
-export const dictationKeySet = (key: string): Promise<ApiKeyStatus> =>
-  call<ApiKeyStatus>("dictation_key_set", { key });
+export const dictationKeySet = (provider: PolishProvider, key: string): Promise<ApiKeyStatus> =>
+  call<ApiKeyStatus>("dictation_key_set", { provider, key });
 
 /** `dictation_key_clear` — Delete the key. */
-export const dictationKeyClear = (): Promise<void> =>
-  call<void>("dictation_key_clear");
+export const dictationKeyClear = (provider: PolishProvider): Promise<void> =>
+  call<void>("dictation_key_clear", { provider });
 
-/** `dictation_key_test` — Check the key with Anthropic (`invalid: key`, `failed: network`, …). */
-export const dictationKeyTest = (): Promise<void> =>
-  call<void>("dictation_key_test");
+/** `dictation_key_test` — Check the key with its service (`invalid: key`, `failed: network`, …). */
+export const dictationKeyTest = (provider: PolishProvider): Promise<void> =>
+  call<void>("dictation_key_test", { provider });
 
 /** `dictation_polish_test` — Run the polish step on a sample. */
 export const dictationPolishTest = (text: string): Promise<string> =>

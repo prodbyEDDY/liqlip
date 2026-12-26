@@ -1,11 +1,12 @@
-//! Text after recognition: local clean-up rules, replacements, optional Claude pass, API key.
+//! Text after recognition: local clean-up rules, replacements, optional pass through an AI service, API keys.
 //! See docs/dictation.md §7. Dictated text is never logged, only codes and durations.
 
-mod anthropic;
+mod api;
 pub mod edit;
 mod guard;
 mod key;
 mod prompts;
+mod provider;
 mod rules;
 
 use std::time::{Duration, Instant};
@@ -14,7 +15,7 @@ use tauri::AppHandle;
 
 use crate::model::*;
 use crate::{logx, settings};
-use anthropic::{Api, CloudError, Part, Request};
+use api::{Api, CloudError, Part, Request};
 
 /// About an hour of speech. More does not go to the cloud.
 const MAX_CLOUD_CHARS: usize = 60_000;
@@ -46,7 +47,7 @@ pub fn split_submit<'a>(text: &'a str, settings: &DictationSettings) -> (&'a str
 }
 
 /// The settings for a text that goes into `exe`: the app may have a preset of its own, or do
-/// without Claude.
+/// without the service.
 pub fn for_app(settings: &DictationSettings, exe: &str) -> DictationSettings {
     let name = |e: &str| e.rsplit(['\\', '/']).next().unwrap_or(e).trim().to_lowercase();
     let mut s = settings.clone();
@@ -65,12 +66,12 @@ pub fn uses_cloud(app: &AppHandle, text: &str, settings: &DictationSettings) -> 
     settings.polish.enabled
         && text.chars().count() <= MAX_CLOUD_CHARS
         && worth_cloud(&rules::prepare(text, settings), settings)
-        && key::get(app).is_some()
+        && has_key(app, settings.polish.provider)
 }
 
-/// Blocking: local rules, then Claude when enabled. Never fails: falls back to the local text.
+/// Blocking: local rules, then the chosen service when enabled. Never fails: falls back to the local text.
 /// `cancelled` is polled so Escape does not wait for the network. `previous` — the dictations this
-/// one goes on with; Claude sees them, the text of this one is all that comes back.
+/// one goes on with; the model sees them, the text of this one is all that comes back.
 pub fn run(
     app: &AppHandle,
     text: &str,
@@ -78,37 +79,39 @@ pub fn run(
     settings: &DictationSettings,
     cancelled: &dyn Fn() -> bool,
 ) -> PolishOutcome {
-    run_with(anthropic::api, || key::get(app), text, previous, settings, cancelled)
+    let provider = settings.polish.provider;
+    run_with(|| api::api(provider), || key::get(app, provider), text, previous, settings, cancelled)
 }
 
-/// Open the connection to Anthropic while the user is still speaking. Returns at once; does
-/// nothing when polish is off (unless `edit`, which needs Claude anyway) or no key is saved, or when
+/// Open the connection to the service while the user is still speaking. Returns at once; does
+/// nothing when polish is off (unless `edit`, which needs it anyway) or no key is saved, or when
 /// it ran within the last minute.
 pub fn prewarm(app: &AppHandle, edit: bool) {
-    if !edit && !settings::get(app).dictation.polish.enabled {
+    let polish = settings::get(app).dictation.polish;
+    if !edit && !polish.enabled {
         return;
     }
     let app = app.clone();
     let _ = std::thread::Builder::new().name("liqlip-polish-warm".into()).spawn(move || {
-        if key::get(&app).is_some() {
-            if let Some(api) = anthropic::api() {
+        if has_key(&app, polish.provider) {
+            if let Some(api) = api::api(polish.provider) {
                 api.prewarm();
             }
         }
     });
 }
 
-/// Is an Anthropic key saved?
-pub fn has_key(app: &AppHandle) -> bool {
-    key::get(app).is_some()
+/// Is a key of this service saved?
+pub fn has_key(app: &AppHandle, provider: PolishProvider) -> bool {
+    key::get(app, provider).is_some()
 }
 
 fn worth_cloud(prepared: &str, s: &DictationSettings) -> bool {
     prompts::has_task(s) && guard::words(prepared).len() >= s.polish.min_words.max(1) as usize
 }
 
-fn run_with<'a>(
-    api: impl FnOnce() -> Option<&'a Api>,
+fn run_with(
+    api: impl FnOnce() -> Option<Api>,
     key: impl FnOnce() -> Option<String>,
     text: &str,
     previous: &[String],
@@ -123,7 +126,7 @@ fn run_with<'a>(
     let started = Instant::now();
     let result = key().ok_or(CloudError::Key).and_then(|key| {
         let api = api().ok_or(CloudError::Network)?;
-        cloud(api, key, &prepared, previous, s, cancelled)
+        cloud(&api, key, &prepared, previous, s, cancelled)
     });
     let ms = started.elapsed().as_millis().max(1) as i64;
     match result {
@@ -137,7 +140,7 @@ fn run_with<'a>(
     }
 }
 
-/// The Claude pass over [`rules::prepare`]d text, then the switches and replacements.
+/// The pass of the model over [`rules::prepare`]d text, then the switches and replacements.
 fn cloud(
     api: &Api,
     key: String,
@@ -157,7 +160,7 @@ fn cloud(
 
     let preset = s.polish.preset;
     let parts = if guard::splits(preset) { guard::split(core) } else { vec![(core.to_string(), String::new())] };
-    let request = Request { key, model: s.polish.model.clone(), system: prompts::system(s) };
+    let request = Request { key, model: provider::model(&s.polish), system: prompts::system(s) };
     let messages =
         // Only the first part goes on with what was said before.
         parts
@@ -192,35 +195,37 @@ async fn blocking<T: Send + 'static>(f: impl FnOnce() -> Result<T, String> + Sen
     tauri::async_runtime::spawn_blocking(f).await.map_err(|_| "failed: worker".to_string())?
 }
 
-/// Is an Anthropic key saved.
+/// Is a key of this service saved.
 #[tauri::command]
-pub async fn dictation_key_status(app: AppHandle) -> Result<ApiKeyStatus, String> {
-    blocking(move || Ok(key::status(&app))).await
+pub async fn dictation_key_status(app: AppHandle, provider: PolishProvider) -> Result<ApiKeyStatus, String> {
+    blocking(move || Ok(key::status(&app, provider))).await
 }
 
 /// Save the key (DPAPI).
 #[tauri::command]
-pub async fn dictation_key_set(app: AppHandle, key: String) -> Result<ApiKeyStatus, String> {
-    let status = blocking(move || key::set(&app, &key)).await?;
+pub async fn dictation_key_set(app: AppHandle, provider: PolishProvider, key: String) -> Result<ApiKeyStatus, String> {
+    let status = blocking(move || key::set(&app, provider, &key)).await?;
     super::triggers::key_changed();
     Ok(status)
 }
 
 /// Delete the key.
 #[tauri::command]
-pub async fn dictation_key_clear(app: AppHandle) -> Result<(), String> {
-    blocking(move || key::clear(&app)).await?;
+pub async fn dictation_key_clear(app: AppHandle, provider: PolishProvider) -> Result<(), String> {
+    blocking(move || key::clear(&app, provider)).await?;
     super::triggers::key_changed();
     Ok(())
 }
 
-/// Check the key with Anthropic (`invalid: key`, `failed: network`, …).
+/// Check the key with its service (`invalid: key`, `failed: network`, …).
 #[tauri::command]
-pub async fn dictation_key_test(app: AppHandle) -> Result<(), String> {
+pub async fn dictation_key_test(app: AppHandle, provider: PolishProvider) -> Result<(), String> {
     blocking(move || {
-        let key = key::get(&app).ok_or(CloudError::Key.code())?;
-        let api = anthropic::api().ok_or(CloudError::Network.code())?;
-        let model = settings::get(&app).dictation.polish.model;
+        let key = key::get(&app, provider).ok_or(CloudError::Key.code())?;
+        let api = api::api(provider).ok_or(CloudError::Network.code())?;
+        let polish = settings::get(&app).dictation.polish;
+        // The service on the page may be ahead of the saved settings.
+        let model = if polish.provider == provider { provider::model(&polish) } else { provider::default_model(provider).into() };
         api.check(&key, &model, Duration::from_secs(15)).map_err(|e| e.code().to_string())
     })
     .await
@@ -239,16 +244,16 @@ pub async fn dictation_polish_test(app: AppHandle, text: String) -> Result<Strin
         if !prompts::has_task(&s) {
             return Err("invalid: prompt".into());
         }
-        let key = key::get(&app).ok_or(CloudError::Key.code())?;
-        let api = anthropic::api().ok_or(CloudError::Network.code())?;
-        cloud(api, key, &prepared, &[], &s, &|| false).map_err(|e| e.code().to_string())
+        let key = key::get(&app, s.polish.provider).ok_or(CloudError::Key.code())?;
+        let api = api::api(s.polish.provider).ok_or(CloudError::Network.code())?;
+        cloud(&api, key, &prepared, &[], &s, &|| false).map_err(|e| e.code().to_string())
     })
     .await
 }
 
 #[cfg(test)]
 mod tests {
-    use super::anthropic::mock::{error, message, serve, Reply, Server};
+    use super::api::mock::{error, message, serve, Reply, Server};
     use super::*;
 
     fn settings() -> DictationSettings {
@@ -259,7 +264,7 @@ mod tests {
     }
 
     fn go(server: &Server, text: &str, s: &DictationSettings) -> PolishOutcome {
-        run_with(|| Some(&server.api), || Some("test-key".into()), text, &[], s, &|| false)
+        run_with(|| Some(server.api.clone()), || Some("test-key".into()), text, &[], s, &|| false)
     }
 
     fn sent(server: &Server, n: usize) -> serde_json::Value {
@@ -300,7 +305,7 @@ mod tests {
             assert_eq!((r.text.as_str(), r.notice.as_deref()), (want, Some(notice)));
         }
         let server = serve(|_, _| Reply::Drop);
-        let r = run_with(|| Some(&server.api), || None, text, &[], &settings(), &|| false);
+        let r = run_with(|| Some(server.api.clone()), || None, text, &[], &settings(), &|| false);
         assert_eq!((r.text.as_str(), r.notice.as_deref()), (want, Some("polish_failed")));
         assert!(server.requests.lock().is_empty(), "no key, no request");
     }
@@ -310,7 +315,7 @@ mod tests {
         let server = serve(|_, _| Reply::Hang);
         let t = Instant::now();
         let cancelled = || t.elapsed() > Duration::from_millis(100);
-        let r = run_with(|| Some(&server.api), || Some("k".into()), "раз два три четыре", &[], &settings(), &cancelled);
+        let r = run_with(|| Some(server.api.clone()), || Some("k".into()), "раз два три четыре", &[], &settings(), &cancelled);
         assert_eq!((r.text.as_str(), r.notice), ("раз два три четыре", None));
         assert!(t.elapsed() < Duration::from_secs(1));
     }
@@ -336,7 +341,7 @@ mod tests {
         let previous = ["Открой в Cursor файл package.json.".to_string()];
         let ask = |answer: &'static str| {
             let server = serve(move |_, _| message(answer, "end_turn"));
-            let r = run_with(|| Some(&server.api), || Some("k".into()), "и обнови там реакт до последней", &previous, &settings(), &|| false);
+            let r = run_with(|| Some(server.api.clone()), || Some("k".into()), "и обнови там реакт до последней", &previous, &settings(), &|| false);
             (r, sent(&server, 0)["messages"][0]["content"].as_str().unwrap().to_string())
         };
         let (r, body) = ask("И обнови там React до последней.");

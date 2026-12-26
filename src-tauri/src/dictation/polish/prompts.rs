@@ -113,7 +113,7 @@ Example:
 - Купить молоко и хлеб
 - Позвонить маме в семь";
 
-/// Is there anything for Claude to do? (`custom` consists of the user's prompt alone.)
+/// Is there anything for the model to do? (`custom` consists of the user's prompt alone.)
 pub fn has_task(s: &DictationSettings) -> bool {
     s.polish.preset != PolishPreset::Custom || !s.polish.prompt.trim().is_empty()
 }

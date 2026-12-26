@@ -6,8 +6,8 @@ use std::time::Duration;
 
 use tauri::AppHandle;
 
-use super::anthropic::{self, Api, CloudError, Part, Request};
-use super::{guard, key, prompts};
+use super::api::{self, Api, CloudError, Part, Request};
+use super::{guard, key, prompts, provider};
 use crate::logx;
 use crate::model::{DictationErrorCode, DictationSettings};
 
@@ -78,9 +78,9 @@ pub fn run(
     cancelled: &dyn Fn() -> bool,
 ) -> Result<String, DictationErrorCode> {
     let started = std::time::Instant::now();
-    let result = key::get(app)
+    let result = key::get(app, s.polish.provider)
         .ok_or(CloudError::Key)
-        .and_then(|key| ask(anthropic::api().ok_or(CloudError::Network)?, key, selection, request, s, cancelled));
+        .and_then(|key| ask(&api::api(s.polish.provider).ok_or(CloudError::Network)?, key, selection, request, s, cancelled));
     let word = result.as_ref().err().map_or("ok", |e| e.code());
     logx::warn("dictation", &format!("edit: {word}, {} ms", started.elapsed().as_millis()));
     result.map_err(|e| match e {
@@ -106,7 +106,7 @@ fn ask(
 
     let part = Part { user: user(&core, request), max_tokens: max_tokens(&core) };
     let system = format!("{SYSTEM}{}", prompts::vocabulary(s));
-    let answers = api.ask(Request { key, model: s.polish.model.clone(), system }, vec![part], timeout(&core, s), cancelled)?;
+    let answers = api.ask(Request { key, model: provider::model(&s.polish), system }, vec![part], timeout(&core, s), cancelled)?;
     let mut text = accept(&core, answers.first().map_or("", String::as_str)).ok_or(CloudError::Answer)?;
     if windows_breaks {
         text = text.replace("\r\n", "\n").replace('\n', "\r\n");
@@ -141,7 +141,7 @@ fn accept(selection: &str, answer: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::super::anthropic::mock::{error, message, serve, Reply, Server};
+    use super::super::api::mock::{error, message, serve, Reply, Server};
     use super::*;
 
     fn go(server: &Server, selection: &str, request: &str, s: &DictationSettings) -> Result<String, CloudError> {
@@ -157,7 +157,7 @@ mod tests {
         assert_eq!(r.unwrap(), "  Hi!\r\nSee you on Thursday.\r\n");
         let requests = server.requests.lock();
         let body: serde_json::Value = serde_json::from_str(requests[0].split_once("\r\n\r\n").unwrap().1).unwrap();
-        assert_eq!(body["model"], s.polish.model.as_str());
+        assert_eq!(body["model"], provider::model(&s.polish));
         assert_eq!(
             body["messages"][0]["content"],
             "<selection>Привет!\nДо четверга.</selection>\n<request>переведи на английский</request>"

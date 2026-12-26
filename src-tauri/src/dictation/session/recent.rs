@@ -1,4 +1,4 @@
-//! What was dictated just before, for the Claude step: people press the key, say a phrase, read it,
+//! What was dictated just before, for the polish step: people press the key, say a phrase, read it,
 //! press again and go on. Memory only; the texts never reach the disk or the log.
 //!
 //! Not everything recent is context. A dictation counts while the thread is unbroken: the same

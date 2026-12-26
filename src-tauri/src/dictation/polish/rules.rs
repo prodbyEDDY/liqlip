@@ -22,7 +22,7 @@ pub fn resolve(text: &str) -> String {
     text.chars().map(|c| MARKS.iter().find(|(_, m)| *m == c).map_or(c, |(s, _)| *s)).collect()
 }
 
-/// Everything before the switches; what Claude gets (after [`resolve`]).
+/// Everything before the switches; what the model gets (after [`resolve`]).
 pub fn prepare(text: &str, s: &DictationSettings) -> String {
     let lang = Lang::of(text, &s.language);
     let text = text.replace("\r\n", "\n").replace('\r', "\n");

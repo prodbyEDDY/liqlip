@@ -74,19 +74,33 @@ test("cancel stops at once and nothing follows", async () => {
   assert.deepEqual(states.map((s) => s.phase), ["starting", "listening", "idle"]);
 });
 
-test("try it returns the text, follows the rules and uses Claude only with a key", async () => {
+test("try it returns the text, follows the rules and uses the service only with its key", async () => {
   await patch({ removeFillers: true, polish: { ...MOCK_DEFAULTS.dictation.polish, enabled: true, preset: "notes" } });
   await mockInvoke("dictation_try_start", {});
   const local = await mockInvoke("dictation_try_stop", {});
   assert.equal(local.polishMs, 0);
   assert.ok(local.text && local.text !== local.rawText && !/\bum\b|э-э/.test(local.text));
-  assert.deepEqual(await mockInvoke("dictation_key_set", { key: "sk-ant-api03-abcdefgh1234" }), { present: true, hint: "1234" });
+  assert.deepEqual(await mockInvoke("dictation_key_set", { provider: "anthropic", key: "sk-ant-api03-abcdefgh1234" }), { present: true, hint: "1234" });
   await mockInvoke("dictation_try_start", {});
   const polished = await mockInvoke("dictation_try_stop", {});
   assert.ok(polished.polishMs > 0 && polished.text.startsWith("—"));
-  await mockInvoke("dictation_key_clear", {});
-  await assert.rejects(mockInvoke("dictation_key_test", {}), /^invalid: key/);
+  // Another service has a key of its own.
+  assert.deepEqual(await mockInvoke("dictation_key_status", { provider: "gemini" }), { present: false, hint: "" });
+  await patch({ polish: { ...MOCK_DEFAULTS.dictation.polish, provider: "gemini" } });
+  await mockInvoke("dictation_try_start", {});
+  assert.equal((await mockInvoke("dictation_try_stop", {})).polishMs, 0);
+  await mockInvoke("dictation_key_clear", { provider: "anthropic" });
+  await assert.rejects(mockInvoke("dictation_key_test", { provider: "anthropic" }), /^invalid: key/);
   await assert.rejects(mockInvoke("dictation_try_stop", {}), /^invalid: /);
+});
+
+test("a model belongs to its service", () => {
+  const prev = structuredClone(MOCK_DEFAULTS);
+  prev.dictation.polish.model = "claude-opus-5-6";
+  const next = structuredClone(prev);
+  next.dictation.polish.provider = "openai";
+  const r = validate(prev, next);
+  assert.deepEqual([r.next.dictation.polish.model, r.errors], ["", []]);
 });
 
 test("dictation settings are validated like settings.rs", () => {
@@ -101,7 +115,7 @@ test("dictation settings are validated like settings.rs", () => {
     replacements: [{ from: " ", to: "" }],
     vocabulary: ["я".repeat(101)],
   };
-  const polish = { timeoutSec: 1, prompt: "x".repeat(4001), translateTo: "", model: "" };
+  const polish = { timeoutSec: 1, prompt: "x".repeat(4001), translateTo: "", model: "x".repeat(101) };
   const input = structuredClone(MOCK_DEFAULTS);
   Object.assign(input.dictation, bad);
   Object.assign(input.dictation.polish, polish);
