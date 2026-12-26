@@ -17,7 +17,7 @@ export const ARTICLES = ["features", "mac", "wispr-flow-alternative", "spokenly-
 /** Where "Contact the developers" leads. */
 const AUTHOR = "https://prodbyeddy.com/";
 /** The day the texts were last changed; goes to the sitemap and the structured data. */
-const UPDATED = "2026-12-25";
+const UPDATED = "2026-12-26";
 /** Proves to Google Search Console that the site is ours. Without the file the access is lost. */
 const GOOGLE = "google0a8d3afd8b650925.html";
 /** The same for Bing Webmaster Tools, as a tag on the home page. */
@@ -111,6 +111,15 @@ const stage = (base, lang, name, alt) => {
   return `<div class="stage" data-demo="${name}"><picture><source media="(max-width: 760px)" srcset="${src("small")}" width="1000" height="1440"><img src="${src("large")}" width="1920" height="1200" loading="lazy" decoding="async" alt="${esc(alt)}"></picture></div>`;
 };
 
+/** The film about dictation. It has words in the picture, so a language shows it once it has its own. With the script it plays by itself without sound (main.ts); without it, by the browser's controls. */
+const film = (base, lang, t) => {
+  const src = (size) => `${base}media/film-${size}-${lang}.mp4`;
+  return `<section class="section film" data-film>
+  <div class="stage"><video controls muted loop playsinline preload="none" width="1920" height="1080" poster="${base}media/film-${lang}.webp" aria-label="${esc(t.alt)}"><source media="(max-width: 760px)" src="${src("small")}" type="video/mp4"><source src="${src("large")}" type="video/mp4"></video>${t.sound ? `<button type="button" hidden data-off="${esc(t.mute)}">${t.sound}</button>` : ""}</div>
+</section>
+`;
+};
+
 /** The first model against Parakeet Ultra: 39 MB of 668 is one tile of seventeen. */
 const TILES = `<div class="tiles" aria-hidden="true">${"<i></i>".repeat(17)}</div>`;
 
@@ -134,7 +143,7 @@ function homeBody(t, ctx) {
   ${TILES}
   <div class="side"><p class="lead">${t.model.lead}</p><a class="more" href="${href("tinyasr")}">${t.model.more}</a></div>
 </section>
-<section class="section" data-keys="picker">
+${t.film ? film(base, lang, t.film) : ""}<section class="section" data-keys="picker">
   <div class="head"><h2>${t.clip.h2}</h2><p class="lead">${t.clip.lead}</p></div>
   ${stage(base, lang, "picker", t.clip.alt)}
 </section>
@@ -210,6 +219,9 @@ function structured({ lang, slug, page, url, home, articles, site, version }) {
         isPartOf: { "@id": `${site}#site` },
         about: { "@id": `${site}#app` },
       },
+      ...(!slug && home.film
+        ? [{ "@type": "VideoObject", name: home.film.name, description: home.film.alt, thumbnailUrl: `${site}media/film-${lang}.webp`, contentUrl: `${site}media/film-large-${lang}.mp4`, uploadDate: "2026-12-26T16:00:00+00:00", duration: "PT20S", inLanguage: lang }]
+        : []),
       { "@type": "FAQPage", "@id": `${url}#faq`, inLanguage: lang, mainEntity: faq.map(([q, a]) => ({ "@type": "Question", name: q, acceptedAnswer: { "@type": "Answer", text: strip(a) } })) },
       ...(slug
         ? [{ "@type": "BreadcrumbList", itemListElement: [{ "@type": "ListItem", position: 1, name: "Liqlip", item: `${site}${pathOf(lang, "")}` }, { "@type": "ListItem", position: 2, name: page.name, item: url }] }]
@@ -387,7 +399,7 @@ ${entry("ru")}
   await copyFile(join(fonts, "inter/files/inter-cyrillic-opsz-normal.woff2"), join(out, "inter-cyrillic.woff2"));
   await copyFile(join(fonts, "jetbrains-mono/files/jetbrains-mono-latin-wght-normal.woff2"), join(out, "mono-latin.woff2"));
   await copyFile(join(root, "design/app-icon.svg"), join(out, "icon.svg"));
-  for (const f of await readdir(join(here, "media"))) await copyFile(join(here, "media", f), join(out, f.endsWith(".webp") ? "media" : ".", f));
+  for (const f of await readdir(join(here, "media"))) await copyFile(join(here, "media", f), join(out, /\.(webp|mp4)$/.test(f) ? "media" : ".", f));
   await buildDemos(join(out, "demo"));
   return out;
 }

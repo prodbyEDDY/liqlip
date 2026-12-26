@@ -172,6 +172,33 @@ for (const stage of still ? [] : document.querySelectorAll<HTMLElement>("[data-d
   near.observe(stage);
 }
 
+// ── The film ────────────────────────────────────────────────────────────────
+// Silent and by itself while it is in view, from the start with sound at a press of the button. With
+// reduced motion, or where the browser refuses to start it, the browser's own controls stay.
+
+const film = document.querySelector<HTMLElement>("[data-film]");
+if (film && !still) {
+  const video = film.querySelector("video")!;
+  const button = film.querySelector("button");
+  const hand = (over: boolean) => {
+    video.controls = over;
+    if (button) button.hidden = over;
+  };
+  hand(false);
+  const on = button?.textContent;
+  button?.addEventListener("click", () => {
+    video.muted = !video.muted;
+    button.textContent = video.muted ? on! : button.dataset.off!;
+    if (!video.muted) video.currentTime = 0;
+    void video.play().catch(() => hand(true));
+  });
+  watch(video, (seen) => {
+    if (!seen) video.pause();
+    // Scrolled away before it began: that is no refusal.
+    else void video.play().catch((e: DOMException) => e.name === "NotAllowedError" && hand(true));
+  });
+}
+
 // ── A Mac ───────────────────────────────────────────────────────────────────
 // The visitor's own system first: the Mac button leads, and the texts name the keys of a Mac.
 
