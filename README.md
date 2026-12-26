@@ -320,7 +320,7 @@ All of them are configurable. You can also bind *Pause recording*, *Skip next co
 window*, *Repeat last region* and *Copy text from the screen*.
 
 > **Windows 11 and `PrtSc`.** Windows can hand the Print Screen key to its Snipping Tool, and
-> then Liqlip doesn't get it. When that happens, the onboarding takes `Shift + PrtSc` instead, and
+> then Liqlip doesn't get it. When that happens, the onboarding takes `Ctrl + Shift + PrtSc` instead, and
 > Settings → Screenshots shows a notice with **Open settings** and free shortcuts. To give the key back,
 > turn off *Use the Print screen key to open screen capture* in Windows Settings →
 > Bluetooth & devices → Keyboard (Accessibility → Keyboard before the August 2025 update). Liqlip never changes this
@@ -454,7 +454,7 @@ Liqlip is private by default. Every protection below is on out of the box:
   voice, that text and your request are sent there too. Audio and clipboard history
   are never sent. Keys are encrypted for your Windows account (DPAPI) and are not included in
   backups.
-- **What is counted.** Installs, and nothing else. After 1.3.1, a new copy downloads one tiny file from
+- **What is counted.** Installs, and nothing else. From 1.4.0 on, a new copy downloads one tiny file from
   GitHub once, after the first setup, and the number of downloads is the number of installs. No ID and
   nothing about you is in the request, updates are not counted, and you can turn it off in the first
   setup or in Settings → Privacy.
@@ -463,7 +463,7 @@ Liqlip is private by default. Every protection below is on out of the box:
 
 ### Windows
 
-1. Download `Liqlip_1.3.1_x64-setup.exe` from
+1. Download `Liqlip_1.4.0_x64-setup.exe` from
    [Releases](https://github.com/prodbyEDDY/liqlip/releases/latest).
 2. Run it. No administrator rights are needed: it installs per user into `%LOCALAPPDATA%\Liqlip`.
    The installer isn't code-signed, so SmartScreen may warn you. Choose **More info → Run
@@ -595,8 +595,8 @@ Developer docs are in [`docs/`](docs/), written in Russian:
   than the full text, because the full-text index works on trigrams.
 - **Built-in `Shift + Insert` paste** applies only to mintty and PuTTY. For other terminals,
   set a per-app paste shortcut in Settings → Window and pasting.
-- **Screenshots are still images.** There is no scrolling capture, no video or GIF recording and
-  no cloud upload, and the mouse cursor isn't captured. An area can't span two monitors.
+- **No scrolling capture, no GIF and no cloud upload.** A screen recording can't be trimmed in Liqlip,
+  and the mouse cursor isn't in screenshots. An area can't span two monitors.
 - **Capture uses GDI.** On HDR displays and for DRM-protected video, parts of a shot may come
   out dark or black.
 
