@@ -1,7 +1,7 @@
 <script lang="ts">
   // Privacy (SPEC §2.4): what never gets into the history — passwords by the marks of password
   // managers, card numbers and keys, and everything from chosen apps (picked from running ones or
-  // an .exe, never typed).
+  // an .exe, never typed). Last, the one thing Liqlip counts: its installs (ARCHITECTURE §20).
   import Toggle from "$lib/components/Toggle.svelte";
   import { t } from "$lib/i18n/index.svelte";
   import { sameExe } from "../logic";
@@ -38,6 +38,14 @@
         onAdd={(exe) => settings.set("privacy.ignoredApps", [...pv.ignoredApps, exe])}
         onRemove={(exe) => settings.set("privacy.ignoredApps", pv.ignoredApps.filter((x) => !sameExe(x, exe)))}
       />
+    {/snippet}
+  </Row>
+</Group>
+
+<Group title={t("settings.privacy.count.group")}>
+  <Row label={t("settings.privacy.count")} desc={t("settings.privacy.count.desc")} error={settings.message("privacy.countInstall")}>
+    {#snippet control(ids)}
+      <Toggle describedby={ids.describedby} checked={pv.countInstall} onChange={(v) => settings.set("privacy.countInstall", v)} ariaLabel={t("settings.privacy.count")} />
     {/snippet}
   </Row>
 </Group>

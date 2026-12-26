@@ -41,7 +41,7 @@ export default {
   },
   privacy: {
     h2: "Your voice never leaves your computer",
-    lead: "There is nowhere to send it: Liqlip has no server, no accounts and no telemetry. The code is open.",
+    lead: "There is nowhere to send it: Liqlip has no server and no accounts. The only thing we count is installs: one mark, with no ID. The code is open.",
     more: "Read the code",
   },
   compare: {

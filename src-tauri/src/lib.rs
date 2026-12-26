@@ -16,6 +16,7 @@ mod fsx;
 mod hotkeys;
 mod i18n_native;
 mod import;
+mod installs;
 mod logx;
 #[cfg(target_os = "macos")]
 mod mac;
@@ -171,6 +172,9 @@ pub fn run() {
 
             // 10a. The daily look for a newer version.
             update::start(&handle);
+
+            // 10b. A new copy is counted once.
+            installs::start(&handle);
 
             // 11. `liqlip --capture [mode]` that STARTED the process (a running instance gets a
             //     later launch's arguments in the single-instance callback above). The capture
