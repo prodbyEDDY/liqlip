@@ -854,6 +854,8 @@ export interface DictationSettings {
   /** false: no hooks, no microphone, no model in memory */
   enabled: boolean;
   triggers: DictationTrigger[];
+  /** keys that change the selected text by voice; they do nothing until an Anthropic key is saved */
+  editTriggers: DictationTrigger[];
   /** catalog id of the active model; `""` = not chosen */
   model: string;
   /** `"auto"` or a language code (only models that accept one) */
@@ -894,7 +896,7 @@ export interface DictationSettings {
   polish: PolishSettings;
 }
 export type DictationPhase = "idle" | "starting" | "listening" | "transcribing" | "polishing" | "inserting" | "error";
-export type DictationErrorCode = "no_model" | "model_loading" | "model_failed" | "no_mic" | "mic_denied" | "mic_lost" | "too_short" | "no_speech" | "insert_failed" | "elevated" | "failed";
+export type DictationErrorCode = "no_model" | "model_loading" | "model_failed" | "no_mic" | "mic_denied" | "mic_lost" | "too_short" | "no_speech" | "insert_failed" | "elevated" | "failed" | "no_selection" | "too_long" | "bad_key" | "edit_failed";
 
 /** `dictation:state` payload and `dictation_state` result. */
 export interface DictationState {

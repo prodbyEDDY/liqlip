@@ -172,7 +172,7 @@ fn share_known(input: &str, output: &str, vocabulary: &[String], terms: bool) ->
     Some(out.into_iter().map(stem).filter(|w| known.contains(w)).count() as f32 / judged)
 }
 
-fn unwrap_fence<'a>(input: &str, out: &'a str) -> &'a str {
+pub fn unwrap_fence<'a>(input: &str, out: &'a str) -> &'a str {
     if input.contains("```") {
         return out;
     }

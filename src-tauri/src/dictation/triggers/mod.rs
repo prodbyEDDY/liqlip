@@ -11,11 +11,11 @@ use crate::mac::triggers as native;
 #[cfg(windows)]
 mod native;
 
-use super::session;
+use super::{polish, session};
 use crate::hotkeys::combo;
 use crate::model::*;
 use crate::{events, hotkeys, logx, paste, settings};
-use engine::Act;
+use engine::{Act, Start};
 use grammar::{Code, Trigger};
 use parking_lot::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -26,11 +26,13 @@ pub(crate) enum Job {
     Act(Act),
     /// Settings or the session changed: bring the hooks up to date.
     Sync,
+    /// An Anthropic key was saved or deleted, or has to be looked for: then as `Sync`.
+    Key,
 }
 
 /// One call of `session::on_trigger`.
 struct Call {
-    mode: TriggerMode,
+    start: Start,
     pressed: bool,
     held_ms: u64,
     /// [`CANCELS`] when it was queued.
@@ -39,7 +41,7 @@ struct Call {
 
 #[derive(Default)]
 struct Want {
-    triggers: Vec<(Trigger, TriggerMode)>,
+    triggers: Vec<(Trigger, Start)>,
     recording: Option<u64>,
 }
 
@@ -54,6 +56,8 @@ static JOBS: OnceLock<mpsc::Sender<Job>> = OnceLock::new();
 static CANCELS: AtomicU64 = AtomicU64::new(0);
 static RECORDINGS: AtomicU64 = AtomicU64::new(0);
 static HELD_MS: AtomicU64 = AtomicU64::new(0);
+/// Without it the keys that change the selection are not ours: they stay with other apps.
+static HAS_KEY: AtomicBool = AtomicBool::new(false);
 
 /// Spawn the trigger job + session worker threads on first real use (dictation enabled,
 /// session active, or trigger recorder started), so disabled dictation costs zero threads.
@@ -91,7 +95,8 @@ pub fn init(app: &AppHandle) {
         follow(&current);
     }
     settings::subscribe(app, |old, new| {
-        if old.dictation.enabled != new.dictation.enabled || old.dictation.triggers != new.dictation.triggers {
+        let keys = |s: &Settings| (s.dictation.enabled, s.dictation.triggers.clone(), s.dictation.edit_triggers.clone());
+        if keys(old) != keys(new) {
             follow(&new.dictation);
         }
     });
@@ -133,18 +138,30 @@ fn schedule(job: Job) {
     }
 }
 
-fn follow(d: &DictationSettings) {
-    let triggers: Vec<_> = if d.enabled {
-        d.triggers.iter().filter_map(|t| Some((Trigger::parse(&t.input)?, t.mode))).collect()
-    } else {
-        Vec::new()
+/// The Anthropic key was saved or deleted.
+pub fn key_changed() {
+    schedule(Job::Key);
+}
+
+/// Dictation keys first: the engine takes the first one that fits.
+fn wanted(d: &DictationSettings) -> Vec<(Trigger, Start)> {
+    if !d.enabled {
+        return Vec::new();
+    }
+    let all = |list: &[DictationTrigger], edit: bool| -> Vec<_> {
+        list.iter().filter_map(|t| Some((Trigger::parse(&t.input)?, Start { mode: t.mode, edit }))).collect()
     };
+    [all(&d.triggers, false), all(&d.edit_triggers, true)].concat()
+}
+
+fn follow(d: &DictationSettings) {
+    let triggers = wanted(d);
     let need = !triggers.is_empty();
     WANT.lock().triggers = triggers;
     if need {
         let _ = ensure_started();
     }
-    schedule(Job::Sync);
+    schedule(Job::Key);
 }
 
 /// Install / remove the hooks for the current wishes. Not from the hook thread.
@@ -154,7 +171,8 @@ fn sync() -> Result<(), String> {
     let want = WANT.lock();
     let live = !STOPPED.load(Ordering::SeqCst);
     let recording = want.recording.filter(|_| live);
-    let triggers = if live { want.triggers.clone() } else { Vec::new() };
+    let has_key = HAS_KEY.load(Ordering::SeqCst);
+    let triggers: Vec<_> = want.triggers.iter().filter(|(_, s)| live && (has_key || !s.edit)).copied().collect();
     drop(want);
     let is_mouse = |t: &Trigger| matches!(t.main, Some(Code::Mouse(_)));
     let session = live && SESSION.load(Ordering::SeqCst);
@@ -177,14 +195,19 @@ fn sync() -> Result<(), String> {
 
 fn run_job(app: &AppHandle, job: Job, calls: &mpsc::Sender<Call>) {
     match job {
-        Job::Sync => {
+        Job::Sync | Job::Key => {
+            if matches!(job, Job::Key) {
+                // Here, not at the start of the app: a Mac may ask the user about the Keychain.
+                let asked = WANT.lock().triggers.iter().any(|(_, s)| s.edit);
+                HAS_KEY.store(asked && polish::has_key(app), Ordering::SeqCst);
+            }
             if let Err(e) = sync() {
                 logx::warn("dictation", &format!("hooks: {e}"));
             }
         }
         Job::Act(Act::Mask) => paste::mask_modifier_release(),
-        Job::Act(Act::Fire { mode, pressed, held_ms }) => {
-            let _ = calls.send(Call { mode, pressed, held_ms, cancels: CANCELS.load(Ordering::SeqCst) });
+        Job::Act(Act::Fire { start, pressed, held_ms }) => {
+            let _ = calls.send(Call { start, pressed, held_ms, cancels: CANCELS.load(Ordering::SeqCst) });
         }
         Job::Act(Act::Cancel) => {
             CANCELS.fetch_add(1, Ordering::SeqCst);
@@ -206,7 +229,7 @@ fn run_calls(app: &AppHandle, calls: mpsc::Receiver<Call>) {
             continue; // cancelled before it began
         }
         HELD_MS.store(c.held_ms, Ordering::SeqCst);
-        session::on_trigger(app, c.mode, c.pressed);
+        session::on_trigger(app, c.start, c.pressed);
         if c.pressed && !current(&c) {
             session::cancel(app); // cancelled while it was starting
         }
@@ -226,24 +249,37 @@ fn end_recording() {
 /// a Liqlip hotkey keep their previous value (`dictation.triggers`). A hotkey changed to a chord
 /// that is already a trigger is the one that goes back (`hotkeys.<name>`).
 pub fn check_settings(prev: &Settings, next: &mut Settings, errors: &mut Vec<SettingsError>) {
-    let parse = |d: &DictationSettings| d.triggers.iter().map(|t| Trigger::parse(&t.input)).collect::<Vec<_>>();
-    if next.dictation.triggers != prev.dictation.triggers {
-        let parsed = parse(&next.dictation);
+    let parse = |list: &[DictationTrigger]| list.iter().map(|t| Trigger::parse(&t.input)).collect::<Vec<_>>();
+    for edit in [false, true] {
+        let list = |s: &Settings| if edit { s.dictation.edit_triggers.clone() } else { s.dictation.triggers.clone() };
+        if list(next) == list(prev) {
+            continue;
+        }
+        // One key cannot do two things: the other list counts too, and the changed one gives way.
+        let others = parse(&if edit { next.dictation.triggers.clone() } else { next.dictation.edit_triggers.clone() });
+        let parsed = parse(&list(next));
         let hotkeys = combo::strings(&next.hotkeys).map(combo::parse);
         let clash = |t: &Trigger| hotkeys.iter().flatten().any(|c| t.overlaps_hotkey(c));
         let code = if parsed.iter().any(Option::is_none)
             || parsed.iter().enumerate().any(|(i, a)| parsed[..i].iter().flatten().any(|b| a.is_some_and(|a| a.overlaps(b))))
+            || parsed.iter().flatten().any(|a| others.iter().flatten().any(|b| a.overlaps(b)))
         {
             Some(SettingsErrorCode::Invalid)
         } else {
             parsed.iter().flatten().any(clash).then_some(SettingsErrorCode::Taken)
         };
         if let Some(code) = code {
-            next.dictation.triggers = prev.dictation.triggers.clone();
-            errors.push(SettingsError { field: "dictation.triggers".into(), code });
+            let field = if edit {
+                next.dictation.edit_triggers = prev.dictation.edit_triggers.clone();
+                "dictation.editTriggers"
+            } else {
+                next.dictation.triggers = prev.dictation.triggers.clone();
+                "dictation.triggers"
+            };
+            errors.push(SettingsError { field: field.into(), code });
         }
     }
-    let triggers = parse(&next.dictation);
+    let triggers = [parse(&next.dictation.triggers), parse(&next.dictation.edit_triggers)].concat();
     let changed: Vec<&str> = combo::FIELDS
         .iter()
         .zip(combo::strings(&prev.hotkeys).into_iter().zip(combo::strings(&next.hotkeys)))
@@ -286,6 +322,7 @@ mod tests {
 
     fn with(triggers: &[&str]) -> Settings {
         let mut s = Settings::default();
+        s.dictation.edit_triggers = Vec::new();
         s.dictation.triggers =
             triggers.iter().map(|t| DictationTrigger { input: t.to_string(), mode: TriggerMode::Auto }).collect();
         s
@@ -316,6 +353,36 @@ mod tests {
             assert_eq!(errors, [("dictation.triggers".to_string(), code)], "{bad:?}");
             assert_eq!(next.dictation.triggers, prev.dictation.triggers);
         }
+    }
+
+    #[test]
+    fn one_key_cannot_dictate_and_edit() {
+        let edit = |input: &str| vec![DictationTrigger { input: input.into(), mode: TriggerMode::Hold }];
+        let prev = Settings { dictation: DictationSettings { edit_triggers: edit("RCtrl"), ..with(&["RAlt"]).dictation }, ..Settings::default() };
+        // The list that was changed gives way.
+        let mut next = prev.clone();
+        next.dictation.edit_triggers = edit("RAlt");
+        let (next, errors) = check(&prev, next);
+        assert_eq!(errors, [("dictation.editTriggers".to_string(), SettingsErrorCode::Invalid)]);
+        assert_eq!(next.dictation, prev.dictation);
+        let mut next = prev.clone();
+        next.dictation.triggers = edit("RCtrl");
+        let (next, errors) = check(&prev, next);
+        assert_eq!(errors, [("dictation.triggers".to_string(), SettingsErrorCode::Invalid)]);
+        assert_eq!(next.dictation, prev.dictation);
+        let mut next = prev.clone();
+        next.dictation.edit_triggers = edit("F14");
+        assert!(check(&prev, next).1.is_empty());
+    }
+
+    #[test]
+    fn both_lists_are_watched_while_dictation_is_on() {
+        let mut d = with(&["RAlt"]).dictation;
+        d.edit_triggers = vec![DictationTrigger { input: "RCtrl".into(), mode: TriggerMode::Hold }];
+        assert!(wanted(&d).is_empty());
+        d.enabled = true;
+        let starts: Vec<_> = wanted(&d).into_iter().map(|(_, s)| (s.mode, s.edit)).collect();
+        assert_eq!(starts, [(TriggerMode::Auto, false), (TriggerMode::Hold, true)]);
     }
 
     #[test]

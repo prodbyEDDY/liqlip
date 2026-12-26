@@ -131,6 +131,7 @@ test("triggers: names on the keycaps and the checks before saving", () => {
   for (const k of [...L.QUICK_TRIGGERS.slice(1), "Ctrl + Alt + LShift", "Shift + F5", "Ctrl + Space", "MouseMiddle", "Super + H", "RShift"]) assert.equal(L.triggerIssue(k, cur, HK), null, k);
   const eight = Array.from({ length: 8 }, (_, i) => ({ input: `F${i + 13}`, mode: "auto" }));
   assert.deepEqual(L.triggerIssue("RAlt", eight, HK), { kind: "limit" });
+  assert.deepEqual(L.triggerIssue("rctrl", cur, HK, [{ input: "RCtrl", mode: "hold" }]), { kind: "other" }, "one key cannot start two things");
 });
 
 test("replacements and vocabulary follow the limits of settings.rs", () => {
@@ -161,5 +162,5 @@ test("every settings.dict key built from a value exists", async () => {
   const codes = [...block.slice(block.indexOf("{") + 1, block.indexOf("}")).matchAll(/^\s*([A-Z]\w+),/gm)].map((m) => m[1].replace(/(?!^)([A-Z])/g, "_$1").toLowerCase());
   assert.ok(codes.length >= 11, "read the codes from model.rs");
   for (const c of codes) assert.ok(L.en[`settings.dict.error.${c}`], c);
-  for (const f of ["triggers", "replacements", "vocabulary", "polish.prompt"]) assert.ok(S.fieldErrorKey(`dictation.${f}`, "invalid") in L.en && S.fieldErrorKey(`dictation.${f}`, "invalid") !== "settings.error.invalid", f);
+  for (const f of ["triggers", "editTriggers", "replacements", "vocabulary", "polish.prompt"]) assert.ok(S.fieldErrorKey(`dictation.${f}`, "invalid") in L.en && S.fieldErrorKey(`dictation.${f}`, "invalid") !== "settings.error.invalid", f);
 });

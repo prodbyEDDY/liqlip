@@ -144,6 +144,7 @@ export const PLACES: readonly Place[] = [
     { label: "settings.dict.claude.enabled", words: "anthropic ии нейросеть улучшить ai polish" },
     { label: "settings.dict.claude.preset", near: "settings.dict.claude.key", words: "стиль перевод письмо style translate" },
     { label: "settings.dict.claude.apps", near: "settings.dict.claude.key", words: "приложение программа telegram slack vs code outlook program per app" },
+    { label: "settings.dict.edit", near: "settings.dict.claude.key", words: "выделенный текст изменить переписать перевести голосом команда selected selection rewrite translate voice" },
   ]),
   ...inSection("transcribe", [
     { label: "settings.section.transcribe", words: "транскрибация транскрипция расшифровать аудио видео файл запись звук субтитры srt голосовое подкаст лекция mp3 mp4 речь в текст transcription audio video subtitles voice message speech to text" },

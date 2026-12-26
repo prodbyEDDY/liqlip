@@ -143,10 +143,7 @@ pub fn restore_later(entries: Vec<Entry>, target: isize) {
     let ticket = SLOT.lock().put(entries);
     std::thread::spawn(move || {
         std::thread::sleep(RESTORE_AFTER);
-        #[cfg(native)]
-        win::wait_idle(target);
-        #[cfg(not(native))]
-        let _ = target;
+        wait_idle(target);
         // The slot stays locked during the write: a new dictation waits instead of saving a
         // half-restored clipboard.
         let mut slot = SLOT.lock();
@@ -157,6 +154,14 @@ pub fn restore_later(entries: Vec<Entry>, target: isize) {
             Err(e) => crate::logx::warn("paste", &format!("clipboard not restored: {e:?}")),
         }
     });
+}
+
+/// Wait (≤ 2 s) until `target` has got through what it was sent.
+pub fn wait_idle(target: isize) {
+    #[cfg(native)]
+    win::wait_idle(target);
+    #[cfg(not(native))]
+    let _ = target;
 }
 
 #[cfg(target_os = "macos")]

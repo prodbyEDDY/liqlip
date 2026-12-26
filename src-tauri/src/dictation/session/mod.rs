@@ -19,6 +19,7 @@ use super::audio::{self, AudioEvent, LevelMeter, Recording, SilenceTracker, OUT_
 use super::engine::{self, SttResult};
 use super::insert::{self, Text};
 use super::sounds::{self, Cue, ToneFilter};
+use super::triggers::engine::Start;
 use super::{mute, overlay, polish, triggers};
 use crate::model::*;
 use crate::{events, logx, paste, settings};
@@ -38,6 +39,9 @@ const TAIL: Duration = Duration::from_millis(80);
 const PARTIAL_EVERY: Duration = Duration::from_millis(67);
 /// While something runs the actor looks around at least this often (lock screen, sleep).
 const HEARTBEAT: Duration = Duration::from_millis(500);
+
+/// The app is asked for its selection at the key press; by the end of the speech it has answered.
+const SELECTION_WAIT: Duration = Duration::from_secs(6);
 
 enum Msg {
     Event { at: machine::Ms, event: Event, window: isize },
@@ -64,6 +68,10 @@ static HUB: OnceLock<Hub> = OnceLock::new();
 struct Take {
     id: u32,
     settings: DictationSettings,
+    /// The speech says what to do with [`Take::selection`].
+    edit: bool,
+    /// The text that was selected at the key press.
+    selection: OnceLock<String>,
     pressed: Instant,
     /// The window in front at the key press.
     window: isize,
@@ -119,6 +127,8 @@ impl Take {
         Take {
             id,
             settings,
+            edit: false,
+            selection: OnceLock::new(),
             pressed: Instant::now(),
             window,
             target: Mutex::new(None),
@@ -205,9 +215,11 @@ pub fn stop(app: &AppHandle) {
 
 /// Called by `triggers` on its worker thread, never from a hook callback.
 #[allow(dead_code)] // `triggers` calls it (a parallel task of the same wave)
-pub fn on_trigger(app: &AppHandle, mode: TriggerMode, pressed: bool) {
+pub fn on_trigger(app: &AppHandle, start: Start, pressed: bool) {
+    let mode = start.mode;
     if pressed {
-        if let Some(cfg) = cfg(app) {
+        let cfg = if start.edit { edit_cfg(app) } else { cfg(app) };
+        if let Some(cfg) = cfg {
             send(app, Event::Press { mode, cfg });
         }
     } else if HUB.get().is_some() {
@@ -274,7 +286,13 @@ fn cfg(app: &AppHandle) -> Option<Cfg> {
         max_ms: u64::from(s.max_minutes) * 60_000,
         // `polish` has its own timeout; this one is for a `polish` that hangs.
         polish_ms: u64::from(s.polish.timeout_sec) * 1000 + 3000,
+        edit: false,
     })
+}
+
+fn edit_cfg(app: &AppHandle) -> Option<Cfg> {
+    let limit = polish::edit::MAX_TIMEOUT.as_millis() as u64 + SELECTION_WAIT.as_millis() as u64 + 3000;
+    cfg(app).map(|c| Cfg { edit: true, polish_ms: limit, ..c })
 }
 
 fn hub(app: &AppHandle) -> &'static Hub {
@@ -397,7 +415,7 @@ impl Hub {
     /// Runs on the actor: every branch only starts something.
     fn run(&'static self, effect: Effect, window: isize) {
         match effect {
-            Effect::OpenMic { id } => self.open(id, window),
+            Effect::OpenMic { id, edit } => self.open(id, window, edit),
             Effect::Prepare { id } => self.with(id, "prepare", prepare),
             Effect::CloseMic { id } => {
                 let _ = self.recording.compare_exchange(id, 0, Ordering::AcqRel, Ordering::Relaxed);
@@ -438,8 +456,11 @@ impl Hub {
     }
 
     /// The microphone first; sound and mute after its thread is on the way.
-    fn open(&'static self, id: u32, window: isize) {
-        let s = settings::get(&self.app).dictation;
+    fn open(&'static self, id: u32, window: isize, edit: bool) {
+        let mut s = settings::get(&self.app).dictation;
+        if edit && s.live == DictationLive::Type {
+            s.live = DictationLive::Preview; // the request must not land in the document
+        }
         let streaming = s.live != DictationLive::Off;
         let (feed_tx, feed_rx) = mpsc::channel();
         let (live_tx, live_rx) = mpsc::channel();
@@ -449,16 +470,20 @@ impl Hub {
             feed: Mutex::new(streaming.then_some(feed_rx)),
             live: Mutex::new(streaming.then_some(live_rx)),
             live_tx: Mutex::new(streaming.then_some(live_tx)),
+            edit,
             ..Take::new(id, s, window)
         });
         self.takes.lock().insert(id, take.clone());
         self.recording.store(id, Ordering::Release);
-        polish::prewarm(&self.app);
+        polish::prewarm(&self.app, edit);
         self.spawn(&take, "mic", move |hub, take| {
             audio::stop_test();
             let listener = Listener::new(hub, take.clone(), streaming.then_some(feed_tx), silence_ms);
             start_microphone(hub, take, listener);
         });
+        if edit {
+            self.spawn(&take, "selection", read_selection);
+        }
         if sound {
             std::thread::spawn(|| sounds::play(Cue::Start));
         }
@@ -647,7 +672,7 @@ fn tone_filter(take: &Take) -> ToneFilter {
 
 fn close(hub: &'static Hub, take: &Arc<Take>) {
     // After a long dictation the warm connection may be gone (does nothing within a minute).
-    polish::prewarm(&hub.app);
+    polish::prewarm(&hub.app, take.edit);
     if !take.lost.load(Ordering::Acquire) {
         std::thread::sleep(TAIL);
     }
@@ -788,7 +813,8 @@ fn type_piece(hub: &'static Hub, take: &Arc<Take>, pieces: &mut Pieces, update: 
 /// they are known, otherwise the recording, wait for "insert the last dictation". Called by
 /// whoever comes last, the end of the session or the closing microphone.
 fn keep_dropped(hub: &Hub, take: &Take) {
-    if !settings::get(&hub.app).dictation.enabled {
+    // A request about a selection is of no use without it.
+    if take.edit || !settings::get(&hub.app).dictation.enabled {
         return;
     }
     let samples = std::mem::take(&mut *take.samples.lock());
@@ -824,6 +850,12 @@ fn recognize(hub: &'static Hub, take: &Arc<Take>) {
     }
     let result = result.map(|r| {
         logx::warn("dictation", &format!("recognised {} ms of audio in {} ms", take.samples.lock().len() / 16, r.ms));
+        if take.edit {
+            let said = r.text.trim().to_string();
+            let empty = said.is_empty();
+            *take.text.lock() = Texts { raw: said, ..Texts::default() };
+            return if empty { Recognized::Empty } else { Recognized::Text { cloud: true } };
+        }
         let s = take.style.get_or_init(|| {
             if take.settings.polish.apps.is_empty() {
                 return take.settings.clone();
@@ -856,7 +888,56 @@ fn recognize(hub: &'static Hub, take: &Arc<Take>) {
     hub.post(Event::Recognized { id: take.id, result });
 }
 
+/// The text the user selected before pressing the key. Right at the press: later they may click
+/// elsewhere, and "nothing is selected" is worth knowing before a long speech.
+fn read_selection(hub: &'static Hub, take: &Arc<Take>) {
+    use paste::selection::{read, NoSelection};
+    let code = match read(&hub.app, take.window, take.settings.restore_clipboard) {
+        Ok(text) if polish::edit::fits(&text) => {
+            let _ = take.selection.set(text);
+            return;
+        }
+        Ok(_) => DictationErrorCode::TooLong,
+        Err(NoSelection::Elevated) => DictationErrorCode::Elevated,
+        Err(NoSelection::Empty | NoSelection::NoWindow) => DictationErrorCode::NoSelection,
+    };
+    hub.post(Event::Failed { id: take.id, code });
+}
+
+/// The selection and what was said about it → the text that takes its place.
+fn edit_text(hub: &'static Hub, take: &Arc<Take>) {
+    let asked = Instant::now();
+    let selection = loop {
+        match take.selection.get() {
+            Some(s) => break s,
+            None if take.gone() => return,
+            None if asked.elapsed() > SELECTION_WAIT => {
+                return hub.post(Event::Failed { id: take.id, code: DictationErrorCode::NoSelection });
+            }
+            None => std::thread::sleep(Duration::from_millis(15)),
+        }
+    };
+    let request = take.text.lock().raw.clone();
+    let result = polish::edit::run(&hub.app, selection, &request, &take.settings, &|| take.gone());
+    if take.gone() {
+        return;
+    }
+    match result {
+        Ok(text) => {
+            {
+                let mut t = take.text.lock();
+                (t.insert, t.whole) = (text.clone(), text.trim().to_string());
+            }
+            hub.post(Event::Polished { id: take.id, notice: false });
+        }
+        Err(code) => hub.post(Event::Failed { id: take.id, code }),
+    }
+}
+
 fn polish_text(hub: &'static Hub, take: &Arc<Take>) {
+    if take.edit {
+        return edit_text(hub, take);
+    }
     let raw = take.text.lock().raw.clone();
     let previous = hub.recent.lock().before(take.window, take.pressed);
     let out = polish::run(&hub.app, &raw, &previous, take.style(), &|| take.gone());
@@ -883,8 +964,8 @@ fn insert_text(hub: &'static Hub, take: &Arc<Take>) {
     };
     // Pieces typed live need the space even when nothing is left to insert.
     let ends_open = !whole.ends_with(char::is_whitespace);
-    let text = if submit {
-        text // Enter follows: no space for the next word
+    let text = if submit || take.edit {
+        text // Enter follows, or it fits the place of the selection as it is: no space for the next word
     } else if text.is_empty() && take.settings.trailing_space && ends_open {
         " ".to_string()
     } else {
@@ -900,8 +981,12 @@ fn insert_text(hub: &'static Hub, take: &Arc<Take>) {
         let target = current_target(&app).or_else(|| take.target.lock().clone());
         std::thread::spawn(move || insert::keep(&app, &whole, target));
     }
-    let end = insert::insert(&hub.app, &Text { submit, ..take.insertion(&text) }, &|| take.gone());
-    if !take.gone() && matches!(end, InsertEnd::Done) {
+    let text = Text { submit, ..take.insertion(&text) };
+    let end = match take.selection.get() {
+        Some(selected) => insert::over(&hub.app, &text, selected, &|| take.gone()),
+        None => insert::insert(&hub.app, &text, &|| take.gone()),
+    };
+    if !take.edit && !take.gone() && matches!(end, InsertEnd::Done) {
         // The text went into the window in front, whichever the dictation began in.
         let window = Some(foreground()).filter(|w| *w != 0).unwrap_or(take.window);
         hub.recent.lock().add(window, &said, take.pressed, Instant::now());

@@ -25,10 +25,18 @@ const VK_SNAPSHOT: u32 = 0x2C;
 /// `VK_PACKET` (injected Unicode text) and "no key": not something the user pressed.
 const NOT_A_KEY: [u32; 2] = [0xE7, 0xFF];
 
+/// What a trigger starts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Start {
+    pub mode: TriggerMode,
+    /// The speech is a request about the selected text, not a text.
+    pub edit: bool,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Act {
     /// `held_ms`: how long the trigger was down (on release).
-    Fire { mode: TriggerMode, pressed: bool, held_ms: u64 },
+    Fire { start: Start, pressed: bool, held_ms: u64 },
     Cancel,
     /// Alt / Win will be released with nothing in between: tap the mask key.
     Mask,
@@ -65,7 +73,7 @@ enum Stage {
 /// A modifier trigger being held.
 #[derive(Debug, Clone, Copy)]
 struct Candidate {
-    mode: TriggerMode,
+    start: Start,
     bits: u8,
     since: u64,
     stage: Stage,
@@ -76,7 +84,7 @@ struct Candidate {
 #[derive(Debug, Clone, Copy)]
 struct Pressed {
     code: Code,
-    mode: TriggerMode,
+    start: Start,
     held: u8,
     since: u64,
 }
@@ -90,7 +98,7 @@ struct Capture {
 
 #[derive(Default)]
 pub struct Engine {
-    triggers: Vec<(Trigger, TriggerMode)>,
+    triggers: Vec<(Trigger, Start)>,
     /// A dictation runs: Escape cancels it.
     pub session: bool,
     /// Its microphone is on: a press of a modifier trigger would stop it.
@@ -121,7 +129,7 @@ impl Engine {
         self.acts.drain(..)
     }
 
-    pub fn set_triggers(&mut self, triggers: Vec<(Trigger, TriggerMode)>, now: u64) {
+    pub fn set_triggers(&mut self, triggers: Vec<(Trigger, Start)>, now: u64) {
         if triggers != self.triggers {
             self.let_go(now);
             self.triggers = triggers;
@@ -141,16 +149,16 @@ impl Engine {
     fn let_go(&mut self, now: u64) {
         if let Some(c) = self.candidate.take() {
             if c.stage == Stage::Fired {
-                self.fire(c.mode, false, now - c.since);
+                self.fire(c.start, false, now - c.since);
             }
         }
         if let Some(p) = self.pressed.take() {
-            self.fire(p.mode, false, now - p.since);
+            self.fire(p.start, false, now - p.since);
         }
     }
 
-    fn fire(&mut self, mode: TriggerMode, pressed: bool, held_ms: u64) {
-        self.acts.push(Act::Fire { mode, pressed, held_ms });
+    fn fire(&mut self, start: Start, pressed: bool, held_ms: u64) {
+        self.acts.push(Act::Fire { start, pressed, held_ms });
     }
 
     fn held(&self, is_down: IsDown) -> u8 {
@@ -163,11 +171,11 @@ impl Engine {
         bits
     }
 
-    fn find(&self, main: Option<Code>, held: u8) -> Option<TriggerMode> {
+    fn find(&self, main: Option<Code>, held: u8) -> Option<Start> {
         if self.muted {
             return None;
         }
-        self.triggers.iter().find(|(t, _)| t.main == main && t.mods.matches(held)).map(|(_, m)| *m)
+        self.triggers.iter().find(|(t, _)| t.main == main && t.mods.matches(held)).map(|(_, s)| *s)
     }
 
     /// A keyboard event; `is_down` answers for the state BEFORE it. True = swallow.
@@ -237,9 +245,9 @@ impl Engine {
         if self.candidate.is_some() || self.pressed.is_some() {
             return;
         }
-        if let Some(mode) = self.find(None, held) {
-            let stage = if self.recording && mode != TriggerMode::Hold { Stage::Deferred } else { Stage::Pending };
-            self.candidate = Some(Candidate { mode, bits: held, since: now, stage, misses: 0 });
+        if let Some(start) = self.find(None, held) {
+            let stage = if self.recording && start.mode != TriggerMode::Hold { Stage::Deferred } else { Stage::Pending };
+            self.candidate = Some(Candidate { start, bits: held, since: now, stage, misses: 0 });
             if held & MENU_BITS != 0 {
                 // Now, not on release: the tap has to land before the key goes up.
                 self.acts.push(Act::Mask);
@@ -252,12 +260,12 @@ impl Engine {
         let Some(c) = self.candidate.take() else { return };
         let held_ms = now - c.since;
         match c.stage {
-            Stage::Fired => self.fire(c.mode, false, held_ms),
+            Stage::Fired => self.fire(c.start, false, held_ms),
             // Too short to say anything in "hold" mode.
-            _ if !clean || c.mode == TriggerMode::Hold => {}
+            _ if !clean || c.start.mode == TriggerMode::Hold => {}
             _ => {
-                self.fire(c.mode, true, 0);
-                self.fire(c.mode, false, held_ms);
+                self.fire(c.start, true, 0);
+                self.fire(c.start, false, held_ms);
             }
         }
     }
@@ -290,9 +298,9 @@ impl Engine {
                     self.capture_code(code, self.held(is_down));
                     return true;
                 }
-                if let Some(mode) = self.find(Some(code), self.held(is_down)) {
-                    self.fire(mode, true, 0);
-                    self.fire(mode, false, 0);
+                if let Some(start) = self.find(Some(code), self.held(is_down)) {
+                    self.fire(start, true, 0);
+                    self.fire(start, false, 0);
                     return true;
                 }
             }
@@ -326,15 +334,15 @@ impl Engine {
             return true;
         }
         self.spoil(now);
-        let Some(mode) = self.find(Some(code), held) else {
+        let Some(start) = self.find(Some(code), held) else {
             self.snapshot_down = code == Code::Key(VK_SNAPSHOT);
             return false;
         };
         self.latched.push((code, now));
         // One trigger at a time: a second one is swallowed without effect.
         if self.pressed.is_none() && self.candidate.is_none() {
-            self.pressed = Some(Pressed { code, mode, held, since: now });
-            self.fire(mode, true, 0);
+            self.pressed = Some(Pressed { code, start, held, since: now });
+            self.fire(start, true, 0);
         }
         if held & MENU_BITS != 0 {
             self.acts.push(Act::Mask);
@@ -344,7 +352,7 @@ impl Engine {
 
     fn let_go_pressed(&mut self, now: u64) {
         if let Some(p) = self.pressed.take() {
-            self.fire(p.mode, false, now - p.since);
+            self.fire(p.start, false, now - p.since);
         }
     }
 
@@ -401,8 +409,8 @@ impl Engine {
                 self.candidate = None;
             } else {
                 c.stage = Stage::Fired;
-                let mode = c.mode;
-                self.fire(mode, true, 0);
+                let start = c.start;
+                self.fire(start, true, 0);
             }
         }
     }
@@ -435,7 +443,7 @@ mod tests {
     impl Rig {
         fn new(triggers: &[(&str, TriggerMode)]) -> Rig {
             let mut e = Engine::default();
-            e.set_triggers(triggers.iter().map(|(s, m)| (Trigger::parse(s).unwrap(), *m)).collect(), 0);
+            e.set_triggers(triggers.iter().map(|(s, m)| (Trigger::parse(s).unwrap(), Start { mode: *m, edit: false })).collect(), 0);
             Rig { e, down: RefCell::default(), now: 10_000 }
         }
         fn raw(&mut self, vk: u32, scan: u32, down: bool, ours: bool) -> bool {
@@ -476,7 +484,7 @@ mod tests {
                 .e
                 .drain()
                 .map(|a| match a {
-                    Act::Fire { mode, pressed, .. } => format!("{}{}", if pressed { '+' } else { '-' }, format!("{mode:?}").to_lowercase()),
+                    Act::Fire { start: Start { mode, .. }, pressed, .. } => format!("{}{}", if pressed { '+' } else { '-' }, format!("{mode:?}").to_lowercase()),
                     Act::Cancel => "x".into(),
                     Act::Mask => "m".into(),
                     Act::Captured(s) => format!("={s}"),

@@ -93,6 +93,12 @@ export const MOCK_DEFAULTS: Settings = {
         "mode": "auto"
       }
     ],
+    "editTriggers": [
+      {
+        "input": "RCtrl",
+        "mode": "hold"
+      }
+    ],
     "model": "",
     "language": "auto",
     "live": "preview",
@@ -219,10 +225,12 @@ const hasDupes = (xs: string[]) => new Set(xs.map((x) => x.toLowerCase())).size 
 function validateDictation(prev: DictationSettings, next: DictationSettings, bad: (field: string) => void): void {
   const between = (n: number, min: number, max: number) => Number.isInteger(n) && n >= min && n <= max;
   const langOk = (s: string) => /^[A-Za-z0-9-]{2,35}$/.test(s);
-  next.triggers = next.triggers.map((x) => ({ ...x, input: x.input.trim() }));
-  if (next.triggers.length > 8 || next.triggers.some((x) => badName(x.input, 64)) || hasDupes(next.triggers.map((x) => x.input))) {
-    next.triggers = structuredClone(prev.triggers);
-    bad("dictation.triggers");
+  for (const field of ["triggers", "editTriggers"] as const) {
+    next[field] = next[field].map((x) => ({ ...x, input: x.input.trim() }));
+    if (next[field].length > 8 || next[field].some((x) => badName(x.input, 64)) || hasDupes(next[field].map((x) => x.input))) {
+      next[field] = structuredClone(prev[field]);
+      bad(`dictation.${field}`);
+    }
   }
   if (!langOk(next.language)) {
     next.language = prev.language;
