@@ -37,8 +37,12 @@ fn first_choice(s: &mut Settings, languages: &[String]) {
     d.enabled = true;
 }
 
-/// English is on nearly every computer and says little: another language decides.
+/// English is on nearly every computer and says little: another language decides. Russian or
+/// Ukrainian next to it wins: a Kazakh or Belarusian model alone would not understand Russian.
 fn model_for(languages: &[String]) -> &'static str {
+    if languages.iter().any(|l| l == "ru" || l == "uk") {
+        return DEFAULT;
+    }
     languages
         .iter()
         .filter(|l| *l != "en")
@@ -113,7 +117,10 @@ mod tests {
             (&["en", "de", "en"], "tinyasr-fr-de"),
             (&["es", "en"], "tinyasr-en-es-it-pt"),
             (&["pl"], "tinyasr-pl-cs-sk"),
-            (&["ja", "en"], DEFAULT),
+            (&["ja", "en"], "tinyasr-ja"),
+            (&["kk", "ru", "en"], DEFAULT),
+            (&["kk", "en"], "tinyasr-kk-ky"),
+            (&["xx", "en"], DEFAULT),
         ] {
             assert_eq!(model_for(&langs(l)), id, "{l:?}");
         }
