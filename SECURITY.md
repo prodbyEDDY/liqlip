@@ -35,7 +35,7 @@ install:
   GitHub once a day (Settings → About turns it off); older versions do it only when you press **Check**.
   The request says nothing about you; like any server, GitHub sees the IP address it came from. An
   update is downloaded only when you say so and is installed only with our signature.
-- **The install counter.** After 1.3.1, a new copy downloads `installed.txt` of the release
+- **The install counter.** From 1.4.0 on, a new copy downloads `installed.txt` of the release
   [`installs`](https://github.com/prodbyEDDY/liqlip/releases/tag/installs) once, at least a minute after
   the first setup is finished; GitHub's number of downloads of that file is all we see. The request has no
   ID, no version and nothing about you or the computer; GitHub sees the IP address. Updates are not
