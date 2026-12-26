@@ -118,7 +118,7 @@
   .exe__empty {
     margin: 0;
     padding: 12px 14px;
-    border-radius: var(--radius-md);
+    border-radius: calc(var(--r-tile) - 22px);
     corner-shape: squircle;
     background: var(--color-track);
     color: var(--color-ink-2);
@@ -141,7 +141,7 @@
     gap: 12px;
     min-height: 48px;
     padding: 8px 8px 8px 10px;
-    border-radius: var(--radius-md);
+    border-radius: calc(var(--r-tile) - 22px);
     background: var(--color-track);
   }
   .exe__text {

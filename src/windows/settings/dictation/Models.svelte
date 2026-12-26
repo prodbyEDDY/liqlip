@@ -166,7 +166,7 @@
   }
   .more__title {
     margin: 0 0 8px;
-    padding: 0 16px;
+    padding: 0 22px;
     color: var(--color-ink);
     font-size: var(--text-panel);
     font-weight: 600;
@@ -230,7 +230,7 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    margin: 0 16px 12px;
+    margin: 0 22px 12px;
     font-size: var(--text-secondary);
     font-weight: 600;
   }

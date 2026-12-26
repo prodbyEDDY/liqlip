@@ -45,14 +45,14 @@
     gap: 8px;
   }
   .group + :global(.group) {
-    margin-top: 28px;
+    margin-top: 26px;
   }
   .group__head {
     display: flex;
     align-items: flex-end;
     justify-content: space-between;
     gap: 12px;
-    padding: 0 16px; /* on one line with the texts of the rows: tile 4 + row 12 */
+    padding: 0 22px; /* on one line with the texts of the rows: tile 8 + row 14 */
   }
   .group__text {
     min-width: 0;
@@ -86,6 +86,6 @@
     background: var(--color-tile);
   }
   .group__body--plain {
-    padding: 16px;
+    padding: 20px 22px;
   }
 </style>

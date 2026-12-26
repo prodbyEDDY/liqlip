@@ -9,6 +9,8 @@ export const duration = {
   move: 200,
   /** What comes by itself: toasts, HUD, QAO cards, the hover shelf. */
   notice: 240,
+  /** A card growing into the head of its page. */
+  flow: 320,
   /** Anything leaving: always faster than it came. */
   exit: 140,
 } as const;

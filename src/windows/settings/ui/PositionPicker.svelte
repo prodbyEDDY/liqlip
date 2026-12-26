@@ -73,7 +73,7 @@
     min-width: 0;
     padding: 10px 6px 8px;
     border: 0;
-    border-radius: var(--radius-md);
+    border-radius: 22px;
     background: transparent;
     color: var(--color-ink-2);
     font: inherit;

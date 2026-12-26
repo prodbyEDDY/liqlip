@@ -17,6 +17,7 @@ export interface Place extends Target {
 const inSection = (section: SectionKey, places: Omit<Place, "section">[]): Place[] => places.map((p) => ({ section, ...p }));
 
 export const PLACES: readonly Place[] = [
+  ...inSection("home", [{ label: "settings.section.home", words: "главная карточки home cards overview" }]),
   ...inSection("general", [
     { label: "settings.section.general", words: "основные главное main" },
     { label: "settings.general.autostart", words: "автозагрузка автозапуск старт startup boot login трей tray" },

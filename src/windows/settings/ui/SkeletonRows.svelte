@@ -36,7 +36,7 @@
     margin-top: 24px;
   }
   .sk__title {
-    padding: 2px 4px;
+    padding: 2px 22px;
   }
   .sk__body {
     display: flex;
@@ -50,7 +50,7 @@
     align-items: center;
     gap: 16px;
     min-height: 60px;
-    padding: 12px;
+    padding: 12px 14px;
   }
   .sk__text {
     display: flex;
