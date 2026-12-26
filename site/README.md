@@ -18,7 +18,7 @@ pnpm vite preview --outDir site/dist --port 4173 --strictPort
 | Clipboard and screenshot demos | `demo/`: the app's own `Picker`, `Capture` and `Shots` in a frame, on the app's browser mock |
 | The film at the top of the README | `tools/film.mjs` makes `docs/media/dictation-live.webp` from the hero |
 | Pictures | `media/`, made by `tools/media.mjs`; the icon is apart, and `transcribe-<lang>.webp` is the settings page on the mock (`pnpm dev`, `?section=transcribe&mock-transcribe=done&mock-dict=ready`, 960 × 600 at scale 2) |
-| The film about dictation | `media/film-{large,small}-<lang>.mp4` (1080p at 60 fps, 720p at 30 for phones) and `film-<lang>.webp`, its frame at 2.6 s. The words are in the picture, so a language gets it with its own render and a `film` block in `home.mjs`. With `sound` and `mute` there (the names of the button) the film can be heard; the files have no sound track yet |
+| The film about dictation | `media/film-{large,small}-<lang>.mp4` (1080p at 60 fps, 720p at 30 for phones) and `film-<lang>.webp`, its frame at 2.6 s. The words are in the picture, so a language gets it with its own render and a `film` block in `home.mjs` (`sound` and `mute` name the button). The sound is music only: a synthetic voice was turned down |
 | A picture in an article | `![what is on it](media:name)` on its own line takes `media/name-<lang>.webp`, 1920 × 1200 |
 
 **The demos** are the real windows of the app, so they change with it. `demo/picker.ts` and
