@@ -28,7 +28,7 @@ jobs:
     timeout-minutes: 10
     environment:
       name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
+      url: ${{ steps.deploy.outputs.page_url || steps.again.outputs.page_url }}
     steps:
       - uses: actions/checkout@v5
 
@@ -71,6 +71,16 @@ jobs:
 
       - id: deploy
         if: steps.pages.outputs.on
+        continue-on-error: true
+        uses: actions/deploy-pages@v5
+
+      # Pages sometimes answers "Deployment failed, try again later" to a good build.
+      - name: Wait before the second attempt
+        if: steps.deploy.outcome == 'failure'
+        run: sleep 60
+
+      - id: again
+        if: steps.deploy.outcome == 'failure'
         uses: actions/deploy-pages@v5
 
       - name: Tell the search engines
