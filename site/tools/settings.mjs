@@ -28,26 +28,18 @@ const ENGLISH = {
   "На вопросы отвечу в конце, а пока покажу график.": "I'll take questions at the end. First, a chart.",
 };
 
-/** The settings window at `width` × `height` after a click on each of `clicks`, as a PNG. `query` — see src/lib/ipc/mock/bus.ts. */
-async function shoot(query, clicks, lang, theme, width, height, scale = 2) {
+/** The settings window at `width` × `height` as a PNG. `query` — see src/lib/ipc/mock/bus.ts. */
+async function shoot(query, lang, theme, width, height, scale = 2) {
   const win = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: scale, colorScheme: theme, locale: lang, reducedMotion: "reduce" });
-  if (lang === "en")
-    await win.route("**/ipc/mock/*.ts*", async (route) => {
-      const response = await route.fetch();
-      let body = await response.text();
-      for (const [ru, en] of Object.entries(ENGLISH)) body = body.replaceAll(`"${ru}"`, `"${en}"`);
-      await route.fulfill({ response, body });
-    });
+  await win.route("**/ipc/mock/*.ts*", async (route) => {
+    const response = await route.fetch();
+    // The mock starts as a first launch.
+    let body = (await response.text()).replace("onboardingDone: false", "onboardingDone: true");
+    if (lang === "en") for (const [ru, en] of Object.entries(ENGLISH)) body = body.replaceAll(`"${ru}"`, `"${en}"`);
+    await route.fulfill({ response, body });
+  });
   await win.goto(`http://localhost:1430/settings.html?mock-live=0&${query}`, { waitUntil: "networkidle" });
-  // The mock starts as a first launch, and says goodbye to it with a toast.
-  const button = (name) => win.getByRole("button", { name, exact: true }).first();
-  const skip = win.getByRole("button", { name: /^(Skip|Пропустить)$/ });
-  while (await skip.isVisible()) await skip.click();
-  await win.mouse.move(0, height - 1);
-  const toast = win.getByText(/^(Liqlip is ready|Liqlip готов)/).first();
-  await toast.waitFor();
-  await toast.waitFor({ state: "hidden" });
-  for (const name of clicks) await button(name).click();
+  await win.locator("#section-title").waitFor({ state: "attached" });
   await win.mouse.move(0, height - 1);
   await win.evaluate(() => (document.activeElement?.blur(), document.fonts.ready));
   await win.waitForTimeout(800);
@@ -58,13 +50,13 @@ async function shoot(query, clicks, lang, theme, width, height, scale = 2) {
 
 // On a transparent ground with the corners and the shadow of a window, since GitHub has two themes too.
 await page.setViewportSize({ width: 1056, height: 776 });
-for (const [name, query, ...clicks] of [
-  ["settings", "mock-dict=ready"],
-  ["dictation", "", "Dictation", "Models"],
-  ["transcribe", "mock-transcribe=done&mock-dict=ready", "Transcribe files"],
+for (const [name, query] of [
+  ["settings", "section=home&mock-dict=ready"],
+  ["dictation", "section=models"],
+  ["transcribe", "section=transcribe&mock-transcribe=done&mock-dict=ready"],
 ]) {
   for (const theme of ["light", "dark"]) {
-    const src = await shoot(query, clicks, "en", theme, 960, 680);
+    const src = await shoot(query, "en", theme, 960, 680);
     await page.setContent(`<style>body{margin:0}img{display:block;width:960px;margin:40px 48px 56px;border-radius:12px;box-shadow:0 12px 32px rgb(0 0 0/.22)}</style><img src="${src}">`);
     await page.locator("img").evaluate((img) => img.decode());
     await page.screenshot({ path: join(root, `docs/media/${name}-${theme}.png`), omitBackground: true });
@@ -72,7 +64,7 @@ for (const [name, query, ...clicks] of [
 }
 
 for (const lang of ["en", "ru"]) {
-  const src = await shoot("mock-transcribe=done&mock-dict=ready", [lang === "ru" ? "Расшифровка файлов" : "Transcribe files"], lang, "light", 1088, 680, 1920 / 1088);
+  const src = await shoot("section=transcribe&mock-transcribe=done&mock-dict=ready", lang, "light", 1088, 680, 1920 / 1088);
   const webp = await page.evaluate(async (data) => {
     const image = Object.assign(new Image(), { src: data });
     await image.decode();

@@ -9,7 +9,7 @@ A detailed prompt is quicker to say than to type. Liqlip puts what you say into 
 
 ## How to set it up
 
-- [Install Liqlip](https://github.com/prodbyEDDY/liqlip/releases/latest), turn dictation on and download the [39 MB model](page:tinyasr).
+- [Install Liqlip](https://github.com/prodbyEDDY/liqlip/releases/latest). Dictation is on, and the [39 MB model](page:tinyasr) downloads by itself.
 - Click into the prompt field, hold the right `Alt` and talk. Let go, and the text is there.
 - To send without the keyboard, turn on Voice commands in Settings. Then a short pause and "press enter" at the end send the prompt.
 
@@ -20,7 +20,8 @@ If a terminal needs another paste shortcut, such as `Ctrl + Shift + V`, set it f
 - **Vocabulary.** Add names of libraries, services and your own projects.
 - **Replacements.** What you say on the left, what should be written on the right.
 - **A list from an AI chat.** Save the sample file, ask a chat to fill it with the terms of your project and import it.
-- **Claude, if you want it.** With your own Anthropic key it returns product names to their proper spelling. Then the text, but not the audio, goes to Anthropic.
+- **AI cleanup, if you want it.** With your own key for Claude, OpenAI, Gemini, DeepSeek or OpenRouter it returns product names to their proper spelling. Then the text, but not the audio, goes to that service.
+- **Changes by voice.** Select a part of the prompt, hold the right `Ctrl` and say what to change. It uses the same key.
 
 ## Claude Code already has /voice. Why Liqlip?
 

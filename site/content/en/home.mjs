@@ -44,7 +44,7 @@ export default {
   },
   shots: {
     h2: "Screenshots, done on the spot",
-    lead: "<kbd data-mac='⌥ ⇧ 4'>PrtSc</kbd> freezes the screen. Select, draw an arrow, press Enter.",
+    lead: "<kbd data-mac='⌥ ⇧ 4'>PrtSc</kbd> freezes the screen. Select, draw an arrow, press Enter. On Windows <kbd>Shift</kbd> <kbd>PrtSc</kbd> records video.",
     alt: "A screenshot in Liqlip: a chart is selected, a red arrow points at it, the toolbar is below",
   },
   privacy: {
@@ -63,7 +63,7 @@ export default {
     h2: "Questions",
     items: [
       ["Is there a free alternative to Wispr Flow for Windows and Mac?", "Yes. Liqlip is free and open source, has no word limit, and recognizes speech on your computer instead of in the cloud. It runs on Windows 10 and 11, and on macOS 14 and later."],
-      ["Is Liqlip really free?", "Yes. No paid plan, no trial and no account. The only thing that can cost money is optional: clean-up by Claude with your own Anthropic key."],
+      ["Is Liqlip really free?", "Yes. No paid plan, no trial and no account. The only thing that can cost money is optional: AI cleanup with your own key for Claude, OpenAI, Gemini, DeepSeek or OpenRouter."],
       ["Does it work without the internet?", "Yes. After the model is downloaded, dictation, the clipboard and screenshots work offline."],
       ["Which languages can I dictate in?", "The first model covers Russian, English and Ukrainian. Other TinyASR models cover most European and many Asian languages, and Whisper models cover 99."],
       ["How much memory does it take?", "The TinyASR weights take 40 to 46 MB, and live dictation as a whole about 90 MB. Parakeet Ultra took about 1 GB in the same test."],

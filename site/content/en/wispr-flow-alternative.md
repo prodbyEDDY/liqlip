@@ -18,7 +18,8 @@ Liqlip does the main job of Wispr Flow on Windows for free: hold a key, talk, an
 | Account | Not needed | Needed |
 | Source code | Open, GPL-3.0 | Closed |
 | Text while you speak | Yes, with streaming models | Not compared |
-| AI clean-up | Optional, with your own Anthropic key | Built in |
+| AI clean-up | Optional, with your own key: Claude, OpenAI, Gemini, DeepSeek or OpenRouter | Built in |
+| Changing selected text by voice | Yes, with the same key | Not compared |
 | Clipboard history and screenshots | Built in | No |
 | Systems | Windows 10 and 11, macOS 14+ | Windows, Mac, Linux, iPhone, iPad, Android |
 
@@ -34,16 +35,16 @@ The free plan of Wispr Flow is real and may be enough for you. Two thousand word
 
 Wispr Flow says it plainly: "Transcription always occurs on the cloud." It has a privacy side to that, with SOC 2 and ISO 27001 certificates and a switch for model training, but the audio still leaves your computer.
 
-With Liqlip the audio stays in the memory of your PC. You can check: download a model, turn off Wi-Fi, and dictate.
+With Liqlip the audio stays in the memory of your PC. You can check: let the model download, turn off Wi-Fi, and dictate.
 
 ## Can a local model keep up?
 
-For everyday text, yes. The model Liqlip offers first is [TinyASR, a 39 MB download](page:tinyasr). In our test it got 6.4 % of words wrong in both Russian and English, and the text was ready 28 to 142 ms after the key was released. If you want fewer mistakes in English, download Parakeet Ultra in the app: 4.9 % in the same test, at 668 MB.
+For everyday text, yes. The model Liqlip starts with is [TinyASR, a 39 MB download](page:tinyasr). In our test it got 6.4 % of words wrong in both Russian and English, and the text was ready 28 to 142 ms after the key was released. If you want fewer mistakes in English, download Parakeet Ultra in the app: 4.9 % in the same test, at 668 MB.
 
 ## Where Wispr Flow is better
 
 - **Phones and Linux.** Wispr Flow runs nearly everywhere. Liqlip is for Windows, and its Mac version is brand new.
-- **Rewriting out of the box.** Its AI edits what you said without any setup. In Liqlip that part needs your own Anthropic key.
+- **Rewriting out of the box.** Its AI edits what you said without any setup. In Liqlip that part needs your own key for an AI service.
 - **Teams.** Shared workspaces, SSO and admin controls. Liqlip has none of it.
 
 If you need those, pay for Wispr Flow. If you want dictation on a Windows PC that costs nothing and stays private, take Liqlip.
@@ -56,7 +57,7 @@ Yes. There is no paid plan and no trial. The code is open under GPL-3.0.
 
 ### How do I switch from Wispr Flow to Liqlip?
 
-Install Liqlip, turn on dictation in the first-run steps and download TinyASR. The key is the right Alt; you can pick another one in Settings. Close Wispr Flow first if both use the same key.
+Install Liqlip and start talking: dictation is on, and TinyASR downloads by itself on the first launch. The key is the right Alt; you can pick another one in Settings. Close Wispr Flow first if both use the same key.
 
 ### Does Liqlip work in every app?
 
