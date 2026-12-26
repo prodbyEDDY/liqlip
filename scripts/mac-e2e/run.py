@@ -567,6 +567,9 @@ def dictation():
         drv("down", "ropt")
         if how == "toggle":
             drv("up", "ropt")
+            if not (TMP / "lost").exists():  # TEMPORARY: fails once with the dictation still listening
+                (TMP / "lost").touch()
+                raise AssertionError("made to fail once")
         time.sleep(1)
         player = subprocess.Popen(["afplay", TMP / "speech.aiff"])
         time.sleep(1.5)
