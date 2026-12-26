@@ -176,3 +176,33 @@ test("a late event of a session that ended does not open the overlay again (v1.2
   assert.equal(m.sessionChange({ id: 8 }, "select", { id: 7 }, 7), "ignore");
   assert.equal(m.sessionChange(null, "idle", { id: 8 }, 7), "new");
 });
+
+test("video (§21): a target only opens the frame stage, a commit is impossible, Record starts from there", () => {
+  const st = m.begin(session({ mode: "record", quick: true }));
+  assert.equal(m.startRecord(st), null, "nothing chosen yet");
+  for (const flip of [false, true]) assert.deepEqual([m.choose(st, R, flip).commit, m.choose(st, R, flip).state.stage], [null, "frame"], "never at once");
+  const ready = m.choose(st, R).state;
+  assert.equal(m.startCommit(ready, "done"), null);
+  const sent = m.startRecord(ready);
+  assert.deepEqual([sent.stage, m.commitFailed(sent).stage, m.commitFailed(sent).mode], ["committing", "frame", "record"], "a refusal keeps the frame");
+});
+
+test("video: the switch keeps the frame and does nothing in a text session or while committing", () => {
+  const framed = m.choose(m.begin(session()), R).state;
+  const v = m.switchMode(framed, true);
+  assert.deepEqual([v.mode, v.stage, v.frame], ["record", "frame", R]);
+  assert.equal(m.switchMode(v, false).mode, "region");
+  const text = m.begin(session({ mode: "text" }));
+  assert.equal(m.switchMode(text, true), text);
+  const busy = m.startCommit(framed, "done");
+  assert.equal(m.switchMode(busy, true), busy);
+});
+
+test("video: a window is followed only while the frame is still its own", () => {
+  const screen = { w: 1920, h: 1080 };
+  const full = { x: 0, y: 0, ...screen };
+  assert.deepEqual(m.recordTarget(R, { id: 5, rect: R }, screen), { target: "window", windowId: 5 });
+  assert.deepEqual(m.recordTarget({ ...R, w: 301 }, { id: 5, rect: R }, screen), { target: "area", windowId: 0 });
+  assert.deepEqual(m.recordTarget(full, { id: 5, rect: full }, screen), { target: "window", windowId: 5 }, "a maximised window stays a window");
+  assert.deepEqual(m.recordTarget(full, null, screen), { target: "screen", windowId: 0 });
+});

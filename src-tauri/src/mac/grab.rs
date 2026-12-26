@@ -117,7 +117,7 @@ fn frame(image: &CGImage, w: u32, h: u32) -> Option<Frame> {
 /// Windows of a monitor, topmost first, in its own pixels. Other apps' windows have no children
 /// to see from the outside.
 pub(crate) fn enumerate(m: &Monitor, _: Option<(i32, i32)>) -> Vec<WinRect> {
-    let clip = WinRect { x: 0, y: 0, w: m.width, h: m.height, children: Vec::new() };
+    let clip = WinRect { x: 0, y: 0, w: m.width, h: m.height, children: Vec::new(), id: 0 };
     app::windows()
         .iter()
         .filter(|w| w.pid != app::me() && app::is_ordinary(w))

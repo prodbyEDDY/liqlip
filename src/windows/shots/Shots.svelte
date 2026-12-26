@@ -21,6 +21,7 @@
     clipOcr,
     clipsDelete,
     ocrStatus,
+    recordFile,
     settingsGet,
     settingsOpen,
     shotCapture,
@@ -84,6 +85,11 @@
     shotReveal,
     shotTempCopy,
     shotTempSaveAs,
+    recordFile: async (id, action) => {
+      const out = await recordFile(id, action);
+      if (action === "open" || out === "dropped") learn();
+      return out;
+    },
     shotsHudLayout,
     shotsHudHide,
     settingsOpen,
@@ -119,9 +125,9 @@
   }
 
   // ── mock buttons (browser only) ────────────────────────────────────────────
-  let devNext: "failed" | "temp" | null = null;
+  let devNext: "failed" | "temp" | "video" | null = null;
   let devSeq = 0;
-  function devAdd(kind: "plain" | "failed" | "temp"): void {
+  function devAdd(kind: "plain" | "failed" | "temp" | "video"): void {
     devNext = kind === "plain" ? null : kind;
     void shotCapture("screen").catch((e) => console.error("[shots] mock shot_capture", e));
   }
@@ -132,6 +138,10 @@
     // offers Save, not Show in folder
     if (kind === "failed") return { ...p, clip: p.clip && { ...p.clip, meta: { ...p.clip.meta, shot: p.clip.meta.shot && { ...p.clip.meta.shot, savedPath: null } } }, savedPath: null, error: "save_failed" };
     if (kind === "temp") return { ...p, clip: null, savedPath: null, tempPath: `C:\\Users\\me\\AppData\\Local\\Temp\\Liqlip\\shots\\mock-${++devSeq}.png` };
+    if (kind === "video") {
+      const id = ++devSeq;
+      return { ...p, clip: null, tempPath: `C:\\Users\\me\\AppData\\Local\\Temp\\Liqlip\\shots\\mock-${id}.png`, video: { id, path: "C:\\Users\\me\\Pictures\\Liqlip\\Liqlip.mp4", durationMs: 42_000, width: 1920, height: 1080 } };
+    }
     return p;
   }
 
@@ -214,6 +224,7 @@
     <button type="button" onclick={() => devAdd("plain")}>{t("shots.dev.add")}</button>
     <button type="button" onclick={() => devAdd("failed")}>{t("shots.dev.addFailed")}</button>
     <button type="button" onclick={() => devAdd("temp")}>{t("shots.dev.addTemp")}</button>
+    <button type="button" onclick={() => devAdd("video")}>{t("shots.dev.addVideo")}</button>
   </div>
 {/if}
 

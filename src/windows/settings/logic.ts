@@ -171,8 +171,8 @@ export function exeStem(exe: string): string {
 export type HotkeyAction = keyof HotkeySettings;
 /** The clipboard group of the Keys section. */
 export const HOTKEY_ACTIONS: readonly HotkeyAction[] = ["summon", "pastePlain", "stackNext", "pauseToggle", "ignoreNext"];
-/** The "Screenshots" group (SPEC §9.1, ARCHITECTURE §18.11 slot order). */
-export const SHOT_HOTKEY_ACTIONS: readonly HotkeyAction[] = ["shotRegion", "shotScreen", "shotWindow", "shotRepeat", "shotText"];
+/** The "Screenshots" group (SPEC §9.1, ARCHITECTURE §18.11 slot order). Screen recording is for Windows only so far. */
+export const SHOT_HOTKEY_ACTIONS: readonly HotkeyAction[] = ["shotRegion", "shotScreen", "shotWindow", "shotRepeat", "shotText", ...(isMac ? [] : ["shotRecord" as const])];
 /** Every slot the engine registers — a chord may be used by one of them only. */
 export const ALL_HOTKEY_ACTIONS: readonly HotkeyAction[] = [...HOTKEY_ACTIONS, ...SHOT_HOTKEY_ACTIONS, "dictationLast"];
 
@@ -185,7 +185,7 @@ export function hotkeyLabelKey(action: HotkeyAction): TranslationKey {
 }
 
 /** Actions whose name alone does not tell what happens. */
-const EXPLAINED: readonly HotkeyAction[] = ["pastePlain", "stackNext", "pauseToggle", "shotRegion", "shotScreen", "shotText", "dictationLast"];
+const EXPLAINED: readonly HotkeyAction[] = ["pastePlain", "stackNext", "pauseToggle", "shotRegion", "shotScreen", "shotText", "shotRecord", "dictationLast"];
 
 /** i18n key of an action's one-line explanation, where it needs one. */
 export function hotkeyDescKey(action: HotkeyAction): TranslationKey | null {
@@ -206,6 +206,7 @@ export const HOTKEY_DEFAULTS: Readonly<HotkeySettings> = {
   shotWindow: "",
   shotRepeat: "",
   shotText: "",
+  shotRecord: isMac ? "" : "Shift + PrtSc",
   dictationLast: "Alt + Shift + Z",
   pastePlain: "",
 };
@@ -264,6 +265,7 @@ const HOTKEY_SUGGESTIONS: Readonly<Record<HotkeyAction, readonly string[]>> = {
   shotWindow: [],
   shotRepeat: [],
   shotText: [],
+  shotRecord: isMac ? [] : ["Ctrl + Shift + PrtSc", "Alt + Shift + R"],
   dictationLast: ["Ctrl + Alt + Shift + Z", "Alt + Shift + X", "Ctrl + Alt + D"],
   pastePlain: [],
 };

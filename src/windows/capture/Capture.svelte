@@ -21,8 +21,11 @@
   //     An area being drawn and an edge being dragged catch on visible window borders (magnet.ts).
   //   committing — `shot_commit` with the framed body (§18.4); an error keeps the overlay.
   //
+  // Video (§21): the bar at the top (`ModeBar`, V) switches to it; a click takes a whole window, the frame
+  // stage has no editor but the sound switches and "Record" (`RecordPanel`, Enter) — `record_start`.
+  //
   // Text sessions (OCR) stop after stage 1; "capture on release" (`session.quick`) skips stage 2.
-  // Browser preview on the mock: /capture.html (?mock-shot=text, ?mock-shot-quick=1, ?mock-scale=1.5).
+  // Browser preview on the mock: /capture.html (?mock-shot=text|record, ?mock-shot-quick=1, ?mock-scale=1.5).
   import { onMount, untrack } from "svelte";
   import { quintOut } from "svelte/easing";
   import { Tween } from "svelte/motion";
@@ -30,10 +33,11 @@
   import { refuseDrop } from "$lib/dropGuard";
   import { t } from "$lib/i18n/index.svelte";
   import { duration, motionDuration } from "$lib/motion";
-  import { ocrStatus, settingsGet, shotCancel, shotCommit, shotSession, shotStage, textCopy } from "$lib/ipc/commands";
-  import { errorMessage } from "$lib/ipc/errors";
+  import { isMac } from "$lib/platform";
+  import { ocrStatus, recordStart, settingsGet, shotCancel, shotCommit, shotSession, shotStage, textCopy } from "$lib/ipc/commands";
+  import { errorCode, errorMessage } from "$lib/ipc/errors";
   import { onShotEnd, onShotSession } from "$lib/ipc/events";
-  import type { AnnotDoc, Rect, ShotAction, ShotSession, ShotStage, Size } from "$lib/ipc/types";
+  import type { AnnotDoc, RecordTarget, Rect, ShotAction, ShotSession, ShotStage, Size } from "$lib/ipc/types";
   // The ONE place the overlay imports the editor (W6-C, ARCHITECTURE §18.6).
   import {
     Cheatsheet,
@@ -47,7 +51,7 @@
     type EditorState,
   } from "$lib/editor";
   import { targetAt } from "./captureTargets";
-  import { dockPanel, hintSide } from "./dock";
+  import { dockPanel, hintSide, overlaps } from "./dock";
   import {
     arrowDelta,
     clamp,
@@ -73,12 +77,14 @@
   } from "./geometry";
   import { magnet, magnetHandle, MAGNET, type Caught, type Edge } from "./magnet";
   import { hexOf, LOUPE_DEFAULT_ZOOM, zoomBy } from "./loupe";
-  import { begin, choose, COMMIT_TIMEOUT_MS, CONFIRM_MS, commitFailed, commitHeader, commitTimedOut, escapeLadder, IDLE, reportedStage, reselect, sessionChange, startCommit, type HostState } from "./machine";
+  import { begin, choose, COMMIT_TIMEOUT_MS, CONFIRM_MS, commitFailed, commitHeader, commitTimedOut, escapeLadder, IDLE, recordTarget, reportedStage, reselect, sessionChange, startCommit, startRecord, switchMode, type HostState } from "./machine";
   import FrameChrome from "./FrameChrome.svelte";
   import HintBar from "./HintBar.svelte";
+  import ModeBar from "./ModeBar.svelte";
   import Loupe from "./Loupe.svelte";
   import Notice, { type NoticeData } from "./Notice.svelte";
   import Panel, { type PanelAction } from "./Panel.svelte";
+  import RecordPanel from "./RecordPanel.svelte";
   import Shade from "./Shade.svelte";
 
   /** Dim around the target: stage 1 (SPEC §9.2 "~20 %") and around the stage-2 frame. */
@@ -91,6 +97,8 @@
   const WHEEL_NOTCH = 80;
   /** A tooltip row needs this much room below / above the panel (view px). */
   const TIP_ROOM = 44;
+  /** The place of the bar of the modes (`ModeBar`), centred at the top. */
+  const MODE_BAR = { w: 460, h: 80 };
 
   // ── session ──
   let session = $state.raw<ShotSession | null>(null);
@@ -102,6 +110,16 @@
   let ocrOff = $state(false);
   /** What Done does (Settings → "After the shot"), for its tooltip. */
   let doneHint = $state(t("capture.v12.done.plain"));
+  // ── video (§21) ──
+  const video = $derived(host.mode === "record");
+  /** What a click or a drag means while choosing; a drag is an area also with "window". */
+  let aim = $state<RecordTarget>("window");
+  /** The window that was picked and its place then. */
+  let pickedWindow = $state.raw<{ id: number; rect: Rect } | null>(null);
+  let mic = $state(false);
+  let sound = $state(true);
+  let overBar = $state(false);
+
   /** The last session that ended: its late events are ignored. */
   let ended = 0;
   let magnifier = $state(true);
@@ -188,10 +206,10 @@
 
   /** The window under the cursor (Alt — the outer window); the desktop — the whole monitor. */
   function targetRect(p: Point): Rect {
-    const w = session ? targetAt(session.windows, p.x, p.y, altHeld) : null;
+    const w = session ? targetAt(session.windows, p.x, p.y, altHeld || video) : null;
     return w ? { x: w.x, y: w.y, w: w.w, h: w.h } : fullRect(frameSize);
   }
-  const hover = $derived(selecting && cursor && !drawing ? targetRect(cursor) : null);
+  const hover = $derived(selecting && cursor && !drawing && !overBar && !(video && aim === "area") ? targetRect(cursor) : null);
 
   // The highlight glides from window to window instead of jumping; from the keyboard, on the first
   // window and once something is chosen or drawn it is where it belongs at once.
@@ -212,6 +230,8 @@
 
   const docked = $derived(frameView && panelW ? dockPanel(frameView, { w: panelW, h: panelH }, view) : { x: 0, y: 0, side: "below" as const });
   const panelRect = $derived(panelW ? { x: docked.x, y: docked.y, w: panelW, h: panelH } : null);
+  const modeBar = $derived(!isMac && host.mode !== "text" && (selecting || video));
+  const modeBarAway = $derived(busy || !!drawing || gesture !== null || (inFrame && !!panelRect && overlaps(panelRect, { x: (vw - MODE_BAR.w) / 2, y: 0, ...MODE_BAR })));
   const anyGesture = $derived(gesture !== null || editorGesture);
   /** Dragging a handle, the panel trails the edge under the magnifier: it steps back too. */
   const panelGhost = $derived(gesture?.kind === "resize" || (anyGesture && !!at && !!panelRect && contains(panelRect, at)));
@@ -224,7 +244,7 @@
 
   const sizeText = (r: Rect) => `${r.w} × ${r.h}`;
   /** Precision matters while an area is picked or an edge is dragged (also in stage 2). */
-  const loupeOn = $derived(magnifier && !!bitmap && !!cursor && !!at && !busy && (selecting || gesture?.kind === "region" || gesture?.kind === "resize"));
+  const loupeOn = $derived(magnifier && !overBar && !!bitmap && !!cursor && !!at && !busy && ((selecting && !(video && aim === "window" && !drawing)) || gesture?.kind === "region" || gesture?.kind === "resize"));
   const loupePixel = $derived.by((): Point | null => {
     if (!cursor) return null;
     const tip = drawnTo?.point ?? cursor;
@@ -324,6 +344,8 @@
     ended = Math.max(ended, host.sessionId ?? 0);
     resetInput();
     host = IDLE;
+    pickedWindow = null;
+    overBar = false;
     session = null;
     dropBitmap();
     editorDoc = null;
@@ -345,11 +367,17 @@
       editorState = createEditorState();
       editor = undefined;
       ocrOff = false;
+      aim = "window";
+      pickedWindow = null;
       void ocrStatus()
         .then((st) => (ocrOff = !st.available))
         .catch(() => (ocrOff = false));
       void settingsGet()
-        .then(({ screenshot: { copy, save } }) => (doneHint = t(`capture.v12.done.${copy && save ? "copySave" : copy ? "copy" : save ? "save" : "plain"}`)))
+        .then(({ screenshot: { copy, save, recordMic, recordSound } }) => {
+          doneHint = t(`capture.v12.done.${copy && save ? "copySave" : copy ? "copy" : save ? "save" : "plain"}`);
+          mic = recordMic;
+          sound = recordSound;
+        })
         .catch((e) => console.warn("[capture] settings_get", e));
     }
     if (frameChanged) dropBitmap();
@@ -404,8 +432,9 @@
   // ── choosing, committing, closing ──
 
   /** A target was chosen (window, area, monitor, last area; a new area in stage 2). */
-  function pick(rect: Rect | null, flip = false): void {
+  function pick(rect: Rect | null, flip = false, windowId = 0): void {
     const r = rect && snapRect(rect, frameSize);
+    pickedWindow = r && windowId ? { id: windowId, rect: r } : null;
     gesture = null;
     kbAnchor = null;
     if (!r || host.sessionId === null) return;
@@ -414,10 +443,38 @@
     if (action) void commit(action);
   }
 
+  /** The target at a point: a click or Enter. Choosing an area to record, only a drag counts. */
+  function pickAt(p: Point, flip = false): void {
+    if (video && aim === "area") return;
+    pick(targetRect(p), flip, (video && session && targetAt(session.windows, p.x, p.y, true)?.id) || 0);
+  }
+
+  function setVideo(on: boolean): void {
+    if (gesture || kbAnchor || isMac) return;
+    host = switchMode(host, on);
+    editorGesture = false;
+    sizing = false;
+  }
+
+  /** Screen / window / area: the screen is chosen at once, the others are picked next. */
+  function setTarget(next: RecordTarget): void {
+    if (busy) return;
+    aim = next;
+    sizing = false;
+    if (next === "screen") pick(fullRect(frameSize));
+    else host = reselect(host);
+  }
+
+  /** Back to choosing. The screen has nothing to choose, so it gives way to the window. */
+  function reaim(): void {
+    host = reselect(host);
+    if (aim === "screen") aim = "window";
+  }
+
   /** Ctrl+C / Ctrl+S in stage 1: the highlighted target, without stage 2. */
   function take(action: ShotAction): void {
     const r = snapRect(drawing ?? targetRect(cursor ?? center), frameSize);
-    if (!r || host.stage !== "select" || host.mode === "text") return;
+    if (!r || host.stage !== "select" || host.mode !== "region") return;
     gesture = null;
     kbAnchor = null;
     host = { ...host, frame: r };
@@ -483,6 +540,36 @@
     }
   }
 
+  /** "Record": Rust closes the overlay and counts down. */
+  async function record(): Promise<void> {
+    const next = startRecord(host);
+    if (!next?.frame) return;
+    const id = next.sessionId!;
+    const mine = ++attempt;
+    host = next;
+    gesture = null;
+    sizing = false;
+    clearNotice();
+    const timer = setTimeout(() => {
+      if (attempt !== mine || host.sessionId !== id) return;
+      attempt++;
+      host = commitTimedOut(host, id);
+      showError(t("capture.video.failed"));
+    }, COMMIT_TIMEOUT_MS);
+    try {
+      await recordStart({ sessionId: id, rect: next.frame, ...recordTarget(next.frame, pickedWindow, frameSize), mic, sound });
+      if (host.sessionId === id) toIdle();
+    } catch (e) {
+      console.error("[capture] record_start failed", e);
+      if (attempt !== mine || host.sessionId !== id) return;
+      host = commitFailed(host);
+      showError(errorCode(e) === "busy" ? t("capture.video.running") : `${t("capture.video.failed")} ${errorMessage(e)}`);
+    } finally {
+      clearTimeout(timer);
+      if (attempt === mine) attempt++;
+    }
+  }
+
   async function cancelSession(): Promise<void> {
     const id = host.sessionId;
     if (id === null || busy) return;
@@ -520,7 +607,7 @@
       now,
     });
     if (out === "gesture") cancelGesture();
-    else if (out === "reselect") host = reselect(host);
+    else if (out === "reselect") reaim();
     else if (out === "arm") armClose(now);
     else if (out === "cancel") void cancelSession();
   }
@@ -685,7 +772,7 @@
     if (root?.hasPointerCapture(e.pointerId)) root.releasePointerCapture(e.pointerId);
     if (g.kind === "press") {
       gesture = null;
-      if (host.stage === "select") pick(targetRect(cursor ?? g.anchor), ctrlHeld); // a click: the window under it
+      if (host.stage === "select") pickAt(cursor ?? g.anchor, ctrlHeld); // a click: the window under it
     } else if (g.kind === "region") {
       pick(regionFrom(g.anchor, drawnTo?.point ?? cursor ?? g.last, { square: shiftHeld, fromCenter: altHeld }, frameSize), ctrlHeld);
     } else {
@@ -757,7 +844,8 @@
   function keyboardEnter(): void {
     const c = cursor ?? center;
     const r = kbAnchor && regionFrom(kbAnchor, c, { square: false, fromCenter: false }, frameSize);
-    pick(r && r.w >= 1 && r.h >= 1 ? r : targetRect(c));
+    if (r && r.w >= 1 && r.h >= 1) pick(r);
+    else pickAt(c);
   }
 
   /** Space without a mouse drag: drops the area's first corner at the cursor. */
@@ -809,6 +897,9 @@
       case "KeyM":
         magnifier = !magnifier;
         return true;
+      case "KeyV":
+        if (host.mode !== "text") setVideo(!video);
+        return true;
       default:
         return false;
     }
@@ -821,7 +912,7 @@
       else if (e.code === "Space") spaceHeld = true;
       return true;
     }
-    if (editor?.handleKey(e)) return true; // the editor first (§18.7)
+    if (!video && editor?.handleKey(e)) return true; // the editor first (§18.7)
     if (e.code === "Escape") {
       escape();
       return true;
@@ -831,11 +922,22 @@
     let action: ShotAction | null = null;
     if ((e.code === "Enter" || e.code === "NumpadEnter") && !ctrl && !e.altKey && !e.shiftKey) {
       if (e.target instanceof HTMLButtonElement) return false; // a keyboard-focused button: Enter presses it
+      if (video) {
+        void record();
+        return true;
+      }
       action = "done";
     } else if (ctrl && !e.altKey) {
       if (e.code === "KeyC" && !e.shiftKey) action = "copy";
       else if (e.code === "KeyS") action = e.shiftKey ? "save_as" : "save";
       else if (e.code === "KeyP" && !e.shiftKey) action = "pin";
+    }
+    if (video) {
+      if (action) return true;
+      if (e.code === "KeyV" && !ctrl && !e.altKey && !e.shiftKey) {
+        setVideo(false);
+        return true;
+      }
     }
     if (action) {
       void commit(action);
@@ -930,7 +1032,7 @@
     <!-- keyed: on another monitor the old picture must go at once, not when the new one has loaded -->
     {#key session.monitor.frameUrl}<img class="frame" crossorigin="anonymous" src={session.monitor.frameUrl} alt="" draggable="false" onload={onFrameLoad} onerror={onFrameError} />{/key}
 
-    {#if inFrame && bitmap && editorState && editorDoc}
+    {#if inFrame && !video && bitmap && editorState && editorDoc}
       {#key host.sessionId}
         <div class="editor-host" onpointerdowncapture={onEditorDown} role="presentation">
           <Editor bind:this={editor} state={editorState} base={bitmap} doc={editorDoc} mode="overlay" clip={host.frame} onintent={onIntent} />
@@ -953,6 +1055,16 @@
       <div class="surface" class:surface--busy={busy} onpointerdown={onSelectDown} role="presentation"></div>
     {/if}
 
+    {#if inFrame && video && frameView}
+      <div
+        class="grab"
+        style="left:{frameView.x}px; top:{frameView.y}px; width:{frameView.w}px; height:{frameView.h}px"
+        title={t("capture.video.move")}
+        onpointerdown={(e) => onMove(e, false)}
+        role="presentation"
+      ></div>
+    {/if}
+
     {#each guides as g (g.vertical)}
       <div class="guide" class:guide--v={g.vertical} style="left:{g.x}px; top:{g.y}px; {g.vertical ? 'height' : 'width'}:{g.len}px" aria-hidden="true"></div>
     {/each}
@@ -968,32 +1080,40 @@
     {/if}
 
     {#if selecting && !busy}
-      <HintBar mode={kbAnchor ? "keyboard" : drawing ? "draw" : "pick"} text={host.mode === "text"} last={!!session.lastRegion} quick={host.quick} side={hintSide(at, drawingView, view)} />
+      <HintBar mode={kbAnchor ? "keyboard" : drawing ? "draw" : "pick"} text={host.mode === "text"} video={video ? (aim === "area" ? "area" : "window") : null} low={modeBar} last={!!session.lastRegion} quick={host.quick} side={hintSide(at, drawingView, view)} />
     {/if}
 
     {#if inFrame && frameView && !drawing}
       <FrameChrome frame={frameView} {view} size={session.dimensions && host.frame ? sizeText(host.frame) : null} {sizing} rect={host.frame!} bounds={frameSize} avoid={panelRect} {busy} gesture={anyGesture} onhandle={onHandle} onchip={(e) => onMove(e, true)} onsize={(r) => (host = { ...host, frame: r })} onsizeclose={() => (sizing = false)} />
-      <Panel
-        editor={bitmap ? editorState : null}
-        x={docked.x}
-        y={docked.y}
-        {tips}
-        ghost={panelGhost}
-        passthrough={anyGesture}
-        {busy}
-        {ocrOff}
-        {doneHint}
-        measuring={!panelW}
-        bind:width={panelW}
-        bind:height={panelH}
-        onaction={onPanelAction}
-      />
+      {#if video}
+        <RecordPanel x={docked.x} y={docked.y} ghost={panelGhost} passthrough={anyGesture} {busy} bind:mic bind:sound bind:width={panelW} bind:height={panelH} onstart={() => void record()} oncancel={() => void cancelSession()} />
+      {:else}
+        <Panel
+          editor={bitmap ? editorState : null}
+          x={docked.x}
+          y={docked.y}
+          {tips}
+          ghost={panelGhost}
+          passthrough={anyGesture}
+          {busy}
+          {ocrOff}
+          {doneHint}
+          measuring={!panelW}
+          bind:width={panelW}
+          bind:height={panelH}
+          onaction={onPanelAction}
+        />
+      {/if}
     {/if}
 
-    {#if inFrame && editorState?.cheatsheet}<Cheatsheet state={editorState} />{/if}
+    {#if modeBar}
+      <ModeBar {video} target={inFrame && host.frame ? recordTarget(host.frame, pickedWindow, frameSize).target : aim} hidden={modeBarAway} bind:over={overBar} onmode={setVideo} ontarget={setTarget} />
+    {/if}
+
+    {#if inFrame && !video && editorState?.cheatsheet}<Cheatsheet state={editorState} />{/if}
 
     {#if notice}
-      <Notice {notice} onclose={clearNotice} onconfirm={() => void cancelSession()} />
+      <Notice {notice} low={modeBar && !modeBarAway} onclose={clearNotice} onconfirm={() => void cancelSession()} />
     {/if}
   </div>
 {/if}
@@ -1031,6 +1151,12 @@
     inset: 0;
     z-index: 4;
     cursor: crosshair;
+    touch-action: none;
+  }
+  .grab {
+    position: fixed;
+    z-index: 1;
+    cursor: move;
     touch-action: none;
   }
   .surface--busy {

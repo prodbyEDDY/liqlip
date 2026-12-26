@@ -476,7 +476,7 @@ mod tests {
     }
 
     fn added(n: i64) -> ShotAdded {
-        ShotAdded { clip: None, saved_path: None, temp_path: Some(format!("C:\\t\\{n}.png")), monitor: "M".into(), error: None }
+        ShotAdded { clip: None, saved_path: None, temp_path: Some(format!("C:\\t\\{n}.png")), monitor: "M".into(), error: None, video: None }
     }
 
     #[test]

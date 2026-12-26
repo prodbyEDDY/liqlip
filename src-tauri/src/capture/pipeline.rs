@@ -453,6 +453,12 @@ fn build_image(
     })
 }
 
+/// One file as if it had been copied (`super::store_file`).
+pub fn file_record(path: &str, cfg: &CaptureConfig, source: Option<SourceApp>, copied_at: i64) -> Result<NewClip, SkipReason> {
+    // 1 = DROPEFFECT_COPY.
+    build_files(RawFiles { paths: vec![path.to_string()], total: 1, drop_effect: 1 }, cfg, source, copied_at)
+}
+
 fn build_files(
     files: RawFiles,
     cfg: &CaptureConfig,

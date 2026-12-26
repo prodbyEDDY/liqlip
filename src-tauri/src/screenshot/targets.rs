@@ -43,7 +43,7 @@ pub(crate) fn local_region(rc: Ltrb, clip: &WinRect, ox: i32, oy: i32) -> Option
     let y = (rc.1 - oy).max(clip.y);
     let right = (rc.2 - ox).min(clip.x + clip.w);
     let bottom = (rc.3 - oy).min(clip.y + clip.h);
-    (right - x > MIN_SIDE && bottom - y > MIN_SIDE).then(|| WinRect { x, y, w: right - x, h: bottom - y, children: Vec::new() })
+    (right - x > MIN_SIDE && bottom - y > MIN_SIDE).then(|| WinRect { x, y, w: right - x, h: bottom - y, children: Vec::new(), id: 0 })
 }
 
 /// One visible child window as `EnumChildWindows` reported it.
@@ -197,7 +197,7 @@ mod win {
         }
         let Some(bounds) = super::super::grab::window_bounds(h.0 as isize) else { return BOOL(1) };
         if let Some(region) = local_region(bounds, &ctx.clip, ctx.ox, ctx.oy) {
-            ctx.rects.push(region);
+            ctx.rects.push(WinRect { id: h.0 as i64, ..region });
             ctx.handles.push(h);
         }
         BOOL(1)
@@ -244,7 +244,7 @@ mod win {
     /// the child budget.
     pub fn enumerate(m: &Monitor, cursor: Option<(i32, i32)>) -> Vec<WinRect> {
         let mut ctx = Tops {
-            clip: WinRect { x: 0, y: 0, w: m.width, h: m.height, children: Vec::new() },
+            clip: WinRect { x: 0, y: 0, w: m.width, h: m.height, children: Vec::new(), id: 0 },
             ox: m.x,
             oy: m.y,
             // SAFETY: no arguments.
@@ -283,7 +283,7 @@ mod tests {
     use super::*;
 
     fn wr(x: i32, y: i32, w: i32, h: i32) -> WinRect {
-        WinRect { x, y, w, h, children: Vec::new() }
+        WinRect { x, y, w, h, children: Vec::new(), id: 0 }
     }
 
     fn node(handle: isize, parent: isize, rect: Ltrb) -> Node {

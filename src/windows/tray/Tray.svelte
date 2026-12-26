@@ -13,14 +13,14 @@
   import { refuseDrop } from "$lib/dropGuard";
   import type { IconName } from "$lib/icons";
   import { getLocale, t } from "$lib/i18n/index.svelte";
-  import { captureStatus, clipCopy, clipsList, settingsGet, settingsOpen, trayAction, trayClose, trayShow, trayState } from "$lib/ipc/commands";
+  import { captureStatus, clipCopy, clipsList, recordState, settingsGet, settingsOpen, trayAction, trayClose, trayShow, trayState } from "$lib/ipc/commands";
   import { onTrayOpen } from "$lib/ipc/events";
   import { isImageKind, type Clip, type Settings, type TrayMenu } from "$lib/ipc/types";
   import { colorValue } from "../picker/format";
   import { baseName } from "../picker/preview";
   import { triggerParts } from "../settings/dictation/logic";
   import { comboLabel } from "../settings/logic";
-  import { DELAYS, DELETES, DICTATE, HISTORY, LAST, PAUSES, QUIT, RESUME, SCREEN, SETTINGS, SHOT, SHOTS, SKIP, STACK, TEXT, type Item } from "./items";
+  import { DELAYS, DELETES, DICTATE, HISTORY, LAST, PAUSES, QUIT, RECORD, RESUME, SCREEN, SETTINGS, SHOT, SHOTS, SKIP, STACK, TEXT, type Item } from "./items";
 
   /** The word "Copied" is read, then the menu goes. */
   const READ_MS = 650;
@@ -28,6 +28,7 @@
   let menu = $state.raw<TrayMenu | null>(null);
   let clips = $state.raw<Clip[]>([]);
   let settings = $state.raw<Settings | null>(null);
+  let filming = $state(false);
   let view = $state<"copies" | "more" | "pause">("copies");
   let shown = $state(false);
   let copied = $state(0);
@@ -49,9 +50,9 @@
     [view, copied, failed] = ["copies", 0, false];
     const none = { text: "", exclude: [], filter: {}, cursor: null, limit: 3 };
     // A part that fails leaves its place empty; the menu still opens.
-    const [m, page, s] = await Promise.all([trayState().catch(() => null), clipsList(none).catch(() => null), settingsGet().catch(() => null)]);
+    const [m, page, s, rec] = await Promise.all([trayState().catch(() => null), clipsList(none).catch(() => null), settingsGet().catch(() => null), recordState().catch(() => null)]);
     if (mine !== opening) return;
-    [menu, clips, settings] = [m, page?.items ?? [], s];
+    [menu, clips, settings, filming] = [m, page?.items ?? [], s, rec !== null && rec.phase !== "idle"];
     await tick();
     await trayShow().catch((e) => console.error("[tray] show", e));
     if (mine !== opening) return;
@@ -136,6 +137,7 @@
     <div class="menu" class:menu--down={!menu.up} class:menu--shown={shown} style:--origin="{menu.originX - 24}px" role="dialog" aria-label={t("tray.label")} tabindex="-1" bind:this={root}>
       {#if view === "more"}
         <div class="panel panel--list squircle">
+          {@render pick(RECORD, "row", t(filming ? "tray.recordStop" : "tray.record"))}
           {#if menu.stack > 0}{@render pick(STACK, "row", t("tray.stack", { n: menu.stack }))}{/if}
           {#if menu.dictation !== null}{@render pick(LAST, "row")}{/if}
           {#each SHOTS as item (item.id)}{@render pick(item, "row")}{/each}

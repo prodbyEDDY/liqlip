@@ -37,6 +37,9 @@ import type {
   RunningApp,
   Settings,
   SettingsResult,
+  RecordFileAction,
+  RecordRequest,
+  RecordState,
   ShotAdded,
   ShotCommit,
   ShotCommitResult,
@@ -483,6 +486,28 @@ export const shotsHudLayout = (height: number): Promise<void> =>
 /** `shots_hud_hide` — The QAO stack is empty: hide its window. */
 export const shotsHudHide = (): Promise<void> =>
   call<void>("shots_hud_hide");
+
+// ── screen recording (§21) ──
+
+/** `record_start` — Close the overlay and record what it chose, after a countdown. */
+export const recordStart = (req: RecordRequest): Promise<void> =>
+  call<void>("record_start", { req });
+
+/** `record_state` — The recording that runs (`idle` — none); the bar asks on load. */
+export const recordState = (): Promise<RecordState> =>
+  call<RecordState>("record_state");
+
+/** `record_pause` — Pause, or go on. */
+export const recordPause = (on: boolean): Promise<void> =>
+  call<void>("record_pause", { on });
+
+/** `record_stop` — End the recording; in the countdown — call it off. */
+export const recordStop = (): Promise<void> =>
+  call<void>("record_stop");
+
+/** `record_file` — A button of the card of recording `id`; an outcome for `drag` only. */
+export const recordFile = (id: number, action: RecordFileAction): Promise<DragOutcome | null> =>
+  call<DragOutcome | null>("record_file", { id, action });
 
 /** `shot_status` — PrtSc vs the Snipping Tool + screenshot hotkey errors. */
 export const shotStatus = (): Promise<ShotStatus> =>
