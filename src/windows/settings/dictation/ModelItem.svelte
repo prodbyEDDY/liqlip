@@ -98,7 +98,7 @@
     display: flex;
     flex-direction: column;
     gap: 8px;
-    padding: 9px 8px 10px 12px;
+    padding: 10px 10px 10px 14px;
     border-radius: var(--r-tile-in);
     list-style: none;
   }

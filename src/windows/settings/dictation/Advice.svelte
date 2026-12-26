@@ -70,7 +70,7 @@
     display: flex;
     flex-direction: column;
     gap: 4px;
-    padding: 20px;
+    padding: 22px;
     border-radius: var(--r-tile);
     background: var(--color-tile);
   }

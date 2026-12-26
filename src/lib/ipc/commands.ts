@@ -64,6 +64,7 @@ import type {
   SttEngineStatus,
   SttModel,
   Transcript,
+  TrayMenu,
   UpdateInfo,
 } from "./types";
 
@@ -95,6 +96,9 @@ export const appInfo = (): Promise<AppMeta> => call<AppMeta>("app_info");
 
 /** `open_path` — Open the data, log or screenshot folder in Explorer. */
 export const openPath = (which: PathKind): Promise<void> => call<void>("open_path", { which });
+
+/** `open_channel` — The developer's Telegram channel in the browser. */
+export const openChannel = (): Promise<void> => call<void>("open_channel");
 
 /** `pick_exe` — Native "choose an .exe" dialog; `null` = cancelled. */
 export const pickExe = (): Promise<string | null> => call<string | null>("pick_exe");
@@ -611,3 +615,17 @@ export const transcribeRetry = (id: number): Promise<void> =>
 /** `transcribe_remove` — Forget a file; one at work stops. */
 export const transcribeRemove = (id: number): Promise<void> =>
   call<void>("transcribe_remove", { id });
+
+// ── the tray menu of Windows ────────────────────────────────────────
+
+/** `tray_state` — What the menu shows now. */
+export const trayState = (): Promise<TrayMenu> => call<TrayMenu>("tray_state");
+
+/** `tray_show` — The menu is drawn: show its window. */
+export const trayShow = (): Promise<void> => call<void>("tray_show");
+
+/** `tray_action` — One item by its id (`src/windows/tray/items.ts`); the new state. */
+export const trayAction = (id: string): Promise<TrayMenu> => call<TrayMenu>("tray_action", { id });
+
+/** `tray_close` — Hide the menu. */
+export const trayClose = (): Promise<void> => call<void>("tray_close");

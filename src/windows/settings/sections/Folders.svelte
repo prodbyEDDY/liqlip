@@ -310,7 +310,7 @@
     align-items: center;
     gap: 10px;
     min-height: 44px;
-    padding: 6px 12px;
+    padding: 6px 14px;
     border-radius: var(--r-tile-in);
   }
   .tile--msg {

@@ -52,7 +52,7 @@
 
 <style>
   .more {
-    margin: 16px 16px 0;
+    margin: 16px 22px 0;
     color: var(--color-ink-3);
     font-size: var(--text-secondary);
     line-height: var(--text-secondary--line-height);

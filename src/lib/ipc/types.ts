@@ -971,6 +971,19 @@ export interface ApiKeyStatus {
 
 // ── transcribing files (docs/transcribe.md) ─────────────────────────────────
 
+/** `tray_state` / `tray_action` result: what the tray menu of Windows shows. */
+export interface TrayMenu {
+  /** the menu stands on its bottom edge (the taskbar is below it) */
+  up: boolean;
+  /** the icon, logical px from the left edge of the window */
+  originX: number;
+  status: CaptureStatus;
+  /** items in the paste stack */
+  stack: number;
+  /** `null` = dictation is off; else "the microphone is on" */
+  dictation: boolean | null;
+}
+
 export type TranscriptState = "queued" | "running" | "done" | "error";
 
 /** Why a file has no text, or not all of it. `damaged` with `state: "done"` — the file broke off, the text up to there is kept. */

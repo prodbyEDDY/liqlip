@@ -1,17 +1,12 @@
 <script lang="ts">
-  // About Liqlip: the mark, version, what goes to the network, updates, the log folder and the licenses — Liqlip's own and the third-party list (W2-D `public/licenses/`), shown inside
+  // About Liqlip (the mark and the version are the head of the page, `home/Mini`): what goes to the network, updates, the log folder and the licenses — Liqlip's own and the third-party list (W2-D `public/licenses/`), shown inside
   // the window on demand (Tauri doesn't open target="_blank" links).
   import Button from "$lib/components/Button.svelte";
-  import Ico from "$lib/components/Ico.svelte";
-  import Skeleton from "$lib/components/Skeleton.svelte";
-  import { appInfo } from "$lib/ipc/commands";
-  import type { AppMeta } from "$lib/ipc/types";
   import { t } from "$lib/i18n/index.svelte";
   import { openFolder } from "../ui.svelte";
   import Group from "../ui/Group.svelte";
   import LinkRow from "../ui/LinkRow.svelte";
   import Row from "../ui/Row.svelte";
-  import BrandMark from "../ui/BrandMark.svelte";
   import LicenseText from "../ui/LicenseText.svelte";
   import Updates from "./Updates.svelte";
 
@@ -23,40 +18,7 @@
   ] as const;
   let openLicense = $state<(typeof LICENSES)[number]["key"] | null>(null);
   const licId = $props.id();
-
-  let info = $state<AppMeta | null>(null);
-  let status = $state<"loading" | "ready" | "error">("loading");
-
-  async function load() {
-    status = "loading";
-    try {
-      info = await appInfo();
-      status = "ready";
-    } catch {
-      status = "error";
-    }
-  }
-  $effect(() => {
-    void load();
-  });
 </script>
-
-<div class="hero squircle">
-  <div class="mark squircle"><BrandMark size={36} /></div>
-  <div class="hero__text">
-    <div class="hero__name">Liqlip</div>
-    <div class="hero__ver">
-      {#if status === "loading"}
-        <Skeleton width="90px" height="12px" />
-      {:else if status === "error"}
-        <span class="hero__err"><Ico name="warning" size={14} />{t("settings.about.error")}</span>
-        <Button variant="ghost" size="sm" icon="refresh" onclick={load}>{t("common.retry")}</Button>
-      {:else if info}
-        <span class="selectable">{t("settings.about.version", { version: info.version })}</span>
-      {/if}
-    </div>
-  </div>
-</div>
 
 <Group>
   <LinkRow label={t("settings.about.network")} desc={t("settings.about.network.desc")} to={{ section: "privacy" }} />
@@ -90,53 +52,3 @@
     </Row>
   {/each}
 </Group>
-
-<style>
-  /* Hero tile: r16 · padding 16 → the 56 px mark sits 16 px in (≥ radius → scale radius). */
-  .hero {
-    display: flex;
-    align-items: center;
-    gap: 16px;
-    margin-bottom: 12px;
-    padding: 16px;
-    border-radius: var(--r-tile);
-    background: var(--color-tile);
-  }
-  .mark {
-    display: flex;
-    flex: 0 0 auto;
-    align-items: center;
-    justify-content: center;
-    width: 56px;
-    height: 56px;
-    border-radius: var(--radius-lg);
-    background: var(--color-raised);
-    box-shadow: var(--shadow-card);
-  }
-  .hero__text {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    min-width: 0;
-  }
-  .hero__name {
-    font-size: var(--text-section);
-    font-weight: 700;
-  }
-  .hero__ver {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    min-height: 28px;
-    color: var(--color-ink-3);
-    font-family: var(--font-mono);
-    font-size: var(--text-secondary);
-  }
-  .hero__err {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    font-family: var(--font-sans);
-  }
-
-</style>

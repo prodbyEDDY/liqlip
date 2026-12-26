@@ -406,7 +406,13 @@ def formats():
     board = "ObjC.import('AppKit'); const p=$.NSPasteboard.generalPasteboard; p.clearContents; "
 
     def put(js):
-        sh("osascript", "-l", "JavaScript", "-e", board + js)
+        """osascript can exit before the pasteboard has the data and leave it empty: then once more."""
+
+        def there():
+            sh("osascript", "-l", "JavaScript", "-e", board + js)
+            return "pasteboard: " in (out := drv("taps")) and not re.search(r"^pasteboard: \d+ \[\]$", out, re.M)
+
+        wait("the data on the pasteboard", there, 15, 0.5)
 
     put(f"p.setStringForType('file://{TMP}/page.html', 'public.file-url')")
     wait("a file", lambda: db("SELECT 1 FROM clips WHERE kind = 'file'"))

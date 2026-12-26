@@ -62,6 +62,8 @@ export default defineConfig({
         dictation: resolve(root, "dictation.html"),
         // "A newer version is out", built on demand.
         update: resolve(root, "update.html"),
+        // The tray menu of Windows, built by the first right click.
+        tray: resolve(root, "tray.html"),
       },
     },
   },

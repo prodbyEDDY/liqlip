@@ -1,7 +1,7 @@
 <script lang="ts">
   // Settings → Dictation (docs/dictation.md §8). Until there is a model it is one question with
   // one large answer (`Advice`); a switch that could not work yet is not shown. Models, text rules
-  // and Claude are pages of their own.
+  // and AI cleanup are pages of their own.
   import { onMount } from "svelte";
   import Button from "$lib/components/Button.svelte";
   import { t } from "$lib/i18n/index.svelte";
@@ -35,7 +35,7 @@
 <style>
   .intro {
     max-width: 62ch;
-    margin: 0 16px 20px;
+    margin: 14px 22px 18px;
     color: var(--color-ink-2);
     font-size: var(--text-row);
     line-height: 1.55;

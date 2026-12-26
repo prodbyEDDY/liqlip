@@ -61,18 +61,25 @@
   .toggle__knob {
     position: absolute;
     top: 2px;
+    bottom: 2px;
     left: 2px;
-    width: 20px;
-    height: 20px;
+    right: 18px;
     border-radius: 999px;
     background: #ffffff; /* light: a white knob on both tracks */
     box-shadow: var(--shadow-on-lift);
     transition:
-      transform var(--dur-move) var(--ease-in-out),
+      left var(--dur-lead) var(--ease-out),
+      right var(--dur-flow) var(--ease-out),
       scale var(--dur-press) var(--ease-out);
   }
+  /* The knob flows over: the edge in front runs ahead, the other one catches up. */
   .toggle--on .toggle__knob {
-    transform: translateX(16px);
+    right: 2px;
+    left: 18px;
+    transition:
+      left var(--dur-flow) var(--ease-out),
+      right var(--dur-lead) var(--ease-out),
+      scale var(--dur-press) var(--ease-out);
   }
   /* Dark: a light knob on the dark OFF track, a dark knob on the near-white ON track. */
   :global([data-theme="dark"]) .toggle__knob {

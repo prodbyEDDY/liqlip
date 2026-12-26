@@ -122,7 +122,7 @@
     display: flex;
     flex-direction: column;
     gap: 12px;
-    padding: 12px 12px 12px 16px;
+    padding: 16px 16px 16px 22px;
     border-radius: var(--r-tile);
     background: var(--color-tile);
   }

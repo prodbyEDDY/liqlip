@@ -41,6 +41,8 @@ export class Liquid {
   constructor(
     private canvas: HTMLCanvasElement,
     private still: boolean,
+    /** Drawn this many times larger than the 28 px of the overlay. */
+    private zoom = 1,
   ) {
     this.ctx = canvas.getContext("2d", { willReadFrequently: true });
   }
@@ -82,7 +84,7 @@ export class Liquid {
       bottom.push(mix(wall, flat * size, drop));
     }
 
-    const scale = devicePixelRatio || 1;
+    const scale = (devicePixelRatio || 1) * this.zoom;
     if (scale !== this.scale) {
       this.scale = scale;
       this.canvas.width = this.canvas.height = Math.round(SIZE * scale);
