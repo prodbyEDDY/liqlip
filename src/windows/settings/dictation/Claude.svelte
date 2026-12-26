@@ -17,10 +17,11 @@
   import { dialogs, toasts } from "../ui.svelte";
   import Fold from "../ui/Fold.svelte";
   import Group from "../ui/Group.svelte";
+  import KeysLink from "../ui/KeysLink.svelte";
   import Row from "../ui/Row.svelte";
   import AppStyles from "./AppStyles.svelte";
   import { langTitle } from "./dict.svelte";
-  import { claudeErrorKey, claudeModelName, keyLooksValid, PRESETS, PROMPT_MAX } from "./logic";
+  import { claudeErrorKey, claudeModelName, keyLooksValid, PRESETS, PROMPT_MAX, triggerParts } from "./logic";
 
   const CONSOLE = "console.anthropic.com/settings/keys";
   const p = $derived(settings.value!.dictation.polish);
@@ -316,6 +317,10 @@
   </Group>
 
   <AppStyles />
+
+  <Group title={t("settings.dict.edit")} desc={t("settings.dict.edit.desc")}>
+    <KeysLink group="settings.dict.edit" chords={settings.value!.dictation.editTriggers.map((x) => triggerParts(x.input).map((k) => ("key" in k ? t(k.key) : k.text)))} />
+  </Group>
 
   <Group title={t("settings.dict.claude.sample")} desc={t("settings.dict.claude.sample.desc")} plain>
     <div class="sample">

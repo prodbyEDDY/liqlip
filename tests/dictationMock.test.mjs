@@ -92,6 +92,7 @@ test("try it returns the text, follows the rules and uses Claude only with a key
 test("dictation settings are validated like settings.rs", () => {
   const bad = {
     triggers: [{ input: "RAlt", mode: "auto" }, { input: "ralt", mode: "hold" }],
+    editTriggers: [{ input: " ", mode: "hold" }],
     language: "r",
     threads: 65,
     unloadAfterMin: -2,

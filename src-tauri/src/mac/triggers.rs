@@ -6,11 +6,10 @@
 //! returns — every key of the system waits for it.
 
 use super::{app, keys};
-use crate::dictation::triggers::engine::{Engine, Key, World};
+use crate::dictation::triggers::engine::{Engine, Key, Start, World};
 use crate::dictation::triggers::grammar::Trigger;
 use crate::dictation::triggers::{Job, RECORDING, SESSION};
 use crate::logx;
-use crate::model::TriggerMode;
 use objc2_core_foundation::{kCFRunLoopDefaultMode, CFMachPort, CFRetained, CFRunLoop, CFRunLoopSource};
 use objc2_core_graphics::{
     CGEvent, CGEventField, CGEventSource, CGEventSourceStateID, CGEventTapLocation, CGEventTapOptions, CGEventTapPlacement,
@@ -33,7 +32,7 @@ const NAP: Duration = Duration::from_millis(500);
 pub(crate) struct Need {
     pub keyboard: bool,
     pub mouse: bool,
-    pub triggers: Vec<(Trigger, TriggerMode)>,
+    pub triggers: Vec<(Trigger, Start)>,
     /// Number of the armed recording.
     pub capture: Option<u64>,
 }

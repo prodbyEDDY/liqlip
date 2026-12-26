@@ -18,6 +18,7 @@ pub mod focus;
 pub(crate) mod input;
 pub(crate) mod keep;
 mod open;
+pub(crate) mod selection;
 pub mod stack;
 pub(crate) mod uipi;
 pub(crate) mod writer;

@@ -322,6 +322,23 @@ pub fn mark_own_write(seq: u32) {
     state().mark_own(seq);
 }
 
+/// While it lives, clipboard changes are Liqlip's own doing: an app was asked to copy its selection
+/// (`paste::selection`), the user copied nothing.
+pub(crate) struct Quiet;
+
+impl Quiet {
+    pub fn begin() -> Quiet {
+        state().set_quiet(true);
+        Quiet
+    }
+}
+
+impl Drop for Quiet {
+    fn drop(&mut self) {
+        state().set_quiet(false);
+    }
+}
+
 /// Current clipboard sequence number (`GetClipboardSequenceNumber`), for writers that want
 /// to call [`mark_own_write`] without their own Win32 binding. 0 = unavailable.
 #[allow(dead_code)] // W1-C may use it

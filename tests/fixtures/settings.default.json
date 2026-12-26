@@ -97,6 +97,12 @@
         "mode": "auto"
       }
     ],
+    "editTriggers": [
+      {
+        "input": "RCtrl",
+        "mode": "hold"
+      }
+    ],
     "model": "",
     "language": "auto",
     "live": "preview",

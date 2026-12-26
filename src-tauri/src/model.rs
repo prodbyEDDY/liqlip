@@ -1440,6 +1440,8 @@ pub struct DictationSettings {
     /// false: no hooks, no microphone, no model in memory
     pub enabled: bool,
     pub triggers: Vec<DictationTrigger>,
+    /// keys that change the selected text by voice; they do nothing until an Anthropic key is saved
+    pub edit_triggers: Vec<DictationTrigger>,
     /// catalog id of the active model; `""` = not chosen
     pub model: String,
     /// `"auto"` or a language code (only models that accept one)
@@ -1507,6 +1509,14 @@ pub enum DictationErrorCode {
     InsertFailed,
     Elevated,
     Failed,
+    /// Changing the selection by voice: nothing is selected
+    NoSelection,
+    /// more is selected than Claude is given
+    TooLong,
+    /// Anthropic refused the key
+    BadKey,
+    /// no usable answer from Claude; the selection is as it was
+    EditFailed,
 }
 
 /// `dictation:state` payload and `dictation_state` result.

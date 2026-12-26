@@ -132,7 +132,7 @@ It all works offline, and your voice, clipboard and screenshots never leave the 
 Off by default. Turn it on in the onboarding or in Settings → Dictation and pick a model.
 
 - **Any app.** The text goes in at the caret, like a paste, and your clipboard is put back after it.
-- **Your key.** The right `Alt` out of the box; also the right `Ctrl`, `F13`–`F24`, side mouse
+- **Your key.** The right `Alt` out of the box; also `F13`–`F24`, side mouse
   buttons or a chord. Hold it and talk, or tap once to start and once more to stop. `Esc` cancels.
 - **Live text.** Streaming models show the words while you speak, in a small overlay that never
   takes the focus and never catches a click.
@@ -148,6 +148,9 @@ Off by default. Turn it on in the onboarding or in Settings → Dictation and pi
   What you dictate is also kept in the same history.
 - **Say "press enter"** at the end, and the message is sent.
 - **A style for each app:** clean-up with Claude can write one way in mail and another in a chat.
+- **Change text by voice.** Select text in any app, hold the right `Ctrl` and say what to do with it:
+  "shorter and more polite", "translate into English". The answer replaces the selection. It uses the
+  same Anthropic key.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/media/dictation-dark.png">
@@ -296,6 +299,7 @@ European and many Asian languages with other TinyASR models, 99 languages with W
 |---|---|
 | `Alt + V` | Open or close the shelf |
 | right `Alt` | Dictate, once dictation is on: hold and talk, or tap to start and stop |
+| right `Ctrl` | Change the selected text by voice, once an Anthropic key is saved: hold and say what to do |
 | `Alt + Shift + Z` | Insert the last dictation again, or bring back a cancelled one |
 | `Alt + Shift + V` | Paste the next item from the paste stack |
 | `PrtSc` | Screenshot: pick a window or an area |
@@ -433,7 +437,8 @@ Liqlip is private by default. Every protection below is on out of the box:
   you say so. Speech is recognized
   on your PC; downloading a speech model fetches its files. If you save your own Anthropic API key
   for clean-up with Claude (it can be turned off), the **text** of a dictation, your clean-up
-  instructions and your vocabulary are sent to `api.anthropic.com`. Audio and clipboard history
+  instructions and your vocabulary are sent to `api.anthropic.com`. When you change selected text by
+  voice, that text and your request are sent there too. Audio and clipboard history
   are never sent. The key is encrypted for your Windows account (DPAPI) and is not included in
   backups.
 

@@ -39,6 +39,8 @@ Liqlip goes online to look for updates and for dictation, which is off by defaul
   a dictation, your instructions and your vocabulary to `api.anthropic.com` over HTTPS. Audio,
   clipboard history and screenshots are never sent. Opening the connection early sends no text and
   no key.
+- **Changing the selected text by voice** uses the same key and address. Only when you hold its key, the
+  text selected at that moment, your spoken request as text and your vocabulary are sent.
 
 The API key is encrypted with Windows DPAPI for the current user (on a Mac it is in the Keychain), is never shown again in full,
 and is kept out of settings, backups and logs.
