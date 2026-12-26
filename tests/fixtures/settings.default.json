@@ -32,6 +32,7 @@
     "shotWindow": "",
     "shotRepeat": "",
     "shotText": "",
+    "shotRecord": "Shift + PrtSc",
     "dictationLast": "Alt + Shift + Z",
     "pastePlain": ""
   },
@@ -83,7 +84,9 @@
     "jpgQuality": 90,
     "afterCapture": "overlay",
     "corner": "left",
-    "timeout": 10
+    "timeout": 10,
+    "recordMic": false,
+    "recordSound": true
   },
   "dictation": {
     "enabled": false,

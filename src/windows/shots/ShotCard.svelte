@@ -6,7 +6,8 @@
   // Delete; × in the top-left corner (24 px, inset 4: 12 + 4 = 16; Shift + × — every card, the
   // middle button anywhere on the card — this one) and beside it what is under the pointer. A shot kept out of history
   // (`clip: null`) shows its temp file (`liq://temp/<name>`) and only Copy · Save as… · ×
-  // (INT-5); it can't be edited, pinned or dragged. The timer is a hairline in the card's own
+  // (INT-5); it can't be edited, pinned or dragged. A screen recording (§21) is its first picture with
+  // the length in the corner: a click plays it, Copy · In folder · Play · Delete work on its file. The timer is a hairline in the card's own
   // frame, never over the picture; the toasts and the save notice live INSIDE the card, never over a neighbour (LT defect П-16). The window is
   // never activated, so there are no keys; every button has an `aria-label`.
   import Ico from "$lib/components/Ico.svelte";
@@ -14,6 +15,7 @@
   import { t, type TranslationKey } from "$lib/i18n/index.svelte";
   import { drift } from "$lib/motion";
   import type { OcrGate, Qao, ShotCmd } from "./qao";
+  import { clock } from "../settings/transcribe/text";
   import { progress, type Shot } from "./stack";
 
   interface Props {
@@ -29,7 +31,10 @@
   let { shot, qao, ocr, dragging, many, learned }: Props = $props();
 
   const clip = $derived(shot.clip);
+  const video = $derived(shot.video);
   const hasRecord = $derived(clip !== null);
+  /** The picture answers a click and can be dragged out. */
+  const live = $derived(hasRecord || video !== null);
 
   // ── the picture ────────────────────────────────────────────────────────────
   // Keyed by URL (not reset by an effect, which could run after a cached picture's `load`).
@@ -45,8 +50,8 @@
   /** Well aspect 248 × 160; extreme shapes are shown whole (as the shelf's ImageCard does). */
   const BOX = 248 / 160;
   const fit = $derived.by(() => {
-    const w = clip?.width;
-    const h = clip?.height;
+    const w = (clip ?? video)?.width;
+    const h = (clip ?? video)?.height;
     if (!w || !h) return "cover";
     const r = w / h;
     return r > BOX * 2.2 || r < BOX / 2.6 || (w < 120 && h < 80) ? "contain" : "cover";
@@ -71,7 +76,12 @@
             ? { cmd: "reveal", label: "shots.reveal", word: "shots.v13.folder", icon: "folderOpen" }
             : { cmd: "save", label: "shots.save", icon: "download" },
         ]
-      : shot.tempPath
+      : video
+        ? [
+            { cmd: "copy", label: "shots.copy", icon: "copy" },
+            { cmd: "reveal", label: "shots.reveal", word: "shots.v13.folder", icon: "folderOpen" },
+          ]
+        : shot.tempPath
         ? [
             { cmd: "copy", label: "shots.copy", icon: "copy" },
             { cmd: "saveAs", label: "shots.saveAs", word: "shots.save", icon: "download" },
@@ -93,7 +103,12 @@
           },
           { cmd: "delete", label: "shots.delete", icon: "trash" },
         ]
-      : [],
+      : video
+        ? [
+            { cmd: "open", label: "shots.video.open", icon: "play" },
+            { cmd: "delete", label: "shots.video.delete", icon: "trash" },
+          ]
+        : [],
   );
   /** The save notice takes the bottom of the card: everything goes into one row of icons above it. */
   const icons = $derived(shot.error ? [...main, ...rest] : rest);
@@ -102,8 +117,11 @@
    *  picture itself does (drag it out, click to edit), and once that is known, its size. At once,
    *  unlike a native `title`. `""` — a button that already says it all. */
   let hot = $state<TranslationKey | "" | null>(null);
-  const size = $derived(clip?.width && clip.height ? `${clip.width} × ${clip.height}` : null);
-  const caption = $derived(hot === "" ? null : hot ? t(hot === "shots.close" && many ? "shots.v13.closeAll" : hot) : hasRecord ? (learned && size ? size : t("editor.v12.qao.hint")) : null);
+  const size = $derived.by(() => {
+    const s = clip ?? video;
+    return s?.width && s.height ? `${s.width} × ${s.height}` : null;
+  });
+  const caption = $derived(hot === "" ? null : hot ? t(hot === "shots.close" && many ? "shots.v13.closeAll" : hot) : live ? (learned && size ? size : t(video ? "shots.video.hint" : "editor.v12.qao.hint")) : null);
 
   function run(cmd: ShotCmd): void {
     void qao.act(shot.key, cmd);
@@ -139,7 +157,7 @@
   class:card--dragging={dragging}
   class:card--notice={shot.error !== null}
   role="group"
-  aria-label={t("shots.card")}
+  aria-label={t(video ? "shots.video.card" : "shots.card")}
   onmousedown={(e) => e.button === 1 && e.preventDefault()}
   onauxclick={onAux}
 >
@@ -147,16 +165,16 @@
     type="button"
     class="thumb squircle"
     class:thumb--empty={!shot.preview || broken}
-    disabled={!hasRecord}
-    title={hasRecord ? undefined : t("shots.notKept.desc")}
-    aria-label={hasRecord ? t("shots.thumb") : t("shots.notKept")}
+    disabled={!live}
+    title={live ? undefined : t("shots.notKept.desc")}
+    aria-label={video ? t("shots.video.thumb") : hasRecord ? t("shots.thumb") : t("shots.notKept")}
     onpointerdown={onDown}
     onpointermove={onMove}
     onpointerup={onUp}
     onpointercancel={() => qao.cancel()}
     onlostpointercapture={() => qao.cancel()}
     onclick={(e) => {
-      if (e.detail === 0) run("edit"); // keyboard activation (browser preview only)
+      if (e.detail === 0) run(video ? "open" : "edit"); // keyboard activation (browser preview only)
     }}
   >
     {#if shot.preview && !broken}
@@ -175,13 +193,17 @@
       />
     {:else}
       <span class="empty">
-        <Ico name="image" size={22} />
-        {#if !hasRecord}<span class="empty__text">{t("shots.notKept")}</span>{/if}
+        <Ico name={video ? "video" : "image"} size={22} />
+        {#if !live}<span class="empty__text">{t("shots.notKept")}</span>{/if}
       </span>
     {/if}
   </button>
 
   <span class="veil squircle" aria-hidden="true"></span>
+
+  {#if video}
+    <span class="length" class:length--away={shot.toast !== null}><Ico name="play" size={12} />{clock(video.durationMs)}</span>
+  {/if}
 
   {#snippet glyph(tool: Tool)}
     {#if shot.busy === tool.cmd}
@@ -343,6 +365,31 @@
   .card:hover .veil,
   .card:focus-within .veil {
     opacity: 0.5;
+  }
+
+  /* The length of a recording — a 24 px capsule in the corner: that is how a film is told from a picture. */
+  .length {
+    position: absolute;
+    right: calc(2 * var(--pad-card));
+    bottom: calc(2 * var(--pad-card));
+    z-index: 1;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: var(--h-sm);
+    padding: 0 9px 0 7px;
+    border-radius: 999px;
+    background: var(--color-raised);
+    box-shadow: var(--shadow-over);
+    color: var(--color-ink);
+    font-family: var(--font-mono);
+    font-size: var(--text-meta);
+    font-weight: 500;
+    pointer-events: none;
+    transition: opacity var(--dur-press) ease;
+  }
+  .length--away {
+    opacity: 0;
   }
 
   /* Tools: a raised capsule (40 px, padding 4, 32 px circles), centred. */

@@ -1,4 +1,4 @@
-//! Screen recording (ARCHITECTURE §20): the screen, a window or an area, chosen in the screenshot
+//! Screen recording (ARCHITECTURE §21): the screen, a window or an area, chosen in the screenshot
 //! overlay; 60 pictures a second, with the sound of the computer and the microphone. One at a time.
 //!
 //! | Module | What |

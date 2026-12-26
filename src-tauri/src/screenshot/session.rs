@@ -238,7 +238,7 @@ fn on_main<T: Send + 'static>(app: &AppHandle, f: impl FnOnce(&AppHandle) -> T +
 /// `shot_capture { mode, delay? }` (also the hotkeys, the tray, `liqlip --capture`): returns at
 /// once; the capture runs on its own thread. Ignored while a capture is prepared or open.
 pub(crate) fn capture(app: &AppHandle, mode: ShotMode, delay: Option<u32>) -> Result<(), String> {
-    // The same key starts and stops a recording (§20).
+    // The same key starts and stops a recording (§21).
     if mode == ShotMode::Record && crate::record::stop(app) {
         return Ok(());
     }

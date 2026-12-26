@@ -155,7 +155,7 @@ struct TrayState {
     summon: String,
     dictation_last: String,
     shot_record: String,
-    /// A screen recording runs (§20): the item stops it.
+    /// A screen recording runs (§21): the item stops it.
     recording_screen: bool,
     /// `hotkeys.shot*` in `SHOTS` order (the right-aligned chord hints).
     shot_keys: [String; 5],

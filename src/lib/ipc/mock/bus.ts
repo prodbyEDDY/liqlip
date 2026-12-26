@@ -15,7 +15,7 @@
 //   ?mock-ocr=nolang     no OCR language packs (system.ts, W2-A)
 //   Screenshots (shots.ts, W5-A; window pages /capture.html · /editor.html?clip=<id> ·
 //   /shots.html · /pin.html?clip=<id>):
-//   ?mock-shot=text      the overlay session is "copy text from the screen" (OCR)
+//   ?mock-shot=text      the overlay session is "copy text from the screen" (OCR); `record` — video
 //   ?mock-shot-quick=1   "take the shot on release": the session skips the frame stage
 //   ?mock-scale=1.5      monitor scale of the fake desktop (frame = 1920×1080 × scale, 1–4)
 //   ?mock-cursor=800,400 the cursor when the overlay opens, frame px (v1.2; default: unknown)

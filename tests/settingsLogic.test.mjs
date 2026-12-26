@@ -215,9 +215,9 @@ test("hotkey suggestions skip chords in use, the rejected one and the current va
 
 // ── W6-F: screenshots (SPEC §9.1, §9.7; ARCHITECTURE §18.10) ─────────────────
 
-const HK9 = { summon: "Alt + V", stackNext: "Alt + Shift + V", pauseToggle: "", ignoreNext: "", shotRegion: "PrtSc", shotScreen: "Ctrl + PrtSc", shotWindow: "", shotRepeat: "", shotText: "", dictationLast: "Alt + Shift + Z" };
+const HK10 = { summon: "Alt + V", stackNext: "Alt + Shift + V", pauseToggle: "", ignoreNext: "", shotRegion: "PrtSc", shotScreen: "Ctrl + PrtSc", shotWindow: "", shotRepeat: "", shotText: "", shotRecord: "Shift + PrtSc", dictationLast: "Alt + Shift + Z" };
 
-test("screenshot hotkeys: their own group, labels from the screenshot block, duplicates across all nine", async () => {
+test("screenshot hotkeys: their own group, labels from the screenshot block, duplicates across all ten", async () => {
   const fixture = JSON.parse(await readFile(new URL("./fixtures/settings.default.json", import.meta.url), "utf8"));
   assert.deepEqual([...L.SHOT_HOTKEY_ACTIONS], Object.keys(fixture.hotkeys).filter((k) => k.startsWith("shot")), "slot order");
   assert.deepEqual([...L.ALL_HOTKEY_ACTIONS].sort(), Object.keys(fixture.hotkeys).sort());
@@ -231,12 +231,13 @@ test("screenshot hotkeys: their own group, labels from the screenshot block, dup
     const desc = L.hotkeyDescKey(a);
     if (desc) assert.ok(en.includes(`"${desc}":`), desc);
   }
-  assert.deepEqual(L.hotkeyIssue("PrtSc", "shotScreen", HK9), { kind: "duplicate", other: "shotRegion" });
-  assert.deepEqual(L.hotkeyIssue("Alt + V", "shotText", HK9), { kind: "duplicate", other: "summon" }, "global and screenshot slots share one pool");
-  assert.deepEqual(L.hotkeyIssue("Ctrl + PrtSc", "pauseToggle", HK9), { kind: "duplicate", other: "shotScreen" });
-  assert.equal(L.hotkeyIssue("PrtSc", "shotRegion", HK9), null, "bare PrtSc is a valid standalone key");
-  assert.equal(L.hotkeyIssue("Shift + PrtSc", "shotWindow", HK9), null);
-  assert.deepEqual(L.hotkeyIssue("S", "shotText", HK9), { kind: "needsModifier" });
+  assert.deepEqual(L.hotkeyIssue("PrtSc", "shotScreen", HK10), { kind: "duplicate", other: "shotRegion" });
+  assert.deepEqual(L.hotkeyIssue("Alt + V", "shotText", HK10), { kind: "duplicate", other: "summon" }, "global and screenshot slots share one pool");
+  assert.deepEqual(L.hotkeyIssue("Ctrl + PrtSc", "pauseToggle", HK10), { kind: "duplicate", other: "shotScreen" });
+  assert.equal(L.hotkeyIssue("PrtSc", "shotRegion", HK10), null, "bare PrtSc is a valid standalone key");
+  assert.deepEqual(L.hotkeyIssue("Shift + PrtSc", "shotWindow", HK10), { kind: "duplicate", other: "shotRecord" });
+  assert.equal(L.hotkeyIssue("Ctrl + Shift + PrtSc", "shotWindow", HK10), null);
+  assert.deepEqual(L.hotkeyIssue("S", "shotText", HK10), { kind: "needsModifier" });
 });
 
 test("screenshot hotkeys: errors in plain words, free PrtSc variants when taken", () => {
@@ -245,10 +246,10 @@ test("screenshot hotkeys: errors in plain words, free PrtSc variants when taken"
   assert.equal(L.fieldErrorKey("screenshot.fileName", "invalid"), "settings.shot.error.fileName");
   assert.equal(L.fieldErrorKey("screenshot.folder", "invalid"), "settings.shot.error.folder");
   assert.equal(L.fieldErrorKey("screenshot.jpgQuality", "invalid"), "settings.error.invalid");
-  assert.deepEqual(L.hotkeySuggestions("shotRegion", HK9), ["Shift + PrtSc", "Ctrl + Shift + PrtSc"]);
-  assert.deepEqual(L.hotkeySuggestions("shotScreen", { ...HK9, shotRegion: "Ctrl + Shift + PrtSc" }), ["Shift + PrtSc", "Alt + Shift + F"], "a chord another slot uses is not offered");
-  assert.deepEqual(L.hotkeySuggestions("shotWindow", HK9), []);
-  for (const a of L.SHOT_HOTKEY_ACTIONS) for (const c of L.hotkeySuggestions(a, HK9, [], 9)) assert.equal(L.hotkeyIssue(c, a, HK9), null, c);
+  assert.deepEqual(L.hotkeySuggestions("shotRegion", HK10), ["Ctrl + Shift + PrtSc", "Alt + Shift + S"]);
+  assert.deepEqual(L.hotkeySuggestions("shotScreen", { ...HK10, shotRecord: "", shotRegion: "Ctrl + Shift + PrtSc" }), ["Shift + PrtSc", "Alt + Shift + F"], "a chord another slot uses is not offered");
+  assert.deepEqual(L.hotkeySuggestions("shotWindow", HK10), []);
+  for (const a of L.SHOT_HOTKEY_ACTIONS) for (const c of L.hotkeySuggestions(a, HK10, [], 9)) assert.equal(L.hotkeyIssue(c, a, HK10), null, c);
 });
 
 test("every key fieldErrorKey returns for screenshot fields exists in en.ts", async () => {
@@ -291,10 +292,10 @@ test("JPG quality and thumbnail timeout ranges", () => {
 });
 
 test("Snipping Tool warning only while a screenshot slot is bare PrtSc", () => {
-  assert.equal(L.snippingConflict(true, HK9), true);
-  assert.equal(L.snippingConflict(false, HK9), false);
-  assert.equal(L.snippingConflict(true, { ...HK9, shotRegion: "Shift + PrtSc" }), false, "Ctrl + PrtSc still reaches Liqlip");
-  assert.equal(L.snippingConflict(true, { ...HK9, shotRegion: "", shotText: "PrtSc" }), true);
+  assert.equal(L.snippingConflict(true, HK10), true);
+  assert.equal(L.snippingConflict(false, HK10), false);
+  assert.equal(L.snippingConflict(true, { ...HK10, shotRegion: "Shift + PrtSc" }), false, "Ctrl + PrtSc still reaches Liqlip");
+  assert.equal(L.snippingConflict(true, { ...HK10, shotRegion: "", shotText: "PrtSc" }), true);
   assert.equal(L.snippingConflict(true, null), false);
 });
 

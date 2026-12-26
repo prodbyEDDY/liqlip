@@ -178,7 +178,7 @@ pub(crate) fn default_shot_screen() -> String {
     if cfg!(target_os = "macos") { "Alt + Shift + 3" } else { "Ctrl + PrtSc" }.into()
 }
 
-/// `hotkeys.shotRecord` default (§20) — also the `serde(default)` of the field in `model.rs`.
+/// `hotkeys.shotRecord` default (§21) — also the `serde(default)` of the field in `model.rs`.
 /// Nothing on a Mac: there is no recording there yet.
 pub(crate) fn default_shot_record() -> String {
     if cfg!(target_os = "macos") { "" } else { "Shift + PrtSc" }.into()
@@ -780,7 +780,7 @@ fn publish(app: &AppHandle, store: &SettingsStore, p: Pending) {
     });
 }
 
-/// The two switches of the recording panel keep their last position (§20.2).
+/// The two switches of the recording panel keep their last position (§21.2).
 pub(crate) fn remember_record(app: &AppHandle, mic: bool, sound: bool) {
     let store = app.state::<SettingsStore>();
     let mut next = get(app);

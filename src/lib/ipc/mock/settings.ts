@@ -45,6 +45,7 @@ export const MOCK_DEFAULTS: Settings = {
     shotWindow: "",
     shotRepeat: "",
     shotText: "",
+    shotRecord: "Shift + PrtSc",
     dictationLast: "Alt + Shift + Z",
     pastePlain: "",
   },
@@ -76,6 +77,8 @@ export const MOCK_DEFAULTS: Settings = {
     afterCapture: "overlay",
     corner: "left",
     timeout: 10,
+    recordMic: false,
+    recordSound: true,
   },
   dictation: {
     "enabled": false,
@@ -126,7 +129,7 @@ export const MOCK_DEFAULTS: Settings = {
 };
 
 /** The hotkey fields in the Rust order (`settings.rs::validate`); the five `shot*` are W5. */
-const HOTKEY_FIELDS = ["summon", "stackNext", "pauseToggle", "ignoreNext", "shotRegion", "shotScreen", "shotWindow", "shotRepeat", "shotText", "dictationLast", "pastePlain"] as const;
+const HOTKEY_FIELDS = ["summon", "stackNext", "pauseToggle", "ignoreNext", "shotRegion", "shotScreen", "shotWindow", "shotRepeat", "shotText", "shotRecord", "dictationLast", "pastePlain"] as const;
 
 /** Characters Windows does not allow in a file name (Rust `FILE_NAME_FORBIDDEN`). */
 const FILE_NAME_FORBIDDEN = /[<>:"/\\|?*]/;

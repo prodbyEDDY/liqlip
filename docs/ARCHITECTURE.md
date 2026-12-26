@@ -1352,7 +1352,7 @@ Esc-перехвата, кнопок мыши, «голых» модификат
 enum HotkeyAction { Summon, StackNext, PauseToggle, IgnoreNext,                  // слоты = поля hotkeys.* по порядку
                     ShotRegion, ShotScreen, ShotWindow, ShotRepeat, ShotText,    // W6-A
                     DictationLast, PastePlain }                                      // §6.10
-// combo::SLOTS = 11, Slots<T> = [T; SLOTS], combo::FIELDS — "hotkeys.summon" … "hotkeys.pastePlain"
+// combo::SLOTS = 12, Slots<T> = [T; SLOTS], combo::FIELDS — "hotkeys.summon" … "hotkeys.pastePlain"
 ```
 
 - **Нотация** `"Alt + V"` (модификаторы Ctrl · Alt · Shift · Super, затем одна клавиша) ⇄ VK-коды
@@ -1526,6 +1526,7 @@ export interface Settings {
   };
   hotkeys: { summon: string; stackNext: string; pauseToggle: string; ignoreNext: string;   // "" = не задан
              shotRegion: string; shotScreen: string; shotWindow: string; shotRepeat: string; shotText: string; // W5
+             shotRecord: string;             // запись экрана, §21
              dictationLast: string; // «вставить последнюю диктовку»; привязано, только пока диктовка включена
              pastePlain: string };           // вставить буфер без форматирования (§6.10)
   storage: { retention: '1d' | '1w' | '1m' | '3m' | '6m' | '1y' | 'forever';
@@ -1649,6 +1650,11 @@ export interface ImportReport { imported: number; skipped: number; folders: numb
 | `shots_hud_hide` | → `()` | screenshot · qao (W6-B) |
 | `shots_pending` | → `ShotAdded[]` (страница QAO подписалась: `shot:added`, пришедшие раньше; дальше — событием) — INT-5 | screenshot · qao |
 | `shot_status` | → `ShotStatus` | screenshot · status (W6-B) |
+| `record_start` | `req: RecordRequest` → `()` (закрыть оверлей сессии `sessionId`, отсчёт 3 с, запись; `busy` — запись уже идёт; не Windows — `unimplemented`) | record (§21) |
+| `record_state` | → `RecordState` (`idle` — записи нет; плашка спрашивает при загрузке) | record (§21) |
+| `record_pause` | `on: boolean` → `()` | record (§21) |
+| `record_stop` | → `()` (закончить; во время отсчёта — отменить, файла не будет) | record (§21) |
+| `record_file` | `id`, `action: RecordFileAction` → `DragOutcome \| null` (кнопка карточки записи `id`; ответ — только у `drag`; `delete` — в корзину и из истории) | record · done (§21) |
 | `open_windows_settings` | `page: WindowsSettingsPage` → `()` (`keyboard` = `ms-settings:devices-keyboard`, до 24H2 с обновлением августа 2025 — `ms-settings:easeofaccess-keyboard`) | screenshot · status (W6-B) |
 | `mac_permissions` | → `MacPermissions \| null` (`null` — не macOS) | permissions (docs/macos.md §3) |
 | `mac_permission_ask` | `permission: MacPermission` → `()` (первый раз — вопрос системы, дальше — её страница настроек) | permissions |
@@ -1700,14 +1706,15 @@ export interface ImportReport { imported: number; skipped: number; folders: numb
 | `settings:changed` ⚑ | `Settings` | settings → все |
 | `settings:navigate` | `{ section: string }` | picker (`settings_open`) → settings |
 | `hotkeys:captured` | `{ combo: string }` | hotkeys → settings |
-| `hud:show` | `{ kind: 'copied'\|'stack_empty'\|'paused'\|'elevated'\|'resumed'\|'skip_next'\|'countdown'\|'shot_failed'\|'text_copied'\|'text_empty'\|'text_unavailable'\|'save_failed'\|'copy_failed'\|'dictation_ready'\|'dictation_kept'\|'dictation_none'; text?: string }` (`resumed`/`skip_next` — W1-D, аддитивно; `text` — подпись чипа сочетания `{keys}`, напр. «Shift+Insert», W2-F; нет — «Ctrl+V»; W5: `countdown` — `text` = оставшиеся секунды в том же чипе, `shot_failed` / `text_copied` / `text_empty` — §18.3–18.4; INT-5: `text_unavailable` — «Текст с экрана» без языковых пакетов OCR; W8-A: `save_failed` — «Сохранить как…» из шелфа не записал файл, шелф к этому моменту спрятан; v1.2: `copy_failed` — буфер не принял снимок; `dictation_ready` — диктовка включилась после скачивания при закрытых настройках, `text` = первая клавиша запуска) | picker/paste/hotkeys/screenshot → hud |
+| `hud:show` | `{ kind: 'copied'\|'stack_empty'\|'paused'\|'elevated'\|'resumed'\|'skip_next'\|'countdown'\|'shot_failed'\|'text_copied'\|'text_empty'\|'text_unavailable'\|'save_failed'\|'copy_failed'\|'dictation_ready'\|'dictation_kept'\|'dictation_none'\|'transcript_ready'\|'record_failed'; text?: string }` (`resumed`/`skip_next` — W1-D, аддитивно; `text` — подпись чипа сочетания `{keys}`, напр. «Shift+Insert», W2-F; нет — «Ctrl+V»; W5: `countdown` — `text` = оставшиеся секунды в том же чипе, `shot_failed` / `text_copied` / `text_empty` — §18.3–18.4; INT-5: `text_unavailable` — «Текст с экрана» без языковых пакетов OCR; W8-A: `save_failed` — «Сохранить как…» из шелфа не записал файл, шелф к этому моменту спрятан; v1.2: `copy_failed` — буфер не принял снимок; `dictation_ready` — диктовка включилась после скачивания при закрытых настройках, `text` = первая клавиша запуска) | picker/paste/hotkeys/screenshot → hud |
 | `update:progress` | `UpdateProgress` | update → settings, окно `update` (1.2.1) |
 | `ocr:progress` | `{ done: number; total: number }` | ocr → settings |
 | `import:progress` | `{ phase: string; done: number; total: number }` | import → settings |
 | `theme://changed` ⚑ | `'light'\|'dark'` | theme → все |
 | `shot:session` | `ShotSession` | screenshot → capture (начало сессии, смена монитора), shots (таймеры QAO на паузе до `shot:end`, INT-5) — W5 |
 | `shot:end` | `ShotEnd { sessionId }` | screenshot → capture, shots — W5 |
-| `shot:added` | `ShotAdded { clip: Clip\|null; savedPath; tempPath; monitor; error: 'save_failed'\|null }` | screenshot → shots — W5 (до первого `shots_pending` страницы — копится в Rust, INT-5) |
+| `record:state` | `RecordState` | record → recorder (смена фазы, секунда отсчёта; время страница считает сама, §21) |
+| `shot:added` | `ShotAdded { clip: Clip\|null; savedPath; tempPath; monitor; error: 'save_failed'\|null; video: ShotVideo\|null }` | screenshot → shots — W5 (до первого `shots_pending` страницы — копится в Rust, INT-5) |
 | `shot:editor` | `ShotEditorPayload` | screenshot → editor — W5 |
 | `dictation:state` | `DictationState` | dictation → dictation (оверлей), settings — v1.2 |
 | `dictation:level` | `DictationLevel` | dictation → dictation (оверлей), settings — v1.2 |
@@ -4446,3 +4453,41 @@ opener) из JS не вызывает ни одна страница — их з
 
 Отдельный документ — [`macos.md`](macos.md): слой `src-tauri/src/mac/`, `cfg(native)`, клавиши, разрешения, сборка.
 Разделы выше описывают Windows; на Mac контракт IPC, база и фронтенд те же.
+
+## 21. Запись экрана (`record/`, окно `recorder`)
+
+Экран, окно или область, выбранные в оверлее скриншотов, → MP4 (H.264 + AAC, 60 кадров в секунду) в папке снимков. Одна запись за раз.
+Только Windows: на Mac `record_start` отвечает `unimplemented`, полосы режимов и строки хоткея там нет.
+
+| Модуль | Что |
+|---|---|
+| `record/mod.rs` | `Control` (стоп, пауза, состояние для плашки), место записи `LIVE`, команды `record_*` |
+| `record/{timeline,mix,shape}.rs` | чистые: время фильма и его 60 мест в секунде · одна звуковая дорожка · размер и битрейт |
+| `record/win/capture.rs` | картинка: Windows.Graphics.Capture |
+| `record/win/encode.rs` · `mf.rs` | видеопроцессор D3D11 (BGRA → NV12) и Sink Writer; DLL Media Foundation ищутся при запуске записи (в Windows N их нет) |
+| `record/win/sound.rs` | WASAPI: loopback и микрофон (тот, что выбран для диктовки), 48 кГц стерео |
+| `record/win/run.rs` | сама запись, от первой картинки до закрытого файла |
+| `record/window.rs` · `win/outline.rs` | плашка и рамка вокруг области |
+| `record/done.rs` | готовый файл: история, буфер, карточка QAO, корзина |
+| `src/windows/capture/{ModeBar,RecordPanel}.svelte` · `machine.ts` | «Снимок / Видео», «Экран / Окно / Область», звук и «Записать» |
+| `src/windows/recorder/` | плашка |
+
+- **Путь.** Оверлей (сессия `region` или `record`; `V` и полоса переключают на месте) → `record_start` забирает сессию, закрывает
+  оверлей, запоминает переключатели (`screenshot.recordMic/recordSound`) → плашка → отсчёт 3 с → запись → `done::deliver`.
+  Повторный `hotkeys.shotRecord`, пункт трея и «Стоп» заканчивают; во время отсчёта отменяют, файла нет.
+- **Цель** (`machine.ts::recordTarget`): окно, пока рамка ровно его (подвинули или растянули — область). Окно пишется само, без того, что
+  его закрывает; не далось — та же часть экрана.
+- **60 кадров.** WGC отдаёт картинку, только когда экран меняется. `Pacer` раскладывает их по местам 1/60 с: пустое место повторяет
+  прошлый кадр, лишний кадр пропускается, дрожание времени не двигает соседей. Кадр и звук несут время QPC, паузы вырезает `Timeline`.
+- **Кодировщик.** Есть аппаратный — текстура не покидает видеокарту. Нет или отказал в первую секунду — процессор, не больше 1920×1200.
+  Больше 4096×2304 не пишем: картинка уменьшается. Битрейт — 0,13 бита на точку, 4–60 Мбит/с.
+- **Звук** ждёт 300 мс (пакеты приходят позже своего момента). Тишина дописывается: loopback молчит, когда ничего не играет.
+  Микрофон не дался — запись идёт без него, на плашке нет значка.
+- **Чего нет в кадре:** плашки, рамки, карточек (`WDA_EXCLUDEFROMCAPTURE`).
+- **Сама останавливается**, когда окно закрыли или на диске меньше 300 МБ. Выход из приложения ждёт конец файла до 5 с (без него MP4 не
+  откроется). Экран и сон на время записи не гаснут.
+- **Карточка** (`ShotAdded.video`): `clip: null`, `tempPath` — первый кадр. Кнопки идут через `record_file` по номеру, страница путей не
+  передаёт. «Удалить» — в корзину, запись нельзя переснять.
+- **Проверка.** `cargo test` в CI на Windows пишет настоящий ролик двумя путями (`run.rs::tests`). Плашка и её окно одного размера —
+  `tests/record.test.mjs`. Мок: `/capture.html?mock-shot=record`, `/recorder.html?mock-record=recording|paused|saving`, `/shots.html` →
+  «Запись экрана».

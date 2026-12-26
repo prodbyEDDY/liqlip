@@ -37,7 +37,8 @@ while you dictate. There are more than eighty others, up to Whisper Large v3. Th
 Start typing to search, press `Enter`, and the item is pasted where you were working.
 
 **Screenshots.** `PrtSc` freezes the screen. Take a window or an area, draw arrows and text right there,
-press `Enter`. The shot is on the clipboard, in a file and in the same history.
+press `Enter`. The shot is on the clipboard, in a file and in the same history. On Windows, `Shift + PrtSc` records
+the screen, a window or an area as a 60 fps video.
 
 It all works offline, and your voice, clipboard and screenshots never leave the computer.
 
@@ -188,7 +189,15 @@ you use for dictation.
 - `Ctrl + PrtSc` takes the screen under the cursor without the overlay. Capturing the active
   window, repeating the last region, copying text from the screen and a 3, 5 or 10 second delay
   are in the tray menu; the first three can also get their own shortcuts. For launchers and
-  scripts: `liqlip --capture [region|screen|window|repeat|text]`.
+  scripts: `liqlip --capture [region|screen|window|repeat|text|record]`.
+
+**Record the screen** (Windows)
+- `Shift + PrtSc`, or *Video* at the top of the screenshot overlay. Pick the screen, a window or an
+  area, switch the microphone and the computer's sound on or off, press *Record*.
+- 60 frames per second, MP4 (H.264), encoded by the graphics card when it can. A small bar shows the time, with pause
+  and stop; it is not in the video. The same shortcut stops the recording.
+- The video lands in the screenshot folder, on the clipboard and in the history. Drag its
+  thumbnail straight into a chat.
 
 **Annotate**
 - Tools: arrow (straight, curved or double), line, rectangle, ellipse, pen, highlighter, text
@@ -300,6 +309,7 @@ European and many Asian languages with other TinyASR models, 99 languages with W
 | `Alt + Shift + V` | Paste the next item from the paste stack |
 | `PrtSc` | Screenshot: pick a window or an area |
 | `Ctrl + PrtSc` | Screenshot of the screen under the cursor |
+| `Shift + PrtSc` | Record the screen; press again to stop (Windows) |
 
 All of them are configurable. You can also bind *Pause recording*, *Skip next copy*, *Active
 window*, *Repeat last region* and *Copy text from the screen*.

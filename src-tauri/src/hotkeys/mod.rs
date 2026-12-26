@@ -46,7 +46,7 @@ pub enum HotkeyAction {
     DictationLast,
     /// `paste::direct::paste_plain`
     PastePlain,
-    /// Screen recording (§20): the overlay in its video mode; stops a running recording.
+    /// Screen recording (§21): the overlay in its video mode; stops a running recording.
     ShotRecord,
 }
 

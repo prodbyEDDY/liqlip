@@ -10,7 +10,7 @@
 // Plus what the host decides on its own: which `shot:session` payload restarts the overlay, the
 // commit header (§18.4) and the Esc ladder's last step (SPEC §9.2: with objects drawn, close
 // only on a second Esc within 3 s). Pure — node-tested (tests/captureMachine.test.mjs).
-import type { AnnotDoc, Rect, ShotAction, ShotCommit, ShotSession, ShotSessionMode, ShotStage } from "$lib/ipc/types";
+import type { AnnotDoc, RecordTarget, Rect, ShotAction, ShotCommit, ShotSession, ShotSessionMode, ShotStage } from "$lib/ipc/types";
 
 export type Stage = "idle" | "select" | "frame" | "committing";
 
@@ -52,13 +52,13 @@ export function sessionChange(current: Pick<ShotSession, "id"> | null, stage: St
  * A target was chosen: a window, a dragged area, the whole screen, the last area (stage 1), or a
  * new area dragged outside the frame (stage 2). Text mode commits `text` right away; "quick"
  * commits `done` from stage 1; otherwise the frame stage starts (or keeps going with the new rect).
- * `flip` (Ctrl held) — the other way round for this one shot: done at once, or, in a quick
+ * A video never starts from here: the frame stage has its button. `flip` (Ctrl held) — the other way round for this one shot: done at once, or, in a quick
  * session, with the frame and the tools.
  */
 export function choose(st: HostState, rect: Rect, flip = false): { state: HostState; commit: ShotAction | null } {
   if (st.stage !== "select" && st.stage !== "frame") return { state: st, commit: null };
   if (st.mode === "text") return { state: { ...st, frame: rect }, commit: "text" };
-  if (st.stage === "select" && st.quick !== flip) return { state: { ...st, frame: rect }, commit: "done" };
+  if (st.mode !== "record" && st.stage === "select" && st.quick !== flip) return { state: { ...st, frame: rect }, commit: "done" };
   return { state: { ...st, stage: "frame", frame: rect }, commit: null };
 }
 
@@ -72,8 +72,29 @@ export function reselect(st: HostState): HostState {
 export function startCommit(st: HostState, action: ShotAction): HostState | null {
   if (st.sessionId === null || !st.frame) return null;
   if (st.stage !== "select" && st.stage !== "frame") return null;
-  if (st.mode === "text" && action !== "text") return null;
+  if (st.mode === "record" || (st.mode === "text" && action !== "text")) return null;
   return { ...st, stage: "committing", resume: st.stage };
+}
+
+/** Screenshot ↔ video (the bar at the top, `V`); a frame that is chosen stays. */
+export function switchMode(st: HostState, video: boolean): HostState {
+  if (st.mode === "text" || (st.stage !== "select" && st.stage !== "frame")) return st;
+  return { ...st, mode: video ? "record" : "region" };
+}
+
+/** "Record" was pressed: the overlay waits for Rust as with a commit. */
+export function startRecord(st: HostState): HostState | null {
+  return st.mode === "record" && st.stage === "frame" && st.frame ? { ...st, stage: "committing", resume: "frame" } : null;
+}
+
+/**
+ * What the frame is: the window that was picked while the frame is still its own (moved or resized
+ * it is an area), the whole screen, or an area.
+ */
+export function recordTarget(frame: Rect, win: { id: number; rect: Rect } | null, screen: { w: number; h: number }): { target: RecordTarget; windowId: number } {
+  const is = (r: Rect) => r.x === frame.x && r.y === frame.y && r.w === frame.w && r.h === frame.h;
+  if (win && win.id !== 0 && is(win.rect)) return { target: "window", windowId: win.id };
+  return { target: is({ x: 0, y: 0, ...screen }) ? "screen" : "area", windowId: 0 };
 }
 
 /** The commit failed: back where it started — the frame and the drawing are still there. */

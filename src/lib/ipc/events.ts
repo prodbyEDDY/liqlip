@@ -16,6 +16,7 @@ import type {
   ResolvedTheme,
   Settings,
   SettingsNavigate,
+  RecordState,
   ShotAdded,
   ShotEditorPayload,
   ShotEnd,
@@ -55,6 +56,7 @@ export const EVENTS = {
   shotEnd: "shot:end",
   shotAdded: "shot:added",
   shotEditor: "shot:editor",
+  recordState: "record:state",
   dictationState: "dictation:state",
   dictationLevel: "dictation:level",
   dictationPartial: "dictation:partial",
@@ -113,6 +115,8 @@ export const onShotEnd = (cb: (p: ShotEnd) => void) => on(EVENTS.shotEnd, cb);
 export const onShotAdded = (cb: (p: ShotAdded) => void) => on(EVENTS.shotAdded, cb);
 /** screenshot → editor: show another record in the open editor */
 export const onShotEditor = (cb: (p: ShotEditorPayload) => void) => on(EVENTS.shotEditor, cb);
+/** record → recorder: the phase changed or a second of the countdown passed (§21) */
+export const onRecordState = (cb: (p: RecordState) => void) => on(EVENTS.recordState, cb);
 
 // Dictation (v1.2): state, level and partial go to the overlay and settings, the rest to settings
 export const onDictationState = (cb: (p: DictationState) => void) => on(EVENTS.dictationState, cb);

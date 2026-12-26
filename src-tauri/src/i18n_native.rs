@@ -97,7 +97,7 @@ pub enum Key {
     TrayShotDelay5s,
     TrayShotDelay10s,
     TrayShotText,
-    /// Tray, screen recording (§20): start / stop
+    /// Tray, screen recording (§21): start / stop
     TrayRecord,
     TrayRecordStop,
     /// Tray, dictation (v1.2): start / stop

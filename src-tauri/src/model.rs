@@ -566,7 +566,7 @@ pub struct HotkeySettings {
     /// copy text from the screen (OCR) — `""`
     #[serde(default)]
     pub shot_text: String,
-    /// record the screen; pressed again — stop — `"Shift + PrtSc"` (§20)
+    /// record the screen; pressed again — stop — `"Shift + PrtSc"` (§21)
     #[serde(default = "crate::settings::default_shot_record")]
     pub shot_record: String,
     /// insert the last dictation again, or bring back a cancelled one — `"Alt + Shift + Z"`;
@@ -1337,7 +1337,7 @@ pub struct ShotAdded {
     pub video: Option<ShotVideo>,
 }
 
-// ── §9.12 Screen recording (ARCHITECTURE §20) ───────────────────────────────
+// ── §9.12 Screen recording (ARCHITECTURE §21) ───────────────────────────────
 
 /// A recording on the QAO card.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

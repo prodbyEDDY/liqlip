@@ -308,7 +308,7 @@ pub fn combo_string(mods: Mods, token: &str) -> String {
 // ── Settings → desired bindings ─────────────────────────────────────────────
 
 /// Number of hotkey actions: the four shelf ones, the five screenshot ones (W6-A, §18.11),
-/// "insert the last dictation", "paste without formatting" and "record the screen" (§20).
+/// "insert the last dictation", "paste without formatting" and "record the screen" (§21).
 pub const SLOTS: usize = 12;
 
 /// The actions, in the fixed order used for slots, fields and error reporting (= the order of

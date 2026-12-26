@@ -290,7 +290,7 @@ pub fn run() {
             screenshot::shots_pending,
             screenshot::shot_status,
             screenshot::open_windows_settings,
-            // screen recording (§20)
+            // screen recording (§21)
             record::record_start,
             record::record_state,
             record::record_pause,

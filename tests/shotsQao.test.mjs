@@ -416,3 +416,32 @@ test("Shift + ×: every card closes at once, one still working stays with its an
   assert.deepEqual(h.keys(), []);
   assert.equal(h.names().at(-1), "hide");
 });
+
+// ── screen recordings (§21) ──────────────────────────────────────────────────
+
+const film = (id = 1) => ({ clip: null, savedPath: "C:\\v.mp4", tempPath: "C:\\t\\s.png", monitor: "D1", error: null, video: { id, path: "C:\\v.mp4", durationMs: 1000, width: 10, height: 10 } });
+
+test("a recording: a click plays it, the buttons work on the file, delete closes the card", async () => {
+  const seen = [];
+  const h = harness({ recordFile: async (id, action) => (seen.push([id, action]), null) });
+  h.qao.add(film());
+  assert.equal(h.qao.press("vid:1", P()), true);
+  h.qao.release("vid:1", P());
+  await h.qao.settled();
+  for (const cmd of ["copy", "reveal", "edit", "pin", "save", "text"]) await h.qao.act("vid:1", cmd);
+  assert.deepEqual(seen, [[1, "open"], [1, "copy"], [1, "reveal"]], "what needs a record does nothing");
+  assert.equal(h.state.items.length, 1);
+  await h.qao.act("vid:1", "delete");
+  assert.deepEqual([seen.at(-1), h.state.items.length], [[1, "delete"], 0]);
+});
+
+test("a recording: dropped in an app the card goes, a missing file says so", async () => {
+  const h = harness({ recordFile: async (_, action) => { if (action === "drag") return "dropped"; throw "not_found: the file is gone"; } });
+  h.qao.add(film());
+  await h.qao.act("vid:1", "open");
+  assert.equal(h.state.items[0].toast.key, "shots.toast.fileMissing");
+  h.qao.press("vid:1", P());
+  assert.equal(h.qao.move("vid:1", P(40, 40)), true);
+  await h.qao.settled();
+  assert.equal(h.state.items.length, 0);
+});

@@ -306,7 +306,7 @@ pub(crate) fn store_text(app: &AppHandle, text: &str, source: Option<crate::stor
     }
 }
 
-/// A finished screen recording as an ordinary file record (§20). `Ok(None)` = files are not kept.
+/// A finished screen recording as an ordinary file record (§21). `Ok(None)` = files are not kept.
 /// Blocking (store write) — call from a worker.
 #[cfg_attr(not(windows), allow(dead_code))]
 pub(crate) fn store_file(app: &AppHandle, path: &str, source: Option<crate::store::SourceApp>) -> Result<Option<i64>, String> {
