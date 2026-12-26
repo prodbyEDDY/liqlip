@@ -64,6 +64,8 @@ export default defineConfig({
         update: resolve(root, "update.html"),
         // The bar of a screen recording, built on demand.
         recorder: resolve(root, "recorder.html"),
+        // The tray menu of Windows, built by the first right click.
+        tray: resolve(root, "tray.html"),
       },
     },
   },

@@ -28,6 +28,7 @@
   import ImportProgressBar from "../ui/ImportProgressBar.svelte";
   import Row from "../ui/Row.svelte";
   import SnippingWarning from "../ui/SnippingWarning.svelte";
+  import WindowButtons from "../ui/WindowButtons.svelte";
 
   let { onFinish }: { onFinish: () => void } = $props();
 
@@ -108,7 +109,9 @@
 </script>
 
 <main class="ob" aria-labelledby="onboarding-title">
-  <header class="ob__top">
+  <div class="ob__band" data-tauri-drag-region></div>
+  <WindowButtons />
+  <header class="ob__top" data-tauri-drag-region="deep">
     <BrandMark size={22} />
     <ol class="steps" aria-label={t("onboarding.label")}>
       {#each STEPS as step, i (step)}
@@ -215,14 +218,22 @@
 <style>
   .ob {
     --ob-width: 560px;
+    position: relative;
     display: flex;
     flex-direction: column;
     height: 100%;
     background: var(--color-ground);
     color: var(--color-ink);
   }
+  /* The window has no system frame: the top of the page moves it. */
+  .ob__band {
+    position: absolute;
+    inset: 0 0 auto;
+    height: calc(var(--gap-float) * 2 + var(--h-float));
+  }
   /* The three names are the plan and the progress in one line. */
   .ob__top {
+    position: relative;
     display: flex;
     align-items: center;
     gap: 14px;

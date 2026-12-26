@@ -78,7 +78,7 @@
     gap: 12px;
     min-height: 52px;
     justify-content: center;
-    padding: 10px 12px;
+    padding: 10px 14px;
     border-radius: var(--r-tile-in);
   }
   .row__main {

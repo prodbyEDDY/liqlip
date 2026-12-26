@@ -35,7 +35,7 @@
     gap: 8px;
     width: 100%;
     min-height: 52px;
-    padding: 10px 12px;
+    padding: 10px 14px;
     border: 0;
     border-radius: var(--r-tile-in);
     corner-shape: squircle;

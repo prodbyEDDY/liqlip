@@ -1,10 +1,12 @@
 <script lang="ts">
-  // Settings window (SPEC §4): a classic Windows window — system title bar drawn by Windows,
-  // search and sections on the left, grouped settings on the right, every change applied at once.
-  // The onboarding (first launch) takes the same window.
+  // Settings window (SPEC §4): no system frame. The sidebar, the title capsule and the window
+  // buttons float over the page and stay while it scrolls; the band they stand in moves the window.
+  // The start page, "All settings", is live cards; every page begins with its own card, grown.
+  // Every change is applied at once. The onboarding (first launch) takes the same window.
   //
   // Navigation: sidebar (↑/↓/Enter), Ctrl+F — search, Ctrl+Tab / Ctrl+Shift+Tab (also
-  // Ctrl+PgDn/PgUp), Alt+← back from a link between pages, `settings:navigate { section }` (from `settings_open`) and `?section=` in the
+  // Ctrl+PgDn/PgUp), Alt+← back from a link between pages, Esc to the cards,
+  // `settings:navigate { section }` (from `settings_open`) and `?section=` in the
   // URL (browser checks; kept in sync with replaceState). `?onboarding=1` forces the onboarding.
   import { isBrowserShortcut } from "$lib/browserKeys";
   import { refuseFileDrop } from "$lib/dropGuard";
@@ -17,13 +19,17 @@
   import { applyThemePref } from "$lib/theme.svelte";
   import { stepIndex } from "./logic";
   import { nav } from "./nav.svelte";
-  import { LEADS, ONBOARDING, resolveTarget, SECTION_KEYS, sectionTitleKey, type Target } from "./sections";
+  import { LEADS, ONBOARDING, resolveTarget, SECTION_KEYS, sectionTitleKey, tabsOf, type SectionKey, type Target } from "./sections";
   import { settings } from "./settings.svelte";
   import { dialogs } from "./ui.svelte";
   import DialogHost from "./ui/DialogHost.svelte";
   import Sidebar from "./ui/Sidebar.svelte";
   import SkeletonRows from "./ui/SkeletonRows.svelte";
   import ToastHost from "./ui/ToastHost.svelte";
+  import WindowButtons from "./ui/WindowButtons.svelte";
+  import Hero from "./home/Hero.svelte";
+  import Home from "./home/Home.svelte";
+  import Skeleton from "$lib/components/Skeleton.svelte";
   import Onboarding from "./onboarding/Onboarding.svelte";
   import General from "./sections/General.svelte";
   import Window from "./sections/Window.svelte";
@@ -41,6 +47,7 @@
   import About from "./sections/About.svelte";
 
   const VIEWS = {
+    home: Home,
     general: General,
     hotkeys: Hotkeys,
     window: Window,
@@ -60,7 +67,7 @@
   settings.start();
 
   const params = typeof location !== "undefined" ? new URLSearchParams(location.search) : new URLSearchParams();
-  nav.go(resolveTarget(params.get("section")) ?? { section: "general" });
+  nav.go(resolveTarget(params.get("section")) ?? { section: "home" });
   let forceOnboarding = $state(params.get("onboarding") === "1" || params.get("section") === ONBOARDING);
   let onboardingClosed = $state(false);
 
@@ -68,6 +75,8 @@
     settings.status === "ready" && !onboardingClosed && (forceOnboarding || settings.value?.general.onboardingDone === false),
   );
   const View = $derived(VIEWS[nav.section]);
+  const tabs = $derived(tabsOf(nav.section));
+  const home = $derived(nav.section === "home");
 
   // Optimistic theme/language: the window repaints on the edit, and rolls back with it.
   $effect(() => {
@@ -122,6 +131,14 @@
   async function back() {
     nav.back();
     await focusTitle();
+  }
+
+  /** Esc on a page: to the cards, onto the one of this page. */
+  async function toCards() {
+    const key: SectionKey = nav.section;
+    nav.go({ section: "home" });
+    await tick();
+    contentEl?.querySelector<HTMLElement>(`[data-card="${key}"]`)?.focus();
   }
 
   // ── a jump to a row ── Lists load after their section is shown, so the row is looked for over a
@@ -196,6 +213,12 @@
       return;
     }
     if (blocked) return;
+    // Esc belongs first to what is open or being typed.
+    if (e.key === "Escape" && !e.defaultPrevented && !document.querySelector(":popover-open") && !(e.target as HTMLElement).matches?.("input, textarea")) {
+      if (nav.query) nav.query = "";
+      else if (!home) void toCards();
+      return;
+    }
     const next = e.ctrlKey && (e.code === "Tab" || e.code === "PageDown" || e.code === "PageUp");
     if (!next || e.altKey || e.metaKey) return;
     e.preventDefault();
@@ -207,7 +230,7 @@
   function finishOnboarding() {
     onboardingClosed = true;
     forceOnboarding = false;
-    nav.go({ section: "general" });
+    nav.go({ section: "home" });
   }
 </script>
 
@@ -218,21 +241,17 @@
   <Onboarding onFinish={finishOnboarding} />
 {:else}
   <div class="settings">
-    <aside class="sidebar"><Sidebar bind:this={sidebar} /></aside>
+    <div class="ground" aria-hidden="true"></div>
     <main class="content" bind:this={contentEl} aria-labelledby="section-title">
-      <div class="content__inner" class:content__inner--wide={nav.section === "snippets"}>
-        <header class="head">
-          {#if nav.from}
-            {@const to = t("settings.nav.back", { page: t(sectionTitleKey(nav.from.section)) })}
-            <button type="button" class="back" aria-label={to} title={to} onclick={back}><Ico name="chevronLeft" size={16} /></button>
-          {/if}
-          <h1 class="title" id="section-title" tabindex="-1" bind:this={titleEl}>{t(sectionTitleKey(nav.section))}</h1>
-          {#if nav.tools}<div class="head__tools">{@render nav.tools()}</div>{/if}
-        </header>
-        {#if LEADS[nav.section]}<p class="lead">{t(LEADS[nav.section]!)}</p>{/if}
+      <div class="band" data-tauri-drag-region></div>
+      <div class="content__inner" class:content__inner--wide={home || nav.section === "snippets"}>
         {#if settings.status === "loading"}
-          <SkeletonRows rows={3} />
-          <SkeletonRows rows={2} />
+          {#if home}
+            <div class="cards" aria-hidden="true">{#each { length: 9 } as _, i (i)}<Skeleton height="136px" radius={30} />{/each}</div>
+          {:else}
+            <SkeletonRows rows={3} />
+            <SkeletonRows rows={2} />
+          {/if}
         {:else if settings.status === "error"}
           <div class="failed">
             <EmptyState icon="warning" title={t("settings.load.error")} desc={t("settings.load.errorDesc")}>
@@ -241,11 +260,32 @@
           </div>
         {:else}
           {#key nav.section}
-            <div class="section"><View /></div>
+            {#if !home}<Hero of={nav.section} />{/if}
+            <div class="section">
+              {#if LEADS[nav.section]}<p class="lead">{t(LEADS[nav.section]!)}</p>{/if}
+              <View />
+            </div>
           {/key}
         {/if}
       </div>
     </main>
+    <aside class="sidebar"><Sidebar bind:this={sidebar} /></aside>
+    <header class="head" class:head--tabs={tabs.length > 0} data-tauri-drag-region="deep">
+      {#if nav.from}
+        {@const to = t("settings.nav.back", { page: t(sectionTitleKey(nav.from.section)) })}
+        <button type="button" class="back" aria-label={to} title={to} onclick={back}><Ico name="chevronLeft" size={16} /></button>
+      {/if}
+      <h1 class="title" class:title--heard={tabs.length > 0} id="section-title" tabindex="-1" bind:this={titleEl}>{t(sectionTitleKey(nav.section))}</h1>
+      {#if tabs.length > 0}
+        <nav class="tabs" aria-label={t("settings.tabs.label")}>
+          {#each tabs as tab (tab.key)}
+            <button type="button" class="tab" aria-current={tab.key === nav.section ? "page" : undefined} onclick={() => nav.go({ section: tab.key })}>{t(tab.tab ?? sectionTitleKey(tab.key))}</button>
+          {/each}
+        </nav>
+      {/if}
+      {#if nav.tools}{@render nav.tools()}{/if}
+    </header>
+    <WindowButtons />
   </div>
 {/if}
 
@@ -262,81 +302,149 @@
   :global(body) {
     background: var(--color-ground);
   }
-  /* Names of the sections stay at every width: bare icons would have to be learned. */
   .settings {
-    display: grid;
-    grid-template-columns: 232px minmax(0, 1fr);
+    --side: 228px;
+    position: relative;
     height: 100%;
+    overflow: hidden;
     background: var(--color-ground);
+  }
+  /* The waves of the desktop picture of Liqlip, hardly there: they give the glassless panels
+     something to float over. */
+  .ground {
+    position: absolute;
+    inset: 0;
+    background: url("./assets/wall.webp") center / cover;
+    filter: invert(1);
+    opacity: 0.15;
+  }
+  :global([data-theme="dark"]) .ground {
+    filter: none;
+    opacity: 0.26;
   }
   .sidebar {
-    min-height: 0;
-    padding: 20px 8px 0 16px;
+    position: absolute;
+    top: var(--gap-float);
+    bottom: var(--gap-float);
+    left: var(--gap-float);
+    width: var(--side);
   }
   .content {
+    position: absolute;
+    inset: 0 0 0 calc(var(--gap-float) + var(--side));
     overflow-y: auto;
-    scrollbar-gutter: stable;
   }
-  /* One column of the same width on every page, in the middle of what is left of the window. The
-     two panes of the snippets may take more. */
+  .content::-webkit-scrollbar {
+    display: none;
+  }
+  /* The empty band behind the capsules moves the window. It is inside the scroller, so the wheel
+     works over it too. */
+  .band {
+    position: sticky;
+    z-index: 3;
+    top: 0;
+    height: calc(var(--gap-float) * 2 + var(--h-float));
+    margin-bottom: calc(var(--gap-float) * -2 - var(--h-float));
+  }
   .content__inner {
-    max-width: 720px;
+    max-width: 880px;
     margin: 0 auto;
-    padding: 12px 12px 64px 24px;
+    padding: calc(var(--gap-float) * 2 + var(--h-float)) var(--gap-float) var(--gap-float);
   }
   .content__inner--wide {
-    max-width: 1000px;
+    max-width: 1040px;
+  }
+  .cards {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--gap-float);
   }
   .head {
+    position: absolute;
+    z-index: 4;
+    top: var(--gap-float);
+    left: calc(var(--gap-float) * 2 + var(--side));
     display: flex;
     align-items: center;
-    gap: 4px;
-    position: sticky;
-    z-index: 2;
-    top: 0;
-    min-height: 60px;
-    margin: 0 -8px 12px;
-    padding: 12px 24px 8px; /* the texts of the rows stand on the same line: tile 4 + row 12 */
-    background: var(--color-ground);
+    gap: 8px;
+    max-width: calc(100% - var(--side) - 160px);
+    height: var(--h-float);
+    padding: 0 6px 0 20px;
+    border-radius: 999px;
+    background: var(--color-tile);
+    box-shadow: var(--shadow-float);
   }
-  /* What scrolls under the title fades out instead of being cut. */
-  .head::after {
-    position: absolute;
-    top: 100%;
-    right: 0;
-    left: 0;
-    height: 12px;
-    background: linear-gradient(var(--color-ground), transparent);
-    content: "";
-    pointer-events: none;
+  .head:has(> .title:last-child) {
+    padding-right: 20px;
+  }
+  .head--tabs {
+    padding: 4px;
   }
   .title {
-    flex: 1 1 auto;
     min-width: 0;
     margin: 0;
+    overflow: hidden;
     color: var(--color-ink);
-    font-size: var(--text-title);
+    font-size: 16px;
     font-weight: 650;
-    letter-spacing: -0.02em;
-    line-height: var(--text-title--line-height);
+    letter-spacing: -0.015em;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  /* The tabs already say it to the eye. */
+  .title--heard {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+  }
+  .tabs {
+    display: flex;
+    gap: 2px;
+    min-width: 0;
+  }
+  .tab {
+    height: 36px;
+    padding: 0 16px;
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    color: var(--color-ink-2);
+    font: inherit;
+    font-size: var(--text-row);
+    white-space: nowrap;
+    transition: var(--tr-control);
+  }
+  .tab:hover {
+    background: var(--color-track);
+    color: var(--color-ink);
+  }
+  .tab[aria-current],
+  .tab[aria-current]:hover {
+    background: var(--color-ink);
+    color: var(--color-paper);
+    font-weight: 600;
   }
   .title:focus,
   .content :global([tabindex="-1"]:is(.row__label, .group__title):focus) {
     outline: none; /* it only holds the place of the keyboard; it does nothing */
   }
   .back {
-    display: inline-flex;
-    flex: 0 0 auto;
-    align-items: center;
-    justify-content: center;
-    width: var(--h-md);
-    height: var(--h-md);
-    margin-left: -12px;
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    margin-left: -16px;
+    padding: 0;
     border: 0;
     border-radius: 999px;
     background: transparent;
     color: var(--color-ink-2);
     transition: var(--tr-control);
+  }
+  .head--tabs .back {
+    margin-left: 0;
   }
   .back:hover {
     background: var(--color-track);
@@ -347,7 +455,7 @@
   }
   .lead {
     max-width: 64ch;
-    margin: -8px 16px 20px;
+    margin: 14px 22px 18px;
     color: var(--color-ink-2);
     font-size: var(--text-row);
     line-height: 1.55;
@@ -364,6 +472,10 @@
   .content :global(.group) {
     scroll-margin-top: 72px; /* clear of the title */
   }
+  /* A page that starts with a heading: away from the picture above it. */
+  .section > :global(.group:first-child > .group__head) {
+    margin-top: 16px;
+  }
   /* "Here it is": the wash of a found row fades away on its own. */
   .content :global(.row),
   .content :global(.group > .group__body) {
@@ -379,15 +491,9 @@
     corner-shape: squircle;
     background: var(--color-tile);
   }
-  @media (max-width: 859px) {
-    .settings {
-      grid-template-columns: 222px minmax(0, 1fr);
-    }
-    .sidebar {
-      padding: 16px 4px 0 12px;
-    }
-    .content__inner {
-      padding: 4px 4px 48px 12px;
+  @media (max-width: 819px) {
+    .tab {
+      padding: 0 11px;
     }
   }
 </style>

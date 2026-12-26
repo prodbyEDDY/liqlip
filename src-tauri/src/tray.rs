@@ -3,15 +3,22 @@
 //! rebuilt by [`refresh`] — call it after anything they show changes (pause state, armed
 //! "skip next copy", stack size, language, summon hotkey, taskbar theme or scale); it is
 //! cheap, callable from any thread and never waits (the rebuild runs on the main thread).
+//!
+//! On Windows a right click opens our own window (`tray/popup.rs`) with the same actions
+//! ([`act`]); the system menu below is the one of macOS and the way out when that window fails.
 
 use crate::i18n_native::{self, Key, Lang};
 use crate::model::{ChangeOrigin, ClipsChange, ClipsChanged, ShotMode};
+use crate::model::TrayMenu;
+use crate::screenshot::windows::PxRect;
 use crate::{capture, dictation, events, logx, paste, picker, settings, store};
 use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::image::Image;
 use tauri::menu::{CheckMenuItem, IsMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Manager};
+
+mod popup;
 
 const TRAY_ID: &str = "liqlip";
 
@@ -69,21 +76,26 @@ const MENU_SETTLE: std::time::Duration = std::time::Duration::from_millis(250);
 /// `setup()` step 8.
 pub fn build(app: &AppHandle) -> tauri::Result<()> {
     let state = TrayState::read(app);
-    TrayIconBuilder::with_id(TRAY_ID)
+    let mut tray = TrayIconBuilder::with_id(TRAY_ID);
+    if !popup::available() {
+        tray = tray.menu(&build_menu(app, &state)?);
+    }
+    tray
         .icon(state.icon())
         .icon_as_template(cfg!(target_os = "macos"))
         .tooltip(state.tooltip())
-        .menu(&build_menu(app, &state)?)
         // Left click opens the app window; the shelf is in the menu (right click) and on its hotkey.
         .show_menu_on_left_click(false)
         .on_tray_icon_event(|tray, event| {
-            if let TrayIconEvent::Click {
-                button: MouseButton::Left,
-                button_state: MouseButtonState::Up,
-                ..
-            } = event
-            {
-                picker::show_settings(tray.app_handle(), None);
+            let TrayIconEvent::Click { button, button_state: MouseButtonState::Up, rect, .. } = event else { return };
+            match button {
+                MouseButton::Left => picker::show_settings(tray.app_handle(), None),
+                // The rectangle of the icon is in physical px already (tray-icon, `Shell_NotifyIconGetRect`).
+                MouseButton::Right if popup::available() => {
+                    let (at, size) = (rect.position.to_physical::<i32>(1.0), rect.size.to_physical::<i32>(1.0));
+                    popup::open(tray.app_handle(), PxRect { x: at.x, y: at.y, w: size.width, h: size.height });
+                }
+                _ => {}
             }
         })
         .on_menu_event(on_menu_event)
@@ -135,13 +147,15 @@ pub fn refresh(app: &AppHandle) {
 fn rebuild(app: &AppHandle) {
     let Some(tray) = app.tray_by_id(TRAY_ID) else { return };
     let state = TrayState::read(app);
-    match build_menu(app, &state) {
-        Ok(menu) => {
-            if let Err(e) = tray.set_menu(Some(menu)) {
-                logx::warn("tray", &format!("set_menu: {e}"));
+    if !popup::available() {
+        match build_menu(app, &state) {
+            Ok(menu) => {
+                if let Err(e) = tray.set_menu(Some(menu)) {
+                    logx::warn("tray", &format!("set_menu: {e}"));
+                }
             }
+            Err(e) => logx::warn("tray", &format!("menu: {e}")),
         }
-        Err(e) => logx::warn("tray", &format!("menu: {e}")),
     }
     #[cfg(target_os = "macos")]
     let _ = tray.set_icon_with_as_template(Some(state.icon()), true);
@@ -356,7 +370,49 @@ fn build_menu(app: &AppHandle, st: &TrayState) -> tauri::Result<Menu<tauri::Wry>
 
 fn on_menu_event(app: &AppHandle, event: MenuEvent) {
     let id = event.id.as_ref();
-    let result = match id {
+    if let Err(e) = act(app, id) {
+        logx::warn("tray", &format!("{id}: {e}"));
+    }
+    refresh(app);
+}
+
+/// What the page of the menu shows.
+#[tauri::command]
+pub async fn tray_state(app: AppHandle) -> Result<TrayMenu, String> {
+    Ok(popup::state(&app))
+}
+
+/// The page has drawn it: show the window.
+#[tauri::command]
+pub async fn tray_show(app: AppHandle) -> Result<(), String> {
+    popup::show(&app)
+}
+
+#[tauri::command]
+pub async fn tray_close(app: AppHandle) -> Result<(), String> {
+    popup::hide(&app);
+    Ok(())
+}
+
+/// A pick in our menu: the same ids as in the system one. What only changes the state leaves the
+/// menu open, and the answer is the new state; the rest closes it first.
+#[tauri::command]
+pub async fn tray_action(app: AppHandle, id: String) -> Result<TrayMenu, String> {
+    if !stays_open(&id) {
+        popup::hide(&app);
+    }
+    act(&app, &id)?;
+    refresh(&app);
+    Ok(popup::state(&app))
+}
+
+fn stays_open(id: &str) -> bool {
+    id == "resume" || id == "ignore_next" || id.starts_with("pause:")
+}
+
+/// One item of the menu, by its id. Any thread.
+fn act(app: &AppHandle, id: &str) -> Result<(), String> {
+    match id {
         "clipboard" | "stack" => {
             picker::summon(app);
             Ok(())
@@ -366,7 +422,12 @@ fn on_menu_event(app: &AppHandle, event: MenuEvent) {
         "ignore_next" if capture::status(app).ignore_next => capture::cancel_ignore_next(app).map(|_| ()),
         "ignore_next" => capture::ignore_next(app).map(|_| ()),
         "dictation" => {
-            dictation::session::toggle(app);
+            // The window in front at the start is the one dictated into: let the menu leave first.
+            let app = app.clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(MENU_SETTLE);
+                dictation::session::toggle(&app);
+            });
             Ok(())
         }
         "dictation_last" => {
@@ -403,14 +464,10 @@ fn on_menu_event(app: &AppHandle, event: MenuEvent) {
                 start_shot(app, ShotMode::Region, Some(*secs));
                 Ok(())
             } else {
-                Ok(())
+                Err(format!("invalid: {id}"))
             }
         }
-    };
-    if let Err(e) = result {
-        logx::warn("tray", &format!("{id}: {e}"));
     }
-    refresh(app);
 }
 
 /// A capture from the menu (this runs on the main thread): a short thread lets the menu fade
@@ -600,6 +657,27 @@ mod tests {
         for lang in [Lang::En, Lang::Ru] {
             assert!(SHOTS.iter().all(|s| !i18n_native::tr(lang, s.2).is_empty()));
         }
+    }
+
+    /// Every item our own menu offers (`src/windows/tray/items.ts`) is known here.
+    #[test]
+    fn the_page_asks_for_known_items() {
+        let page = include_str!("../../src/windows/tray/items.ts");
+        let asked: Vec<&str> = page.split("id: \"").skip(1).filter_map(|s| s.split('"').next()).collect();
+        let known = |id: &str| {
+            ["open", "settings", "clipboard", "stack", "resume", "ignore_next", "dictation", "dictation_last", "shot:record", "quit"].contains(&id)
+                || PAUSES.iter().any(|p| p.0 == id)
+                || DELETES.iter().any(|d| d.0 == id)
+                || SHOTS.iter().any(|s| s.0 == id)
+                || SHOT_DELAYS.iter().any(|d| d.0 == id)
+        };
+        assert!(asked.iter().all(|id| known(id)), "{asked:?}");
+        // And nothing of the system menu is lost ("open" is the settings button).
+        let all = PAUSES.iter().map(|p| p.0).chain(DELETES.iter().map(|d| d.0)).chain(SHOTS.iter().map(|s| s.0)).chain(SHOT_DELAYS.iter().map(|d| d.0));
+        for id in all.chain(["settings", "clipboard", "stack", "resume", "ignore_next", "dictation", "dictation_last", "shot:record", "quit"]) {
+            assert!(asked.contains(&id), "{id}");
+        }
+        assert!(stays_open("pause:5") && !stays_open("shot:region"));
     }
 
     #[test]

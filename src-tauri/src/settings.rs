@@ -828,6 +828,13 @@ pub async fn open_path(app: AppHandle, which: PathKind) -> Result<(), String> {
         .map_err(|e| format!("failed: {e}"))
 }
 
+/// The developer's channel on Telegram, in the browser. A fixed address: pages never pass one.
+#[tauri::command]
+pub async fn open_channel(app: AppHandle) -> Result<(), String> {
+    use tauri_plugin_opener::OpenerExt;
+    app.opener().open_url("https://t.me/slopsterz", None::<&str>).map_err(|e| format!("failed: {e}"))
+}
+
 /// Native "choose an .exe" dialog (ignored apps, paste chords). `null` = cancelled.
 #[tauri::command]
 pub async fn pick_exe(app: AppHandle) -> Result<Option<String>, String> {

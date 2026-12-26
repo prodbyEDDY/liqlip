@@ -43,7 +43,7 @@ Repo: `github.com/prodbyEDDY/liqlip` (open source, [GPL-3.0-or-later](LICENSE)),
 
 ## Stack
 Tauri 2 (Rust) · Svelte 5 (runes) · Vite MPA (one HTML entry per window: `picker`, `settings`,
-`hud`, `capture`, `shots`, `editor`, `pin`, `dictation`, `update`, `recorder`) · Tailwind v4 · TypeScript · Heroicons via local `src/lib/heroicons/` + `<Ico>` · Inter +
+`hud`, `capture`, `shots`, `editor`, `pin`, `dictation`, `update`, `recorder`, `tray`) · Tailwind v4 · TypeScript · Heroicons via local `src/lib/heroicons/` + `<Ico>` · Inter +
 JetBrains Mono (`@fontsource-variable/*`). Rust: `rusqlite` (bundled, FTS5), `windows` 0.62
 (Win32/WinRT), `image` (png), `serde`, `parking_lot`, `base64`, `tokio` (sync). Input is
 `SendInput` directly (no `enigo`). Plugins: `single-instance`, `autostart`, `dialog`, `opener`.
@@ -95,7 +95,7 @@ Liquid Tools after the W1 design review) and the audit [`docs/design-audit.md`](
    callback (deadlocks the event loop on Windows). Managed state (`Store`, settings) must exist
    before the first window is built. `CloseRequested` is intercepted on every pre-created window
    (hide, never destroy). **Only exception** (ARCHITECTURE §18.2): the screenshot windows `shots`,
-   `editor`, `pin-*` the update notice `update` (§19) and the recording bar `recorder` (§21) are built on demand from an `async` command or a spawned thread (Tauri's
+   `editor`, `pin-*`, the update notice `update` (§19), the recording bar `recorder` (§21) and the tray menu `tray` (§16.3) are built on demand from an `async` command or a spawned thread (Tauri's
    documented safe path) and `editor`/`pin-*`/`update`/`recorder` are destroyed on close.
 3. **Low-level hook callbacks do no work** — no IPC, no windows, no I/O; update state, decide
    whether to swallow, schedule, return. Windows silently removes a slow hook.

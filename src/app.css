@@ -43,8 +43,11 @@
   --color-page: #ececeb; /* backdrop behind floating panels (browser preview) */
   --color-content: #f3f3f2; /* inset content areas */
   --color-panel-2: #f7f7f6; /* second neutral chrome */
-  --color-ground: #efefee; /* settings window ground */
-  --color-tile: #ffffff; /* settings group tile on the ground */
+  --color-ground: #ebebea; /* settings window ground */
+  --color-tile: #ffffff; /* what floats over it: settings tiles, the sidebar, the tray menu */
+  --color-cap: #222222; /* the dark capsule of the dictation, dark in both themes */
+  --color-cap-hover: #333333;
+  --color-on-cap: #ffffff;
   --color-raised: #ffffff; /* popovers, menus, dialogs, sheets (shadow does the lift) */
   --color-card: #f3f3f2; /* shelf card face on the panel */
   --color-card-hover: #ebebea; /* hovered card */
@@ -91,6 +94,7 @@
   --shadow-card-lg: 0 2px 6px rgb(0 0 0 / 0.05), 0 14px 36px rgb(0 0 0 / 0.12);
   --shadow-pop: 0 2px 6px rgb(0 0 0 / 0.06), 0 14px 38px rgb(0 0 0 / 0.14); /* menus / popovers */
   --shadow-over: 0 0 2px rgb(0 0 0 / 0.28), 0 2px 8px rgb(0 0 0 / 0.12), 0 12px 32px rgb(0 0 0 / 0.2); /* surfaces lying on the user's own picture (capture overlay, thumbnails, pins): any colour may be under them */
+  --shadow-float: 0 2px 6px rgb(0 0 0 / 0.05), 0 10px 30px rgb(0 0 0 / 0.1); /* the floating panels of the settings window */
   --shadow-summoned: 0 2px 8px rgb(0 0 0 / 0.06), 0 18px 50px rgb(0 0 0 / 0.2); /* the shelf panel */
   --shadow-on-lift: 0 1px 2px rgb(0 0 0 / 0.14); /* segment thumb / toggle knob lift */
 
@@ -174,9 +178,15 @@
   --r-dialog-in: max(4px, calc(var(--r-dialog) - var(--pad-dialog))); /* 16 */
 
   /* Settings group tile → rows / list items inside it. */
-  --r-tile: 16px;
-  --pad-tile: 4px;
-  --r-tile-in: max(4px, calc(var(--r-tile) - var(--pad-tile))); /* 12 */
+  --r-tile: 36px;
+  --pad-tile: 8px;
+  --r-tile-in: max(4px, calc(var(--r-tile) - var(--pad-tile))); /* 28 */
+
+  /* Settings window: panels float this far from its edges and from each other; its capsules. */
+  --gap-float: 10px;
+  --h-float: 44px;
+  --r-side: 28px; /* the sidebar; 38 px capsules stand 9 px inside */
+  --r-live: 30px; /* a live card of "All settings" */
 
   /* Multi-line fields (textarea, code wells) → content inside. */
   --r-field: 12px;
@@ -199,11 +209,14 @@
   --dur-move: 200ms; /* a thumb, a knob, a chevron, a neighbour taking a new place */
   --dur-modal: 240ms; /* dialogs, sheets, onboarding steps */
   --dur-notice: 240ms; /* what comes by itself: toasts, HUD, QAO cards, the hover shelf */
+  --dur-lead: 180ms; /* what flows (the marks of the sidebar and of a switch): its front edge… */
+  --dur-flow: 320ms; /* …and the edge that catches up; a card growing into the head of its page */
   --dur-exit: 140ms; /* anything leaving: always faster than it came */
   --dur-live: 100ms; /* following a live value: timer tick, wheel zoom, input level */
   --dur-progress: 250ms; /* a progress bar between two reports */
   --dur-spin: 700ms; /* one turn of a spinner */
   --dur-pulse: 1400ms; /* skeletons, "recording" */
+  --dur-blink: 4600ms; /* the face of the channel card: from one blink to the next */
   --tip-delay: 450ms; /* the first tooltip of a group; the next ones are instant */
   /* The whole answer of a control: colour + press. Buttons shrink to --press (rule below). */
   --tr-control:
@@ -222,6 +235,8 @@
   --dur-pop: 0ms;
   --dur-move: 0ms;
   --dur-modal: 0ms;
+  --dur-lead: 0ms;
+  --dur-flow: 0ms;
 }
 
 /*
@@ -235,8 +250,10 @@
   --color-page: #000000;
   --color-content: #222222;
   --color-panel-2: #1e1e1e;
-  --color-ground: #000000;
-  --color-tile: #1b1b1b;
+  --color-ground: #0b0b0b;
+  --color-tile: #202020;
+  --color-cap: #313131;
+  --color-cap-hover: #3d3d3d;
   --color-raised: #262626;
   --color-card: #232323;
   --color-card-hover: #2b2b2b;
@@ -264,6 +281,7 @@
   --shadow-card-lg: 0 2px 6px rgb(0 0 0 / 0.5), 0 14px 36px rgb(0 0 0 / 0.55);
   --shadow-pop: 0 2px 6px rgb(0 0 0 / 0.5), 0 14px 38px rgb(0 0 0 / 0.6);
   --shadow-over: 0 0 2px rgb(255 255 255 / 0.45), 0 2px 8px rgb(0 0 0 / 0.4), 0 12px 32px rgb(0 0 0 / 0.5);
+  --shadow-float: 0 2px 6px rgb(0 0 0 / 0.4), 0 10px 30px rgb(0 0 0 / 0.5);
   --shadow-summoned: 0 2px 8px rgb(0 0 0 / 0.5), 0 18px 50px rgb(0 0 0 / 0.72);
   --shadow-on-lift: 0 1px 2px rgb(0 0 0 / 0.5);
 }
