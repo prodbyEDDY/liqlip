@@ -8,6 +8,7 @@
   // press the shortcut; "Skip" finishes from any step and leaves the settings open.
   import Button from "$lib/components/Button.svelte";
   import Ico from "$lib/components/Ico.svelte";
+  import Toggle from "$lib/components/Toggle.svelte";
   import { tick } from "svelte";
   import { getLocale, t } from "$lib/i18n/index.svelte";
   import { isTauri } from "$lib/ipc/runtime";
@@ -133,6 +134,11 @@
           <li>{t("onboarding.clipboard.how3")}</li>
         </ol>
         <p class="ob__note"><Ico name="lock" size={14} />{t("onboarding.clipboard.private")}</p>
+        <!-- Said before it happens, on the step everyone sees (ARCHITECTURE §20). -->
+        <div class="ob__note ob__count">
+          <span id="onboarding-count">{t("onboarding.count")}</span>
+          <Toggle describedby="onboarding-count" checked={s.privacy.countInstall} onChange={(v) => settings.set("privacy.countInstall", v)} ariaLabel={t("settings.privacy.count")} />
+        </div>
         {#if importer.probe?.found}
           <div class="ob__part">
             <Group>
@@ -347,6 +353,12 @@
   }
   .ob__note :global(.ico) {
     margin-top: 2px;
+  }
+  .ob__count {
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    margin-top: 12px;
   }
   .ob__note--ok {
     margin: 0;
