@@ -11,6 +11,9 @@ on:
       - design/**
       - package.json
       - .github/workflows/site.yml
+  # The numbers from GitHub on the home page are written in at build time.
+  schedule:
+    - cron: "17 4 * * *"
   workflow_dispatch:
 
 permissions:
@@ -46,6 +49,7 @@ jobs:
         run: pnpm site
         env:
           SITE_URL: ${{ vars.SITE_URL }}
+          GH_TOKEN: ${{ github.token }}
 
       - name: Is GitHub Pages on?
         id: pages
@@ -84,6 +88,6 @@ jobs:
         uses: actions/deploy-pages@v5
 
       - name: Tell the search engines
-        if: steps.pages.outputs.on
+        if: steps.pages.outputs.on && github.event_name != 'schedule'
         continue-on-error: true
         run: node site/tools/indexnow.mjs

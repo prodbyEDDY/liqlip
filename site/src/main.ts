@@ -20,7 +20,7 @@ const DRIFT = 0.035;
 let voice = 0;
 
 for (const canvas of still ? [] : document.querySelectorAll<HTMLCanvasElement>("[data-folds]")) {
-  const scene = SCENES[canvas.dataset.folds as "hero" | "end"];
+  const scene = SCENES[canvas.dataset.folds as "say" | "end"];
   const paint = painter(canvas, scene);
   if (!paint) continue;
   let [frame, last, shape, lean] = [0, 0, scene.shape, 0];
@@ -33,7 +33,7 @@ for (const canvas of still ? [] : document.querySelectorAll<HTMLCanvasElement>("
     const scale = Math.min(devicePixelRatio, 1.5);
     const [w, h] = [Math.round(canvas.clientWidth * scale), Math.round(canvas.clientHeight * scale)];
     if (canvas.width !== w || canvas.height !== h) [canvas.width, canvas.height] = [w, h];
-    paint(shape, canvas.dataset.folds === "hero" ? lean * 0.22 : 0);
+    paint(shape, canvas.dataset.folds === "say" ? lean * 0.22 : 0);
     frame = requestAnimationFrame(draw);
   };
   watch(canvas, (seen) => {
@@ -47,6 +47,87 @@ for (const canvas of still ? [] : document.querySelectorAll<HTMLCanvasElement>("
 // ── Keys in the texts ───────────────────────────────────────────────────────
 
 const press = (demo: string, down: boolean) => document.querySelector(`[data-keys="${demo}"]`)?.classList.toggle("pressed", down);
+
+// ── Around the page ─────────────────────────────────────────────────────────
+
+/** The section in the middle of the screen has the capsule in the header under its name. */
+const tabs = document.querySelector<HTMLElement>("[data-tabs]")!;
+const mark = tabs.querySelector<HTMLElement>(".mark")!;
+const places = [...tabs.querySelectorAll("a")].flatMap((a) => {
+  const section = document.getElementById(a.hash.slice(1));
+  return section && a.pathname === location.pathname ? [{ a, section }] : [];
+});
+let at: HTMLAnchorElement | undefined;
+const follow = () => {
+  const line = innerHeight * 0.45;
+  const now = places.find(({ section }) => {
+    const { top, bottom } = section.getBoundingClientRect();
+    return top < line && bottom > line;
+  })?.a;
+  if (now === at) return;
+  at?.classList.remove("at");
+  at?.removeAttribute("aria-current");
+  if (now) {
+    now.classList.add("at");
+    now.setAttribute("aria-current", "true");
+    mark.classList.toggle("back", !!at && now.offsetLeft < at.offsetLeft);
+    mark.style.setProperty("--from", `${now.offsetLeft}px`);
+    mark.style.setProperty("--to", `${tabs.clientWidth - now.offsetLeft - now.offsetWidth}px`);
+  }
+  mark.classList.toggle("on", !!now);
+  at = now;
+};
+if (places.length) {
+  addEventListener("scroll", follow, { passive: true });
+  addEventListener("resize", follow);
+  follow();
+}
+
+/** A click grows a card into its section, as in the app's settings. The keyboard gets there at once. */
+for (const card of still || !document.startViewTransition ? [] : document.querySelectorAll<HTMLAnchorElement>("[data-grow]")) {
+  card.addEventListener("click", (e) => {
+    if (!e.detail || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    const section = document.getElementById(card.hash.slice(1))!;
+    e.preventDefault();
+    card.style.viewTransitionName = "grown";
+    const move = document.startViewTransition(() => {
+      card.style.viewTransitionName = "";
+      section.style.viewTransitionName = "grown";
+      history.pushState(null, "", card.hash);
+      section.scrollIntoView({ behavior: "instant" });
+      section.focus({ preventScroll: true });
+    });
+    void move.finished.finally(() => (section.style.viewTransitionName = ""));
+  });
+}
+
+const theme = document.documentElement.dataset;
+const themes = document.querySelectorAll<HTMLElement>("[data-theme-set]");
+const chosen = () => themes.forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.themeSet === theme.theme)));
+chosen();
+for (const button of themes) {
+  button.addEventListener("click", () => {
+    theme.theme = button.dataset.themeSet;
+    try {
+      localStorage.theme = theme.theme;
+    } catch {
+      // Private mode: until the page is left.
+    }
+    chosen();
+  });
+}
+
+/** The eyes of the channel look at the cursor. */
+const face = document.querySelector<HTMLElement>("[data-face]");
+if (face && !still)
+  addEventListener("pointermove", (e) => {
+    const r = face.getBoundingClientRect();
+    const [x, y] = [e.clientX - r.x - r.width / 2, e.clientY - r.y - r.height / 2];
+    const far = Math.hypot(x, y) || 1;
+    const reach = (5 * Math.min(1, far / 160)) / far;
+    face.style.setProperty("--x", `${x * reach}px`);
+    face.style.setProperty("--y", `${y * reach}px`);
+  });
 
 // ── Dictation ───────────────────────────────────────────────────────────────
 
@@ -113,10 +194,11 @@ if (chat && !still) {
   void (async () => {
     await document.fonts.ready;
     send("idle");
+    // The conversation goes round: what comes next has left the top before it is said again.
     for (;;) {
-      lines.replaceChildren();
-      await wait(500);
-      for (const line of script) {
+      for (const [i, line] of script.entries()) {
+        for (const next of [line, script[(i + 1) % script.length], script[(i + 2) % script.length]]) next.remove();
+        await wait(300);
         if (line.classList.contains("me")) {
           await dictate(line.textContent!);
           await wait(1100);
@@ -125,7 +207,6 @@ if (chat && !still) {
         say(line);
         await wait(900);
       }
-      await wait(3200);
     }
   })();
 }

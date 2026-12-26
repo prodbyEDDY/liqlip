@@ -138,9 +138,10 @@ export const PLACES: readonly Place[] = [
     { label: "settings.dict.vocabulary", words: "словарь фамилии импорт файл образец dictionary import file sample" },
   ]),
   ...inSection("claude", [
-    { label: "settings.section.claude", words: "anthropic ии нейросеть ai" },
-    { label: "settings.dict.claude.key", words: "api ключ anthropic ии нейросеть ai" },
-    { label: "settings.dict.claude.enabled", words: "anthropic ии нейросеть улучшить ai polish" },
+    { label: "settings.section.claude", words: "claude anthropic openai chatgpt gpt gemini google deepseek openrouter ии ai" },
+    { label: "settings.dict.claude.provider", words: "claude anthropic openai chatgpt gpt gemini google deepseek openrouter провайдер сервис ии нейросеть provider ai" },
+    { label: "settings.dict.claude.key", words: "api ключ claude anthropic openai chatgpt gpt gemini google deepseek openrouter ии нейросеть ai" },
+    { label: "settings.dict.claude.enabled", words: "claude ии нейросеть улучшить ai polish" },
     { label: "settings.dict.claude.preset", near: "settings.dict.claude.key", words: "стиль перевод письмо style translate" },
     { label: "settings.dict.claude.apps", near: "settings.dict.claude.key", words: "приложение программа telegram slack vs code outlook program per app" },
     { label: "settings.dict.edit", near: "settings.dict.claude.key", words: "выделенный текст изменить переписать перевести голосом команда selected selection rewrite translate voice" },

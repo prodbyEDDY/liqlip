@@ -143,15 +143,15 @@ Settings → Dictation, and dictation can be turned off there.
 - **Fast on a CPU**, faster on a graphics card: Parakeet and GigaAM can run on any DirectX 12 GPU.
 - **Clean text.** Filler words, spoken punctuation, your own vocabulary and replacements, all local.
   Save a sample file, let an AI chat fill it with your terms, and import the list.
-- **Claude, if you want it**, with your own Anthropic key: tidies the text up. The default mode is made
-  for developers and restores product names and terms.
+- **AI cleanup, if you want it**, with your own key for Claude, OpenAI, Gemini, DeepSeek or OpenRouter:
+  tidies the text up. The default mode is made for developers and restores product names and terms.
 - **Nothing is lost.** Cancelled a dictation or clicked away? `Alt + Shift + Z` brings the last one back.
   What you dictate is also kept in the same history.
 - **Say "press enter"** at the end, and the message is sent.
-- **A style for each app:** clean-up with Claude can write one way in mail and another in a chat.
+- **A style for each app:** AI cleanup can write one way in mail and another in a chat.
 - **Change text by voice.** Select text in any app, hold the right `Ctrl` and say what to do with it:
   "shorter and more polite", "translate into English". The answer replaces the selection. It uses the
-  same Anthropic key.
+  same service and key.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/media/dictation-dark.png">
@@ -281,8 +281,8 @@ in the app. Details are in [docs/dictation.md](docs/dictation.md) (in Russian).
 
 ## Questions
 
-**Is Liqlip really free?** Yes. There is no paid plan, no trial and no account. Clean-up with Claude is
-optional and uses your own Anthropic key.
+**Is Liqlip really free?** Yes. There is no paid plan, no trial and no account. AI cleanup is
+optional and uses your own key for Claude, OpenAI, Gemini, DeepSeek or OpenRouter.
 
 **Does dictation work offline?** Yes, once a model is downloaded.
 
@@ -300,7 +300,7 @@ European and many Asian languages with other TinyASR models, 99 languages with W
 |---|---|
 | `Alt + V` | Open or close the shelf |
 | right `Alt` | Dictate, once dictation is on: hold and talk, or tap to start and stop |
-| right `Ctrl` | Change the selected text by voice, once an Anthropic key is saved: hold and say what to do |
+| right `Ctrl` | Change the selected text by voice, once a key for AI cleanup is saved: hold and say what to do |
 | `Alt + Shift + Z` | Insert the last dictation again, or bring back a cancelled one |
 | `Alt + Shift + V` | Paste the next item from the paste stack |
 | `PrtSc` | Screenshot: pick a window or an area |
@@ -436,11 +436,13 @@ Liqlip is private by default. Every protection below is on out of the box:
   for what you turn on in dictation, and once to count the install.
   From 1.3.1 on, Liqlip asks GitHub for the number of the latest version once a day; nothing about you
   is in the request, and you can turn it off in Settings → About. An update is downloaded only when
-  you say so. Speech is recognized on your PC; downloading a speech model fetches its files. If you save your own Anthropic API key
-  for clean-up with Claude (it can be turned off), the **text** of a dictation, your clean-up
-  instructions and your vocabulary are sent to `api.anthropic.com`. When you change selected text by
+  you say so. Speech is recognized
+  on your PC; downloading a speech model fetches its files. If you save your own API key
+  for AI cleanup (it can be turned off), the **text** of a dictation, your clean-up
+  instructions and your vocabulary are sent to the service you chose: Anthropic, OpenAI, Google,
+  DeepSeek or OpenRouter (which passes them on to Google). When you change selected text by
   voice, that text and your request are sent there too. Audio and clipboard history
-  are never sent. The key is encrypted for your Windows account (DPAPI) and is not included in
+  are never sent. Keys are encrypted for your Windows account (DPAPI) and are not included in
   backups.
 - **What is counted.** Installs, and nothing else. After 1.3.1, a new copy downloads one tiny file from
   GitHub once, after the first setup, and the number of downloads is the number of installs. No ID and

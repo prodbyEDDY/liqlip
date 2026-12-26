@@ -40,7 +40,7 @@ pub struct Cfg {
     pub max_ms: Ms,
     /// Whole budget of the cloud pass; the local text is inserted after it.
     pub polish_ms: Ms,
-    /// The speech says what to do with the selected text: without Claude there is nothing to insert.
+    /// The speech says what to do with the selected text: without the model there is nothing to insert.
     pub edit: bool,
 }
 

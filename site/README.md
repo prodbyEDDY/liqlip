@@ -13,8 +13,9 @@ pnpm vite preview --outDir site/dist --port 4173 --strictPort
 | Home page texts | `content/<lang>/home.mjs` |
 | Articles | `content/<lang>/<slug>.md`; the list of slugs is `ARTICLES` in `build.mjs`, its place in the footer is `FOOTER` there |
 | Prices and facts about other apps | `facts.mjs`, and the same figures in the articles and the main README |
-| Look | `src/style.css`: one theme, black and white |
-| Wallpaper, dictation in the hero, download buttons (a Mac gets the Mac one first), Mac keys (`<kbd data-mac>`) | `src/main.ts`, `src/folds.ts` |
+| Look | `src/style.css`: the look of the settings window (`docs/settings.md` §1), live cards that float over a wallpaper, in two themes. The first visit takes the theme of the system, the card with two "Aa" changes it |
+| Downloads and stars | `github()` in `build.mjs` reads them at build time, and `site.yml` builds every morning. Installers only (`.exe`, `.dmg`), without update manifests and the mark of an install; the in-app update takes the same installer, so it counts too. A number under 9 (`ENOUGH`) is not shown |
+| Wallpaper, the capsule in the header, a card growing into its section, dictation in the hero, download buttons (a Mac gets the Mac one first), Mac keys (`<kbd data-mac>`) | `src/main.ts`, `src/folds.ts` |
 | Clipboard and screenshot demos | `demo/`: the app's own `Picker`, `Capture` and `Shots` in a frame, on the app's browser mock |
 | The film at the top of the README | `tools/film.mjs` makes `docs/media/dictation-live.webp` from the hero |
 | Pictures | `media/`, made by `tools/media.mjs`; the icon is apart, and `transcribe-<lang>.webp` is made by `tools/settings.mjs`, with the pictures of the settings in the main README (`docs/media/{settings,dictation,transcribe}-*.png`) |

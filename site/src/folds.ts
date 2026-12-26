@@ -41,6 +41,7 @@ export interface Folds {
 
 /** The scenes of the page. */
 export const SCENES = {
+  say: { shape: 1.3, folds: 2.2, angle: 0.9, dark: 0.02, light: 0.4 },
   hero: { shape: 1.3, folds: 2.2, angle: 0.9, dark: 0.74, light: 1 },
   clipboard: { shape: 0.4, folds: 3.4, angle: 0.7, dark: 0, light: 0.44 },
   shots: { shape: 5.5, folds: 1.7, angle: 1.2, dark: 0.42, light: 0.95 },

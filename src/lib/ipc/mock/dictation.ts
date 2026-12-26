@@ -1,6 +1,6 @@
 // Mock of the dictation commands (owner: dictation settings UI, docs/dictation.md §8.4): the
 // catalog with simulated downloads, the engine, the microphone level, "try it", the full
-// dictation cycle for the overlay page, trigger recording and the Anthropic key.
+// dictation cycle for the overlay page, trigger recording and the keys of the AI services.
 //
 // ?mock-dict=<flag,flag,…> (browser only):
 //   ready        Parakeet V3 is downloaded and active, dictation is on (first load of a clean
@@ -17,14 +17,15 @@
 //   nomic · denied · lost · silent · short   recording ends with no_mic / mic_denied /
 //                mic_lost (after 2 s) / no_speech / too_short
 //   fallback     GPU asked for, CPU used · enginefail — the model does not load · cpu — no GPU
-//   key          a key is saved · badkey — Anthropic rejects it · offline — no network ·
-//                polishfail — the Claude step times out (the notice `polish_timeout`)
+//   key          a key of the chosen service is saved · badkey — it is rejected · offline — no network ·
+//                polishfail — the polish step times out (the notice `polish_timeout`)
 //   auto         /dictation.html: dictations run by themselves, one after another
 //
 // Pages do not share a running dictation (one mock per tab); settings, ready models and the
 // key hint are shared through localStorage. The key itself is never stored.
 import type {
   ApiKeyStatus,
+  PolishProvider,
   DictationErrorCode,
   DictationLevel,
   DictationPartial,
@@ -56,11 +57,12 @@ const ERROR_FLAGS = { nomic: "no_mic", denied: "mic_denied" } as const;
 const STORAGE_KEY = "liqlip.mock.dictation";
 interface Saved {
   ready: string[];
-  hint: string;
+  /** service → the end of its key */
+  hints: Partial<Record<PolishProvider, string>>;
 }
 
 function loadSaved(): Saved {
-  let saved: Saved = { ready: [], hint: "" };
+  let saved: Saved = { ready: [], hints: {} };
   try {
     const raw = typeof localStorage !== "undefined" && !has("reset") ? localStorage.getItem(STORAGE_KEY) : null;
     if (raw) saved = { ...saved, ...(JSON.parse(raw) as Partial<Saved>) };
@@ -68,7 +70,7 @@ function loadSaved(): Saved {
     /* start clean */
   }
   if (has("ready") && !saved.ready.includes("parakeet-tdt-0.6b-v3")) saved.ready.push("parakeet-tdt-0.6b-v3");
-  if (has("key") && !saved.hint) saved.hint = "x7Qk";
+  if (has("key") && !Object.keys(saved.hints).length) saved.hints.anthropic = "x7Qk";
   return saved;
 }
 
@@ -408,9 +410,9 @@ async function begin(target: DictationState["target"]): Promise<DictationErrorCo
   return null;
 }
 
-function usesClaude(): boolean {
+function usesCloud(): boolean {
   const p = currentSettings().dictation.polish;
-  return p.enabled && saved.hint !== "";
+  return p.enabled && !!saved.hints[p.provider];
 }
 
 /** listening → transcribing → (polishing) → (inserting) → idle. */
@@ -431,7 +433,7 @@ async function finish(insert: boolean): Promise<DictationResult> {
   let text = local;
   let polishMs = 0;
   let notice: string | null = null;
-  if (usesClaude()) {
+  if (usesCloud()) {
     setPhase("polishing");
     await wait(900);
     if (mine !== flow) return none(null);
@@ -577,12 +579,12 @@ function record({ on }: Args): void {
   };
 }
 
-// ── Anthropic key ────────────────────────────────────────────────────────────
+// ── keys of the AI services ────────────────────────────────────────────────────────────
 
-const keyStatus = (): ApiKeyStatus => ({ present: saved.hint !== "", hint: saved.hint });
+const keyStatus = (p: PolishProvider): ApiKeyStatus => ({ present: !!saved.hints[p], hint: saved.hints[p] ?? "" });
 
-async function needKey(): Promise<void> {
-  if (!saved.hint) throw fail("invalid", "key");
+async function needKey(p: PolishProvider): Promise<void> {
+  if (!saved.hints[p]) throw fail("invalid", "key");
   await wait(700);
   if (has("offline")) throw fail("failed", "network");
   if (has("badkey")) throw fail("invalid", "key");
@@ -619,22 +621,22 @@ export const dictationHandlers: Record<string, (args: Args) => unknown> = {
   dictation_engine_load: load,
   dictation_engine_unload: unload,
   dictation_trigger_record: record,
-  dictation_key_status: keyStatus,
-  dictation_key_set: ({ key }) => {
+  dictation_key_status: ({ provider }) => keyStatus(provider as PolishProvider),
+  dictation_key_set: ({ provider, key }) => {
     const k = String(key ?? "").trim();
     if (!k || /\s/.test(k)) throw fail("invalid", "key");
-    saved.hint = k.slice(-4);
+    saved.hints[provider as PolishProvider] = k.slice(-4);
     persist();
-    return keyStatus();
+    return keyStatus(provider as PolishProvider);
   },
-  dictation_key_clear: () => {
-    saved.hint = "";
+  dictation_key_clear: ({ provider }) => {
+    delete saved.hints[provider as PolishProvider];
     persist();
   },
-  dictation_key_test: needKey,
+  dictation_key_test: ({ provider }) => needKey(provider as PolishProvider),
   dictation_polish_test: async ({ text }) => {
     if (!String(text ?? "").trim()) throw fail("invalid", "text");
-    await needKey();
+    await needKey(currentSettings().dictation.polish.provider);
     if (has("polishfail")) throw fail("failed", "timeout");
     return POLISHED[sampleLang()][currentSettings().dictation.polish.preset];
   },

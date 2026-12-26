@@ -1,5 +1,5 @@
 //! Local dictation (v1.2, docs/dictation.md): `triggers` → `session` → `audio` + `engine` →
-//! `polish` → `insert` (`paste`). Recognition runs on this computer; only the optional Claude pass
+//! `polish` → `insert` (`paste`). Recognition runs on this computer; only the optional polish pass
 //! (`polish`) uses the network. With `settings.dictation.enabled = false` nothing here
 //! installs a hook, opens a microphone or loads a model.
 

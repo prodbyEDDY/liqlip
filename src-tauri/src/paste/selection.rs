@@ -36,7 +36,7 @@ pub(crate) fn read(app: &AppHandle, hwnd: isize, restore_clipboard: bool) -> Res
 }
 
 /// Put `text` over `selected`, which must still be selected in `hwnd`: the user may have clicked
-/// elsewhere while Claude was writing. Otherwise the text is left on the clipboard. Blocking.
+/// elsewhere while the model was writing. Otherwise the text is left on the clipboard. Blocking.
 pub(crate) fn replace(
     app: &AppHandle,
     hwnd: isize,

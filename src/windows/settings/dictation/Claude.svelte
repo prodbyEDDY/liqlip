@@ -1,8 +1,8 @@
 <script lang="ts">
-  // Dictation → Claude: the optional cloud step. Order follows the task: what leaves the
-  // computer → the key → on → what to do with the text → see it on an example. Without a key
+  // Dictation → clean-up through an AI service, the optional cloud step (the file and its i18n keys are
+  // named after the first of them). Order follows the task: what leaves the computer → the service → its key → on → what to do with the text → see it on an example. Without a key
   // there is nothing to set yet, only the example of what it does. The key goes straight to Rust
-  // (DPAPI); this page only ever knows its last four characters.
+  // (DPAPI); this page only ever knows its last four characters. Every service keeps a key of its own.
   import Button from "$lib/components/Button.svelte";
   import Dropdown from "$lib/components/Dropdown.svelte";
   import Ico from "$lib/components/Ico.svelte";
@@ -11,7 +11,7 @@
   import { untrack } from "svelte";
   import { getLocale, t, type TranslationKey } from "$lib/i18n/index.svelte";
   import { clipboardText, dictationKeyClear, dictationKeySet, dictationKeyStatus, dictationKeyTest, dictationPolishTest, textCopy } from "$lib/ipc/commands";
-  import type { ApiKeyStatus, PolishPreset } from "$lib/ipc/types";
+  import type { ApiKeyStatus, PolishPreset, PolishProvider } from "$lib/ipc/types";
   import { withCurrent } from "../logic";
   import { settings } from "../settings.svelte";
   import { dialogs, toasts } from "../ui.svelte";
@@ -21,11 +21,16 @@
   import Row from "../ui/Row.svelte";
   import AppStyles from "./AppStyles.svelte";
   import { langTitle } from "./dict.svelte";
-  import { claudeErrorKey, claudeModelName, keyLooksValid, PRESETS, PROMPT_MAX, triggerParts } from "./logic";
+  import { keyLooksValid, polishErrorKey, PRESETS, PROMPT_MAX, SERVICES, triggerParts } from "./logic";
 
-  const CONSOLE = "console.anthropic.com/settings/keys";
   const p = $derived(settings.value!.dictation.polish);
   const uid = $props.id();
+
+  // ── the service ──
+  const provider = $derived(p.provider);
+  const service = $derived(SERVICES[provider]);
+  const company = $derived(service.company);
+  const services = Object.entries(SERVICES).map(([value, s]) => ({ value, label: s.name }));
 
   // ── the key ──
   let key = $state<ApiKeyStatus | null>(null);
@@ -40,15 +45,31 @@
   const noKey = $derived(keyLoad === "ready" && !hasKey);
 
   async function loadKey() {
+    const of = provider;
     keyLoad = "loading";
     try {
-      key = await dictationKeyStatus();
+      const status = await dictationKeyStatus(of);
+      if (of !== provider) return;
+      key = status;
       keyLoad = "ready";
     } catch {
-      keyLoad = "error";
+      if (of === provider) keyLoad = "error";
     }
   }
-  $effect(() => void loadKey());
+  // Another service: its own key, and nothing left of what was said about the last one.
+  $effect(() => {
+    void provider;
+    untrack(() => {
+      key = null;
+      draft = "";
+      editing = false;
+      check = "idle";
+      keyError = null;
+      output = null;
+      testError = null;
+      void loadKey();
+    });
+  });
 
   async function paste() {
     keyError = null;
@@ -65,35 +86,41 @@
       keyError = "settings.dict.claude.key.malformed";
       return;
     }
+    const of = provider;
     saving = true;
     keyError = null;
     try {
-      key = await dictationKeySet(draft.trim());
+      const status = await dictationKeySet(of, draft.trim());
+      if (of !== provider) return;
+      key = status;
       draft = "";
       editing = false;
       void testKey();
     } catch {
-      keyError = "settings.dict.claude.key.saveFailed";
+      if (of === provider) keyError = "settings.dict.claude.key.saveFailed";
     } finally {
       saving = false;
     }
   }
   async function testKey() {
+    const of = provider;
     check = "running";
     keyError = null;
     try {
-      await dictationKeyTest();
-      check = "ok";
+      await dictationKeyTest(of);
+      if (of === provider) check = "ok";
     } catch (e) {
+      if (of !== provider) return;
       check = "idle";
-      keyError = claudeErrorKey(e);
+      keyError = polishErrorKey(e);
     }
   }
   async function deleteKey() {
-    const ok = await dialogs.confirm({ title: t("settings.dict.claude.key.deleteTitle"), body: t("settings.dict.claude.key.deleteBody"), confirm: t("common.delete"), danger: true });
+    const of = provider;
+    const ok = await dialogs.confirm({ title: t("settings.dict.claude.key.deleteTitle", { company }), body: t("settings.dict.claude.key.deleteBody", { company }), confirm: t("common.delete"), danger: true });
     if (!ok) return;
     try {
-      await dictationKeyClear();
+      await dictationKeyClear(of);
       key = { present: false, hint: "" };
       check = "idle";
       keyError = null;
@@ -116,7 +143,7 @@
   }
   async function copyConsole() {
     try {
-      await textCopy(`https://${CONSOLE}`);
+      await textCopy(`https://${service.keysUrl}`);
       toasts.show({ message: t("settings.dict.linkCopied"), icon: "check" });
     } catch {
       toasts.show({ message: t("settings.dict.linkFailed"), icon: "warning" });
@@ -186,27 +213,35 @@
   });
   async function runSample() {
     savePrompt();
+    const of = provider;
     testing = true;
     testError = null;
     try {
       await settings.idle();
-      output = await dictationPolishTest(sample.trim());
+      const text = await dictationPolishTest(sample.trim());
+      if (of === provider) output = text;
     } catch (e) {
+      if (of !== provider) return;
       output = null;
-      testError = claudeErrorKey(e);
+      testError = polishErrorKey(e);
     } finally {
       testing = false;
     }
   }
 </script>
 
-<p class="honest"><span><b>{t("settings.dict.claude.honest")}</b> {t("settings.dict.claude.intro", { model: claudeModelName(p.model) })}</span></p>
+<p class="honest"><span><b>{t("settings.dict.claude.honest", { company })}</b> {t("settings.dict.claude.intro", { model: p.model || service.model, company })}{#if service.note}{" "}{t(service.note)}{/if}</span></p>
 
 <Group>
+  <Row label={t("settings.dict.claude.provider")} desc={t("settings.dict.claude.provider.desc")} error={settings.message("dictation.polish.provider")}>
+    {#snippet control(ids)}
+      <Dropdown options={services} value={provider} onChange={(v) => settings.set("dictation.polish.provider", v as PolishProvider)} ariaLabel={t("settings.dict.claude.provider")} describedby={ids.describedby} />
+    {/snippet}
+  </Row>
   <Row
     label={t("settings.dict.claude.key")}
     desc={hasKey && !editing ? t("settings.dict.claude.key.saved") : t("settings.dict.claude.key.desc")}
-    error={keyError ? t(keyError) : null}
+    error={keyError ? t(keyError, { company }) : null}
     stack
   >
     {#snippet control(ids)}
@@ -232,7 +267,7 @@
             class="key__input selectable"
             type="password"
             autofocus={editing}
-            placeholder="sk-ant-…"
+            placeholder="{service.keyStart}…"
             autocomplete="off"
             spellcheck="false"
             aria-label={t("settings.dict.claude.key")}
@@ -250,7 +285,7 @@
           {#if editing}<Button variant="ghost" onclick={() => ((editing = false), (draft = ""), (keyError = null))}>{t("common.cancel")}</Button>{/if}
         </div>
         <p class="where">
-          {t("settings.dict.claude.key.where")} <span class="selectable where__url">{CONSOLE}</span>
+          {t("settings.dict.claude.key.where")} <span class="selectable where__url">{service.keysUrl}</span>
           <button type="button" class="where__copy" aria-label={t("settings.dict.copyLink")} title={t("settings.dict.copyLink")} onclick={copyConsole}><Ico name="copy" size={14} /></button>
         </p>
       {/if}
@@ -318,11 +353,11 @@
 
   <AppStyles />
 
-  <Group title={t("settings.dict.edit")} desc={t("settings.dict.edit.desc")}>
+  <Group title={t("settings.dict.edit")} desc={t("settings.dict.edit.desc", { company })}>
     <KeysLink group="settings.dict.edit" chords={settings.value!.dictation.editTriggers.map((x) => triggerParts(x.input).map((k) => ("key" in k ? t(k.key) : k.text)))} />
   </Group>
 
-  <Group title={t("settings.dict.claude.sample")} desc={t("settings.dict.claude.sample.desc")} plain>
+  <Group title={t("settings.dict.claude.sample")} desc={t("settings.dict.claude.sample.desc", { company })} plain>
     <div class="sample">
       <label class="sample__label" for="{uid}-s">{t("settings.dict.claude.sample.before")}</label>
       <textarea id="{uid}-s" class="area squircle selectable" rows="2" maxlength="2000" lang={getLocale()} bind:value={sample}></textarea>
@@ -331,7 +366,7 @@
       </div>
       <div class="sample__result" aria-live="polite">
         {#if testError}
-          <p class="sample__err" role="alert"><Ico name="warning" size={14} />{t(testError)}</p>
+          <p class="sample__err" role="alert"><Ico name="warning" size={14} />{t(testError, { company })}</p>
         {:else if testing}
           <div class="sample__sk"><Skeleton width="92%" height="12px" /><Skeleton width="64%" height="12px" /></div>
         {:else if output !== null}
