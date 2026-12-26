@@ -15,7 +15,8 @@ Liqlip is one app for Windows and Mac with voice dictation, clipboard history an
 - **More than 80 models.** TinyASR, Parakeet, GigaAM, Whisper, SenseVoice. Download the one that suits you from the app.
 - **Your own words.** A vocabulary and replacements for names and terms. Filler words are removed, spoken punctuation is understood.
 - **Any key.** The right Alt or Ctrl, F13 to F24, a side mouse button or a chord. Hold it, or tap to start and stop.
-- **Claude, if you want it.** With your own Anthropic key it tidies the text up. Off until you add a key, and only the text is sent, never audio.
+- **AI cleanup, if you want it.** With your own key for Claude, OpenAI, Gemini, DeepSeek or OpenRouter it tidies the text up. Off until you add a key, and only the text is sent, never audio.
+- **Changes by voice.** Select text in any app, hold the right Ctrl (the right ⌘ on a Mac) and say "shorter and more polite" or "translate into English". The answer replaces the selection. It needs your own AI key.
 
 ## Files
 
@@ -37,11 +38,17 @@ Liqlip is one app for Windows and Mac with voice dictation, clipboard history an
 - **Above all windows.** Pin a shot to the screen, or copy the text out of it.
 - **No cloud.** Nothing is uploaded anywhere.
 
+## Screen recording
+
+- **On Windows.** Shift + PrtSc records the screen, a window or an area at 60 frames a second. The same keys stop it.
+- **With sound.** The microphone and the sound of the computer, each with its own switch.
+- **Ready to send.** The MP4 is copied, saved to your folder and kept in the history.
+
 ## Privacy
 
 - **No account.** No sign-up and no trial.
 - **Only installs are counted.** A new copy downloads a tiny file from GitHub once, and we see the total. No ID, nothing about you or how you use the app. You can turn it off.
-- **The network, only for this.** To see once a day whether an update is out (you can turn it off), to download a model or an update you agreed to, to tidy text up with Claude if you turned that on, and once to count the install.
+- **The network, only for this.** To see once a day whether an update is out (you can turn it off), to download the first model on a new copy and other models or updates when you ask, to send text to the AI service you chose if you added a key, and once to count the install.
 - **Open code.** Every line is on [GitHub](https://github.com/prodbyEDDY/liqlip) under GPL-3.0, from the microphone to the paste.
 
 ## Questions
@@ -56,4 +63,4 @@ It isn't code-signed yet, so SmartScreen may show a warning. Choose More info, t
 
 ### Can Liqlip transcribe recordings and meetings?
 
-Yes, if you have the file. Drop audio or video on the Transcribe files page in Settings and take the text or SRT subtitles. It does not record calls itself and does not tell speakers apart.
+Yes, if you have the file. Drop audio or video on the Transcribe files page in Settings and take the text or SRT subtitles. It has no mode for calls and does not tell speakers apart.

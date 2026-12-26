@@ -16,7 +16,7 @@ superwhisper has a good free plan: unlimited dictation with local Whisper models
 | Text while you speak | Free, with streaming models | Pro |
 | Parakeet models | Free | Pro |
 | Custom vocabulary and replacements | Free | Free |
-| AI clean-up | Free with your own Anthropic key | Pro |
+| AI clean-up | With your own key: Claude, OpenAI, Gemini, DeepSeek or OpenRouter | Pro |
 | Transcribing audio and video files | Free | Pro, with a free trial allowance |
 | Source code | Open, GPL-3.0 | Not stated |
 | Clipboard history and screenshots | Built in | No |
@@ -36,8 +36,8 @@ Liqlip was made for Windows and tested there. It releases held modifier keys bef
 
 ## Where superwhisper is better
 
-- **Meetings.** It records meetings on a Mac. Liqlip can transcribe a recording you already have, but it does not record calls.
-- **Modes.** It has AI modes that shape text for different uses. Liqlip has a simpler clean-up with Claude.
+- **Meetings.** It records meetings on a Mac. Liqlip can transcribe a recording you already have, but it has no mode for calls.
+- **Modes.** It has AI modes that shape text for different uses. Liqlip has a simpler AI cleanup.
 - **Phones.** One license covers Mac, Windows and phones.
 
 ## Questions

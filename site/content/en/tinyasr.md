@@ -5,7 +5,7 @@ name: The 40 MB model
 h1: TinyASR: speech recognition in 40 MB
 ---
 
-TinyASR is a family of very small open source speech models that write text while you speak. Liqlip uses it as the first model for dictation on Windows. The one for Russian, English and Ukrainian is a 39 MB download, needs no graphics card, and in our test made as few mistakes in Russian as a model 17 times its size.
+TinyASR is a family of very small open source speech models that write text while you speak. Liqlip uses it as the first model for dictation. The one for Russian, English and Ukrainian is a 39 MB download, needs no graphics card, and in our test made as few mistakes in Russian as a model 17 times its size.
 
 ## Next to a big model
 
@@ -56,7 +56,7 @@ Both, nearly. The files are 39 MB (the app shows 37, because Windows counts in u
 ## How to use it on Windows
 
 - [Download Liqlip](https://github.com/prodbyEDDY/liqlip/releases/latest) and run the installer. No administrator rights are needed.
-- In the first-run steps turn on dictation and press Download next to TinyASR.
+- TinyASR downloads by itself on the first launch, and dictation is already on.
 - Put the cursor in any text field, hold the right `Alt` and talk.
 
 ## Questions

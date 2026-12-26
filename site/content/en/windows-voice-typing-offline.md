@@ -21,7 +21,7 @@ If there are no commas in the text, that is a setting: the gear in the voice typ
 ## How to dictate without internet
 
 - [Install Liqlip](https://github.com/prodbyEDDY/liqlip/releases/latest). It is free and needs no administrator rights.
-- Turn dictation on and download a model. The first one is [39 MB](page:tinyasr) and knows English, Russian and Ukrainian.
+- Wait for the first model. It downloads by itself, is [39 MB](page:tinyasr) and knows English, Russian and Ukrainian.
 - Put the cursor in any field, hold the right `Alt` and talk.
 
 From then on the network is not needed, and your voice does not leave the PC.

@@ -16,7 +16,7 @@ Both apps let you dictate on Windows with local models for free, so price alone 
 | Local models | More than 80: TinyASR, Parakeet, GigaAM, Whisper, SenseVoice and others | Whisper and Parakeet |
 | Smallest model for English | Under 40 MB | Not stated |
 | Cloud transcription | None, on purpose | Yes: in Pro, or with your own API keys |
-| AI clean-up | Claude, with your own key | In Pro, or with your own keys |
+| AI clean-up | With your own key: Claude, OpenAI, Gemini, DeepSeek or OpenRouter | In Pro, or with your own keys |
 | Source code | Open, GPL-3.0 | Not stated |
 | Clipboard history and screenshots | Built in | No |
 | Systems | Windows 10 and 11, macOS 14+ | Windows, Mac, Linux, iOS, Android |

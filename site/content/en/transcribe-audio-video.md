@@ -11,8 +11,8 @@ Liqlip turns recordings into text on your own computer: free, without a minute l
 
 ## How to do it
 
-- [Install Liqlip](https://github.com/prodbyEDDY/liqlip/releases/latest) and turn dictation on.
-- Download a speech model. The [39 MB one](page:tinyasr) is enough for clear speech in English, Russian or Ukrainian. For a noisy recording or another language, take a larger one.
+- [Install Liqlip](https://github.com/prodbyEDDY/liqlip/releases/latest).
+- The first speech model downloads by itself. It is [39 MB](page:tinyasr) and is enough for clear speech in English, Russian or Ukrainian. For a noisy recording or another language, take a larger one in Settings.
 - Open Settings, then Transcribe files, and drop your files there. Several at once is fine.
 - Copy the text, save it with timecodes or take the SRT file.
 
@@ -36,7 +36,7 @@ After the model is downloaded, the internet is no longer needed.
 | Tells speakers apart | No | Yes |
 | Takes a link to a video | No | Yes |
 | Saves | Text, SRT | Text, SRT, VTT, DOCX, PDF and more |
-| Also has | Dictation, clipboard history, screenshots | Recording from the microphone and the system |
+| Also has | Dictation, clipboard history, screenshots, screen recording on Windows | Recording from the microphone and the system |
 
 **Take Vibe if** you transcribe interviews and need to know who said what. **Take Liqlip if** you need a transcript now and then, and dictation every day.
 

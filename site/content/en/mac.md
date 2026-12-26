@@ -26,13 +26,14 @@ Open the Apple menu, then About This Mac. If it says Chip: Apple M1 or newer, ta
 | Microphone | Dictation |
 | Screen Recording | Screenshots |
 
-All three are in System Settings, Privacy & Security. After an update macOS may ask again.
+The Allow button in Liqlip opens the right page. All three are in System Settings, Privacy & Security. After an update macOS may ask again.
 
 ## The keys
 
 | | Mac | Windows |
 |---|---|---|
 | Dictation | Right `⌥` | Right `Alt` |
+| Changing selected text by voice | Right `⌘` | Right `Ctrl` |
 | Clipboard history | `⌥ V` | `Alt + V` |
 | Screenshot of a window or an area | `⌥ ⇧ 4` | `PrtSc` |
 | Screenshot of the whole screen | `⌥ ⇧ 3` | `Ctrl + PrtSc` |
@@ -43,7 +44,7 @@ You can change them in Settings. `⌘ ⇧ 3` and `⌘ ⇧ 4` stay with macOS.
 
 The Mac version came out on 25 December 2026 and few people have used it yet. We test it on real Macs with both kinds of processor. Dictation is the least tested part: it was checked with recorded speech, not with many live microphones. If something breaks, [tell us on GitHub](https://github.com/prodbyEDDY/liqlip/issues).
 
-It does not update itself with a button yet: install the new `.dmg` over the old version.
+Screen recording is only on Windows for now. Liqlip tells you when a new version is out, and you install the new `.dmg` over the old one.
 
 ## Questions
 

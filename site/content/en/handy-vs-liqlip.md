@@ -18,7 +18,7 @@ Handy and Liqlip have the same core: free, open source, no account, and your voi
 | Text while you speak | Yes, with streaming models | Yes, with streaming models |
 | Smallest model with live text | 39 MB: Russian, English, Ukrainian | About 31 MB: English only |
 | Audio and video files to text | Yes, with SRT subtitles | Yes |
-| AI clean-up | With your own Anthropic key | With a cloud provider or a local model |
+| AI clean-up | With your own key: Claude, OpenAI, Gemini, DeepSeek or OpenRouter | With a cloud provider or a local model |
 | Clipboard history with search | Built in | No |
 | Screenshots with annotation | Built in | No |
 | Age | First release in November 2026 | Mature, with a large community |
@@ -39,7 +39,7 @@ Handy says it plainly: one tool, one job. Liqlip keeps what you dictate in the s
 
 - **Linux.** Handy runs there, Liqlip does not.
 - **Maturity.** Handy has been used by far more people and has fixes from many contributors. Liqlip is young.
-- **Local AI clean-up.** Handy can send the text to a model on your own computer. Liqlip only works with Claude, through your own key.
+- **Local AI clean-up.** Handy can send the text to a model on your own computer. Liqlip only works with cloud services, through your own key.
 - **License.** MIT lets you reuse the code in a closed product, GPL-3.0 does not.
 
 ## Questions
