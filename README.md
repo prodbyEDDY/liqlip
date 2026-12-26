@@ -120,9 +120,9 @@ It all works offline, and your voice, clipboard and screenshots never leave the 
     <td width="50%">
       <picture>
         <source media="(prefers-color-scheme: dark)" srcset="docs/media/settings-dark.png">
-        <img src="docs/media/settings-light.png" alt="Privacy settings">
+        <img src="docs/media/settings-light.png" alt="Settings: a sidebar with search and a page of cards, one for each group of settings">
       </picture>
-      <p align="center"><b>Settings</b><br><sub>Clear pages with a search. Privacy defaults are already on.</sub></p>
+      <p align="center"><b>Settings</b><br><sub>Every page on one screen, with a search. Privacy defaults are already on.</sub></p>
     </td>
   </tr>
 </table>
