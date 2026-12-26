@@ -250,7 +250,8 @@ fn abort_drops_everything() {
 #[test]
 fn no_model_and_microphone_errors_end_the_start() {
     for (e, code) in [
-        (Event::NoModel { id: 1 }, Code::NoModel),
+        (Event::NoModel { id: 1, code: Code::NoModel }, Code::NoModel),
+        (Event::NoModel { id: 1, code: Code::ModelLoading }, Code::ModelLoading),
         (Event::MicFailed { id: 1, code: Code::MicDenied }, Code::MicDenied),
         (Event::Crashed { id: 1 }, Code::Failed),
     ] {

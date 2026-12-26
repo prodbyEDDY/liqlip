@@ -25,7 +25,6 @@ const en: Texts = {
   "settings.ocr.reindex.needsLanguage": "macOS has no recognition language yet.",
   "settings.ocr.status.ready": "Comes with macOS: {list}.",
   "settings.ocr.status.none": "macOS has no recognition language.",
-  "onboarding.done.toastNoHotkey": "Liqlip is ready — open it from the menu bar",
   "settings.update.found.desc": "The download page opens. Install the new .dmg over the old version, your history stays.",
   "settings.update.install": "Download",
   "update.desc": "Version {version} is out. Install the new .dmg over the old version, your history stays.",
@@ -53,7 +52,6 @@ const en: Texts = {
   "settings.dict.error.elevated": "Liqlip may not type into other apps. Allow it in System Settings → Privacy & Security → Accessibility.",
   "settings.dict.claude.key.desc": "Stored in the Keychain of this Mac.",
   "settings.dict.claude.key.saved": "Saved in the Keychain of this Mac.",
-  "onboarding.clipboard.how2.tray": "Right-click the Liqlip icon in the menu bar and choose “Clipboard history”.",
   "dictation.error.micDenied": "Allow the microphone for Liqlip in System Settings",
   "dictation.error.elevated": "Allow Accessibility for Liqlip — press ⌘V to paste",
 };
@@ -77,7 +75,6 @@ const ru: Texts = {
   "settings.ocr.reindex.needsLanguage": "В macOS пока нет языка распознавания.",
   "settings.ocr.status.ready": "Есть в macOS: {list}.",
   "settings.ocr.status.none": "В macOS нет языка распознавания.",
-  "onboarding.done.toastNoHotkey": "Liqlip готов — откройте его значком в строке меню",
   "settings.update.found.desc": "Откроется страница загрузки. Установите новый .dmg поверх старой версии, история останется.",
   "settings.update.install": "Скачать",
   "update.desc": "Вышла версия {version}. Установите новый .dmg поверх старой, история останется.",
@@ -105,7 +102,6 @@ const ru: Texts = {
   "settings.dict.error.elevated": "Liqlip нельзя печатать в других приложениях. Включите: Системные настройки → Конфиденциальность и безопасность → Универсальный доступ.",
   "settings.dict.claude.key.desc": "Хранится в Связке ключей этого Mac.",
   "settings.dict.claude.key.saved": "Сохранён в Связке ключей этого Mac.",
-  "onboarding.clipboard.how2.tray": "Нажмите правой кнопкой на значок Liqlip в строке меню и выберите «История буфера обмена».",
   "dictation.error.micDenied": "Разрешите Liqlip микрофон в Системных настройках",
   "dictation.error.elevated": "Включите «Универсальный доступ» — нажмите ⌘V",
 };

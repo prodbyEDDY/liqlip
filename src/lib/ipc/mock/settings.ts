@@ -193,6 +193,10 @@ export function currentSettings(): Settings {
   if (!state) {
     state = load();
     if (dictFlags.has("reset")) state.dictation = structuredClone(MOCK_DEFAULTS.dictation);
+    if (dictFlags.has("starter") && !state.dictation.model) {
+      state.dictation.model = "tinyasr-en-ru-uk"; // a new copy (`dictation/starter.rs`)
+      state.dictation.enabled = true;
+    }
     if (dictFlags.has("ready") && !state.dictation.model) {
       state.dictation.model = "parakeet-tdt-0.6b-v3";
       state.dictation.enabled = true;

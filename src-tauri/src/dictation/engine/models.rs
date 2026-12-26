@@ -329,6 +329,16 @@ fn downloads(app: &AppHandle) -> Result<Arc<Downloads>, String> {
     Ok(DOWNLOADS.get_or_init(|| Downloads::new(root, files::liquid_tools_models(app), catalog::CATALOG, emit)).clone())
 }
 
+/// Where a model is now. Touches the disk.
+pub fn state(app: &AppHandle, entry: &Entry) -> SttModelState {
+    downloads(app).map_or(SttModelState::None, |d| d.progress(entry).state)
+}
+
+/// Start or go on with a download.
+pub fn start(app: &AppHandle, entry: &Entry) -> Result<(), String> {
+    downloads(app)?.download(entry.id)
+}
+
 /// App exit: stop the downloads, keeping the partial files (called from `engine::stop`).
 pub fn stop() {
     if let Some(d) = DOWNLOADS.get() {

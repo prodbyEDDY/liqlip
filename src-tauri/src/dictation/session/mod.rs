@@ -477,7 +477,7 @@ impl Hub {
         *take.samples.lock() = samples;
         self.takes.lock().insert(id, Arc::new(take));
         if !engine::is_ready(&self.app) {
-            self.post(Event::NoModel { id });
+            self.post(Event::NoModel { id, code: engine::missing(&self.app) });
         }
     }
 
@@ -688,7 +688,7 @@ fn finish_recording(hub: &'static Hub, take: &Arc<Take>, rec: Recording) {
 fn prepare(hub: &'static Hub, take: &Arc<Take>) {
     let app = &hub.app;
     if !engine::is_ready(app) {
-        return hub.post(Event::NoModel { id: take.id });
+        return hub.post(Event::NoModel { id: take.id, code: engine::missing(app) });
     }
     engine::warm(app);
     #[cfg(native)]

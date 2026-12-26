@@ -18,6 +18,7 @@ pub mod files;
 mod gpu;
 mod host;
 mod inside;
+pub use inside::likely;
 pub mod models;
 mod ort_nemo;
 mod proto;
@@ -127,6 +128,13 @@ pub fn init(app: &AppHandle) {
 /// The active model is downloaded (it may still have to be loaded).
 pub fn is_ready(app: &AppHandle) -> bool {
     wanted(app).is_ok()
+}
+
+/// Why the active model cannot be used yet: it is on its way, or there is none.
+pub fn missing(app: &AppHandle) -> DictationErrorCode {
+    let coming = catalog::find(&settings::get(app).dictation.model)
+        .is_some_and(|e| matches!(models::state(app, e), SttModelState::Downloading | SttModelState::Verifying));
+    if coming { DictationErrorCode::ModelLoading } else { DictationErrorCode::NoModel }
 }
 
 /// Start loading the active model in the background (called when a dictation starts).
