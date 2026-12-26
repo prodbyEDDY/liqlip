@@ -15,7 +15,8 @@
 // the flattened RGBA, or the frame cropped to `rect` when there are no pixels) and emits
 // `clips:changed` + `shot:added` + `shot:end`. Without a DOM (node tests) pictures are SVG.
 //
-// URL flags (also listed in bus.ts): ?mock-shot=text (OCR session) · ?mock-shot-quick=1 (skip
+// Screen recording (§21): `/recorder.html` starts one with the page (?mock-record=recording|paused|saving,
+// ?mock-mic=0). URL flags (also listed in bus.ts): ?mock-shot=text|record (OCR session, video) · ?mock-shot-quick=1 (skip
 // the frame stage) · ?mock-scale=1.5 (monitor scale) · ?mock-snipping=1 (Windows gives PrtSc
 // to the Snipping Tool) · ?mock-shot-dialog=cancel (Save as… is cancelled) · ?mock-shot-fail=commit
 // (W7-R4: every `shot_commit` rejects "failed:" after parsing the body — the overlay's error path)
@@ -33,9 +34,15 @@ import type {
   AnnotDoc,
   Clip,
   ClipsChanged,
+  DragOutcome,
   HudShow,
   MonitorFrame,
   PinPayload,
+  RecordFileAction,
+  RecordPhase,
+  RecordRequest,
+  RecordState,
+  RecordTarget,
   Rect,
   ShotAction,
   ShotAdded,
@@ -115,11 +122,12 @@ export function fakeDesktop(scale: number): { width: number; height: number; win
     w: Math.round(r.w * scale),
     h: Math.round(r.h * scale),
     children: [],
+    id: 0,
   });
   return {
     width: Math.round(1920 * scale),
     height: Math.round(1080 * scale),
-    windows: FAKE_WINDOWS.map((w) => ({ ...px(w.r), children: (w.panes ?? []).map(px) })),
+    windows: FAKE_WINDOWS.map((w, i) => ({ ...px(w.r), id: i + 1, children: (w.panes ?? []).map(px) })),
   };
 }
 
@@ -231,7 +239,7 @@ async function pictureFromFrame(r: Rect): Promise<string> {
 
 // ── session ──────────────────────────────────────────────────────────────────
 
-const MODES: readonly ShotMode[] = ["region", "screen", "window", "repeat", "text"];
+const MODES: readonly ShotMode[] = ["region", "screen", "window", "repeat", "text", "record"];
 const ACTIONS: readonly ShotAction[] = ["done", "copy", "save", "save_as", "pin", "text"];
 const EDITOR_ACTIONS: readonly ShotEditorAction[] = ["done", "copy", "save_as", "pin"];
 
@@ -384,6 +392,7 @@ async function finishShot(region: Rect, rgba: Uint8Array | null, size: { w: numb
       tempPath: clip ? null : `C:\\Users\\me\\AppData\\Local\\Temp\\Liqlip\\shots\\shot-${now()}-${shotSeq}.png`,
       monitor: MONITOR_ID,
       error: null,
+      video: null,
     });
   } else if (after === "editor" && clip) {
     lastEdited = clip.id;
@@ -405,8 +414,9 @@ async function capture({ mode, delay }: Args): Promise<void> {
     const { width, height, windows } = fakeDesktop(f.scale);
     // INT-5: "copy text from screen" without OCR language packs → the HUD, no overlay (as Rust)
     if (m === "text" && param("mock-ocr") === "nolang") return hud({ kind: "text_unavailable" });
-    if (m === "region" || m === "text" || (m === "repeat" && !lastRegion)) {
-      await openSession(m === "text" ? "text" : "region");
+    if (m === "record" && film) return stopFilm(); // the same key ends it
+    if (m === "region" || m === "text" || m === "record" || (m === "repeat" && !lastRegion)) {
+      await openSession(m === "text" || m === "record" ? m : "region");
       return;
     }
     await desktopFrame(f.scale);
@@ -516,6 +526,72 @@ function finite(v: unknown, what: string, min: number): number {
   return n;
 }
 
+// ── screen recording (§21) ───────────────────────────────────────────────────
+
+const TARGETS: readonly RecordTarget[] = ["screen", "window", "area"];
+const FILE_ACTIONS: readonly RecordFileAction[] = ["copy", "open", "reveal", "delete", "drag"];
+
+interface Film {
+  phase: RecordPhase;
+  countdown: number;
+  /** recorded before `since`, ms */
+  done: number;
+  since: number;
+  width: number;
+  height: number;
+  mic: boolean;
+  sound: boolean;
+}
+let film: Film | null = null;
+let filmSeq = 0;
+
+function filmState(): RecordState {
+  if (!film) return { phase: "idle", countdown: 0, elapsedMs: 0, mic: false, sound: false };
+  const { phase, countdown, done, since, mic, sound } = film;
+  return { phase, countdown, elapsedMs: done + (phase === "recording" ? now() - since : 0), mic, sound };
+}
+
+const tellFilm = () => mockEmit<RecordState>("record:state", filmState());
+
+function startFilm(f: Pick<Film, "width" | "height" | "mic" | "sound">): Film {
+  const mine: Film = { ...f, phase: "countdown", countdown: 3, done: 0, since: now() };
+  film = mine;
+  const step = () => {
+    if (film !== mine || mine.phase !== "countdown") return;
+    mine.countdown--;
+    if (mine.countdown > 0) setTimeout(step, SECOND_MS);
+    else Object.assign(mine, { phase: "recording", since: now() });
+    tellFilm();
+  };
+  setTimeout(step, SECOND_MS);
+  return mine;
+}
+
+function stopFilm(): void {
+  const f = film;
+  if (!f || f.phase === "saving") return;
+  const { elapsedMs } = filmState();
+  if (f.phase === "countdown") {
+    film = null; // called off: nothing to keep
+    return;
+  }
+  f.phase = "saving";
+  tellFilm();
+  setTimeout(() => {
+    film = null;
+    const id = ++filmSeq;
+    const path = savedPath(fileName()).replace(/\.\w+$/, ".mp4");
+    mockEmit<ShotAdded>("shot:added", {
+      clip: null,
+      savedPath: path,
+      tempPath: `C:\\Users\\me\\AppData\\Local\\Temp\\Liqlip\\shots\\film-${id}.png`,
+      monitor: MONITOR_ID,
+      error: null,
+      video: { id, path, durationMs: elapsedMs, width: f.width & ~1, height: f.height & ~1 },
+    });
+  }, SECOND_MS);
+}
+
 // ── router table ─────────────────────────────────────────────────────────────
 
 /** `?mock-mac=1`: a Mac that has not allowed anything yet; "Allow" allows at once. */
@@ -523,7 +599,7 @@ const macAccess: MacPermissions = { accessibility: false, screen: false, microph
 
 export const shotsHandlers: Record<string, (args: Args) => unknown> = {
   shot_capture: capture,
-  shot_session: async () => (session ? structuredClone(session) : openSession(shotFlags().text ? "text" : "region")),
+  shot_session: async () => (session ? structuredClone(session) : openSession(shotFlags().text ? "text" : param("mock-shot") === "record" ? "record" : "region")),
   shot_stage: ({ sessionId, stage: next }) => {
     if (next !== "select" && next !== "frame") throw fail("invalid", `stage ${String(next)}`);
     if (!session || sessionId !== session.id) throw fail("not_found", `session ${String(sessionId)}`);
@@ -577,6 +653,39 @@ export const shotsHandlers: Record<string, (args: Args) => unknown> = {
     console.info("[mock] copy temp shot", tempName(name));
   },
   shot_temp_save_as: ({ name }) => (shotFlags().dialogCancel ? null : `C:\\Users\\me\\Documents\\${tempName(name)}`),
+  record_start: ({ req }) => {
+    const r = req as RecordRequest;
+    if (!session || r?.sessionId !== session.id) throw fail("not_found", `session ${String(r?.sessionId)}`);
+    if (film) throw fail("busy", "a recording is running");
+    if (!TARGETS.includes(r.target)) throw fail("invalid", `target ${String(r.target)}`);
+    const { width, height } = fakeDesktop(shotFlags().scale);
+    const rect = clampRect(r.rect, width, height);
+    Object.assign(currentSettings().screenshot, { recordMic: r.mic, recordSound: r.sound });
+    endSession();
+    startFilm({ width: rect.w, height: rect.h, mic: r.mic, sound: r.sound });
+  },
+  record_state: (): RecordState => {
+    // /recorder.html is a page of its own: there the recording starts with it
+    if (!film && typeof location !== "undefined" && location.pathname.endsWith("recorder.html")) {
+      const mine = startFilm({ width: 1920, height: 1080, mic: param("mock-mic") !== "0", sound: true });
+      mine.phase = (param("mock-record") as RecordPhase | null) ?? "countdown";
+    }
+    return filmState();
+  },
+  record_pause: ({ on }) => {
+    if (typeof on !== "boolean") throw fail("invalid", "on");
+    if (!film || film.phase !== (on ? "recording" : "paused")) return;
+    if (on) film.done += now() - film.since;
+    film.since = now();
+    film.phase = on ? "paused" : "recording";
+    tellFilm();
+  },
+  record_stop: () => stopFilm(),
+  record_file: ({ id, action }): DragOutcome | null => {
+    if (!FILE_ACTIONS.includes(action as RecordFileAction)) throw fail("invalid", `action ${String(action)}`);
+    console.info("[mock] record_file", id, action);
+    return action === "drag" ? "dropped" : null;
+  },
   shot_status: (): ShotStatus => {
     const snipping = shotFlags().snipping;
     const taken = snipping && currentSettings().hotkeys.shotRegion === "PrtSc";

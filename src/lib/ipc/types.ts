@@ -242,6 +242,8 @@ export interface HotkeySettings {
   shotRepeat: string;
   /** copy text from the screen (OCR) — default "" */
   shotText: string;
+  /** record the screen; pressed again — stop — "Shift + PrtSc" (§21) */
+  shotRecord: string;
   /** insert the last dictation again, or bring back a cancelled one — "Alt + Shift + Z"; bound
    *  only while dictation is on */
   dictationLast: string;
@@ -312,6 +314,10 @@ export interface ScreenshotSettings {
   corner: ShotCorner;
   /** QAO auto-hide, seconds; 0 = never — 10 */
   timeout: number;
+  /** screen recording: the microphone (the last choice in the overlay) — false */
+  recordMic: boolean;
+  /** screen recording: the sound of the computer (the last choice) — true */
+  recordSound: boolean;
 }
 
 export interface Settings {
@@ -541,7 +547,7 @@ export interface HotkeyFired {
 
 /** `resumed` / `skip_next` — W1-D, additive: feedback for the pause / skip hotkeys.
  *  `countdown` (text = seconds left) / `shot_failed` / `text_copied` / `text_empty` — W5, additive (§18.10). */
-export type HudKind = "copied" | "stack_empty" | "paused" | "elevated" | "resumed" | "skip_next" | "countdown" | "shot_failed" | "text_copied" | "text_empty" | "text_unavailable" | "save_failed" | "copy_failed" | "dictation_ready" | "dictation_kept" | "dictation_none" | "transcript_ready";
+export type HudKind = "copied" | "stack_empty" | "paused" | "elevated" | "resumed" | "skip_next" | "countdown" | "shot_failed" | "text_copied" | "text_empty" | "text_unavailable" | "save_failed" | "copy_failed" | "dictation_ready" | "dictation_kept" | "dictation_none" | "transcript_ready" | "record_failed";
 
 export interface HudShow {
   kind: HudKind;
@@ -565,10 +571,10 @@ export type ResolvedTheme = "light" | "dark";
 // coordinates are pixels of the source picture. Rust keeps `AnnotDoc` opaque
 // (`serde_json::Value`): it stores and passes the document, never interprets it.
 
-export type ShotMode = "region" | "screen" | "window" | "repeat" | "text";
+export type ShotMode = "region" | "screen" | "window" | "repeat" | "text" | "record";
 export type ShotAction = "done" | "copy" | "save" | "save_as" | "pin" | "text";
 /** The modes that open the capture overlay. */
-export type ShotSessionMode = "region" | "text";
+export type ShotSessionMode = "region" | "text" | "record";
 /** What the overlay reports while a session is open (`shot_stage`). */
 export type ShotStage = "select" | "frame";
 export type ShotEditorAction = "done" | "copy" | "save_as" | "pin";
@@ -618,6 +624,8 @@ export interface WinRect {
   w: number;
   h: number;
   children: WinRect[];
+  /** the window itself, for a recording that follows it; 0 — a surface inside a window */
+  id: number;
 }
 
 /** v1.2 (additive): a position in the monitor frame, physical px. */
@@ -708,7 +716,51 @@ export interface ShotAdded {
   /** device name of the monitor the shot was taken on (QAO corner) */
   monitor: string;
   error: ShotAddedError | null;
+  /** a finished screen recording: `tempPath` is its first picture then */
+  video: ShotVideo | null;
 }
+
+// §9.12 Screen recording (ARCHITECTURE §21)
+
+/** A recording on the QAO card. */
+export interface ShotVideo {
+  /** number of the recording in this run of the app (`record_file`) */
+  id: number;
+  path: string;
+  durationMs: number;
+  width: number;
+  height: number;
+}
+
+export type RecordTarget = "screen" | "window" | "area";
+
+/** `record_start`: what the overlay of session `sessionId` chose. */
+export interface RecordRequest {
+  sessionId: number;
+  target: RecordTarget;
+  /** frame px */
+  rect: Rect;
+  /** `WinRect.id` (target `window`) */
+  windowId: number;
+  mic: boolean;
+  sound: boolean;
+}
+
+export type RecordPhase = "idle" | "countdown" | "recording" | "paused" | "saving";
+
+/** `record:state` — the recorder bar. */
+export interface RecordState {
+  phase: RecordPhase;
+  /** seconds left (phase `countdown`) */
+  countdown: number;
+  /** recorded so far, without the pauses */
+  elapsedMs: number;
+  mic: boolean;
+  sound: boolean;
+}
+
+/** What a button of a recording's card does (`record_file`). */
+export type RecordFileAction = "copy" | "open" | "reveal" | "delete" | "drag";
 
 // Annotation document v1 (ARCHITECTURE §18.6) — stored in `shot_docs.doc`; TS-only shape
 // (`tests/contract.test.mjs` skips it: Rust holds it as `serde_json::Value`).

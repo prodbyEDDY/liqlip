@@ -12,7 +12,7 @@
 
 use crate::model::{
     CaptureStatus, ClipsChanged, DictationLevel, DictationPartial, DictationState, HotkeyFired, HotkeysCaptured, HudShow, ImportProgress, OcrProgress,
-    PickerClose, PickerLayout, PickerOpen, ResolvedTheme, Settings, SettingsNavigate, ShotAdded,
+    PickerClose, PickerLayout, PickerOpen, RecordState, ResolvedTheme, Settings, SettingsNavigate, ShotAdded,
     ShotEditorPayload, ShotEnd, ShotSession, SnippetExpand, Stack,
     SttEngineStatus, SttModelProgress, Transcript, TriggerCaptured, UpdateProgress,
 };
@@ -33,6 +33,8 @@ pub const PIN_PREFIX: &str = "pin-";
 
 /// Dictation overlay (v1.2): pre-created hidden.
 pub const DICTATION: &str = "dictation";
+/// The bar of a screen recording: built for each one (`record/window.rs`).
+pub const RECORDER: &str = "recorder";
 /// "A newer version is out": built when there is one (`update/notice.rs`).
 pub const UPDATE: &str = "update";
 /// The tray menu of Windows (`tray/popup.rs`), built by the first right click.
@@ -65,6 +67,7 @@ pub const DICTATION_MODEL: &str = "dictation:model";
 pub const DICTATION_ENGINE: &str = "dictation:engine";
 pub const DICTATION_TRIGGER_CAPTURED: &str = "dictation:trigger_captured";
 pub const TRANSCRIBE_CHANGED: &str = "transcribe:changed";
+pub const RECORD_STATE: &str = "record:state";
 pub const TRAY_OPEN: &str = "tray:open";
 
 fn log_err(event: &str, r: tauri::Result<()>) {
@@ -113,6 +116,11 @@ fn all(app: &AppHandle, event: &str, payload: impl Serialize + Clone) {
 /// every `pin-*` (INT-5: a pin reloads its edited picture, a deleted one shows "unavailable")
 pub fn clips_changed(app: &AppHandle, payload: &ClipsChanged) {
     to_many_and_prefix(app, &[PICKER, SETTINGS, SHOTS, EDITOR], PIN_PREFIX, CLIPS_CHANGED, payload);
+}
+
+/// record → recorder
+pub fn record_state(app: &AppHandle, payload: &RecordState) {
+    to(app, RECORDER, RECORD_STATE, payload);
 }
 
 /// picker → picker

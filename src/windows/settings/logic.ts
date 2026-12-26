@@ -171,8 +171,8 @@ export function exeStem(exe: string): string {
 export type HotkeyAction = keyof HotkeySettings;
 /** The clipboard group of the Keys section. */
 export const HOTKEY_ACTIONS: readonly HotkeyAction[] = ["summon", "pastePlain", "stackNext", "pauseToggle", "ignoreNext"];
-/** The "Screenshots" group (SPEC §9.1, ARCHITECTURE §18.11 slot order). */
-export const SHOT_HOTKEY_ACTIONS: readonly HotkeyAction[] = ["shotRegion", "shotScreen", "shotWindow", "shotRepeat", "shotText"];
+/** The "Screenshots" group (SPEC §9.1, ARCHITECTURE §18.11 slot order). Screen recording is for Windows only so far. */
+export const SHOT_HOTKEY_ACTIONS: readonly HotkeyAction[] = ["shotRegion", "shotScreen", "shotWindow", "shotRepeat", "shotText", ...(isMac ? [] : ["shotRecord" as const])];
 /** Every slot the engine registers — a chord may be used by one of them only. */
 export const ALL_HOTKEY_ACTIONS: readonly HotkeyAction[] = [...HOTKEY_ACTIONS, ...SHOT_HOTKEY_ACTIONS, "dictationLast"];
 
@@ -185,7 +185,7 @@ export function hotkeyLabelKey(action: HotkeyAction): TranslationKey {
 }
 
 /** Actions whose name alone does not tell what happens. */
-const EXPLAINED: readonly HotkeyAction[] = ["pastePlain", "stackNext", "pauseToggle", "shotRegion", "shotScreen", "shotText", "dictationLast"];
+const EXPLAINED: readonly HotkeyAction[] = ["pastePlain", "stackNext", "pauseToggle", "shotRegion", "shotScreen", "shotText", "shotRecord", "dictationLast"];
 
 /** i18n key of an action's one-line explanation, where it needs one. */
 export function hotkeyDescKey(action: HotkeyAction): TranslationKey | null {
@@ -206,6 +206,7 @@ export const HOTKEY_DEFAULTS: Readonly<HotkeySettings> = {
   shotWindow: "",
   shotRepeat: "",
   shotText: "",
+  shotRecord: isMac ? "" : "Shift + PrtSc",
   dictationLast: "Alt + Shift + Z",
   pastePlain: "",
 };
@@ -258,12 +259,13 @@ const HOTKEY_SUGGESTIONS: Readonly<Record<HotkeyAction, readonly string[]>> = {
   ignoreNext: [],
   // Screenshot slots (W6-F): PrtSc variants first — a global chord on a letter would take
   // that key from every app. Free variants exclude chords another Liqlip slot uses, so when
-  // the Snipping Tool holds PrtSc the region slot is offered Shift + PrtSc etc.
+  // the Snipping Tool holds PrtSc the region slot is offered Ctrl + Shift + PrtSc etc.
   shotRegion: isMac ? ["Alt + Shift + S", "Ctrl + Alt + 4"] : ["Shift + PrtSc", "Ctrl + Shift + PrtSc", "Alt + Shift + S"],
   shotScreen: isMac ? ["Alt + Shift + F", "Ctrl + Alt + 3"] : ["Ctrl + Shift + PrtSc", "Shift + PrtSc", "Alt + Shift + F"],
   shotWindow: [],
   shotRepeat: [],
   shotText: [],
+  shotRecord: isMac ? [] : ["Ctrl + Shift + PrtSc", "Alt + Shift + R"],
   dictationLast: ["Ctrl + Alt + Shift + Z", "Alt + Shift + X", "Ctrl + Alt + D"],
   pastePlain: [],
 };

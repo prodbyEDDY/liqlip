@@ -10,10 +10,10 @@
   import { t } from "$lib/i18n/index.svelte";
   import { drift } from "$lib/motion";
 
-  let { notice, onclose, onconfirm }: { notice: NoticeData; onclose: () => void; onconfirm: () => void } = $props();
+  let { notice, low, onclose, onconfirm }: { notice: NoticeData; /** under the bar of the modes */ low: boolean; onclose: () => void; onconfirm: () => void } = $props();
 </script>
 
-<div class="notice" out:drift={{ y: -8 }}>
+<div class="notice" class:notice--low={low} out:drift={{ y: -8 }}>
   {#if notice.kind === "confirm"}
     <div class="confirm confirm--ask" role="alert">
       {t("capture.confirmClose")}
@@ -34,6 +34,9 @@
     left: 50%;
     max-width: calc(100vw - 32px);
     transform: translateX(-50%);
+  }
+  .notice--low {
+    top: 80px;
   }
   .swatch {
     width: 16px;

@@ -19,6 +19,8 @@ export const DICTATE: Item = { id: "dictation", text: "tray.dictate" };
 export const RESUME: Item = { id: "resume", text: "tray.resume" };
 export const SKIP: Item = { id: "ignore_next", text: "tray.skip" };
 export const STACK: Item = { id: "stack", text: "tray.stack" };
+/** Starts a screen recording, or stops the one that runs. */
+export const RECORD: Item = { id: "shot:record", text: "tray.record" };
 export const LAST: Item = { id: "dictation_last", text: "tray.last" };
 
 export const SHOTS: readonly Item[] = [

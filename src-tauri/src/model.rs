@@ -566,6 +566,9 @@ pub struct HotkeySettings {
     /// copy text from the screen (OCR) — `""`
     #[serde(default)]
     pub shot_text: String,
+    /// record the screen; pressed again — stop — `"Shift + PrtSc"` (§21)
+    #[serde(default = "crate::settings::default_shot_record")]
+    pub shot_record: String,
     /// insert the last dictation again, or bring back a cancelled one — `"Alt + Shift + Z"`;
     /// bound only while dictation is on
     #[serde(default = "crate::settings::default_dictation_last")]
@@ -670,6 +673,10 @@ pub struct ScreenshotSettings {
     pub corner: ShotCorner,
     /// QAO auto-hide, seconds; 0 = never — 10
     pub timeout: u32,
+    /// screen recording: the microphone (the last choice in the overlay) — false
+    pub record_mic: bool,
+    /// screen recording: the sound of the computer (the last choice) — true
+    pub record_sound: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -1070,6 +1077,8 @@ pub enum HudKind {
     DictationNone,
     /// a file was transcribed while the settings window was closed
     TranscriptReady,
+    /// Additive: a screen recording could not start or broke off with nothing to keep.
+    RecordFailed,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -1117,6 +1126,7 @@ pub enum ShotMode {
     Window,
     Repeat,
     Text,
+    Record,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -1136,6 +1146,7 @@ pub enum ShotAction {
 pub enum ShotSessionMode {
     Region,
     Text,
+    Record,
 }
 
 /// What the overlay reports while a session is open (`shot_stage`).
@@ -1232,6 +1243,9 @@ pub struct WinRect {
     pub w: i32,
     pub h: i32,
     pub children: Vec<WinRect>,
+    /// the window itself, for a recording that follows it; 0 — a surface inside a window
+    #[serde(default)]
+    pub id: i64,
 }
 
 /// v1.2 (additive): a position in the monitor frame, physical px.
@@ -1343,6 +1357,80 @@ pub struct ShotAdded {
     /// device name of the monitor the shot was taken on (QAO corner)
     pub monitor: String,
     pub error: Option<ShotAddedError>,
+    /// a finished screen recording: `temp_path` is its first picture then
+    #[serde(default)]
+    pub video: Option<ShotVideo>,
+}
+
+// ── §9.12 Screen recording (ARCHITECTURE §21) ───────────────────────────────
+
+/// A recording on the QAO card.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ShotVideo {
+    /// number of the recording in this run of the app (`record_file`)
+    pub id: i64,
+    pub path: String,
+    pub duration_ms: i64,
+    pub width: u32,
+    pub height: u32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum RecordTarget {
+    Screen,
+    Window,
+    Area,
+}
+
+/// `record_start`: what the overlay of session `session_id` chose.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RecordRequest {
+    pub session_id: i64,
+    pub target: RecordTarget,
+    /// frame px
+    pub rect: Rect,
+    /// `WinRect.id` (target `window`)
+    pub window_id: i64,
+    pub mic: bool,
+    pub sound: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum RecordPhase {
+    #[default]
+    Idle,
+    Countdown,
+    Recording,
+    Paused,
+    Saving,
+}
+
+/// `record:state` — the recorder bar.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RecordState {
+    pub phase: RecordPhase,
+    /// seconds left (phase `countdown`)
+    pub countdown: u32,
+    /// recorded so far, without the pauses
+    pub elapsed_ms: i64,
+    pub mic: bool,
+    pub sound: bool,
+}
+
+/// What a button of a recording's card does (`record_file`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum RecordFileAction {
+    Copy,
+    Open,
+    Reveal,
+    Delete,
+    Drag,
 }
 
 // ── §9.11 Dictation (v1.2, docs/dictation.md) ───────────────────────────────
@@ -1941,7 +2029,7 @@ mod tests {
                 scale: 1.25,
                 frame_url: "http://liq.localhost/shot/1/0.bmp".into(),
             },
-            windows: vec![WinRect { x: 0, y: 0, w: 10, h: 10, children: vec![WinRect { x: 1, y: 1, w: 2, h: 2, children: vec![] }] }],
+            windows: vec![WinRect { x: 0, y: 0, w: 10, h: 10, children: vec![WinRect { x: 1, y: 1, w: 2, h: 2, children: vec![], id: 0 }], id: 7 }],
             cursor: Some(ShotPoint { x: 5, y: 6 }),
             last_region: None,
             quick: false,
@@ -1955,8 +2043,8 @@ mod tests {
         assert_eq!(v["windows"][0]["children"][0]["w"], json!(2));
         assert_eq!(serde_json::from_value::<ShotSession>(v).unwrap(), session);
         round_trip(
-            &ShotAdded { clip: None, saved_path: None, temp_path: Some("C:\\t.png".into()), monitor: "M".into(), error: Some(ShotAddedError::SaveFailed) },
-            json!({ "clip": null, "savedPath": null, "tempPath": "C:\\t.png", "monitor": "M", "error": "save_failed" }),
+            &ShotAdded { clip: None, saved_path: None, temp_path: Some("C:\\t.png".into()), monitor: "M".into(), error: Some(ShotAddedError::SaveFailed), video: None },
+            json!({ "clip": null, "savedPath": null, "tempPath": "C:\\t.png", "monitor": "M", "error": "save_failed", "video": null }),
         );
         round_trip(&ShotEnd { session_id: 4 }, json!({ "sessionId": 4 }));
         // The annotation document stays opaque: whatever the editor wrote comes back as is.

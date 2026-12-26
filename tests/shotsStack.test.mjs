@@ -70,3 +70,10 @@ test("window geometry: width fixed, height from the card count, 0 = hide", () =>
   assert.equal(s.progress({ timeout: 0, remaining: 0 }), 1);
   assert.equal(s.progress({ timeout: 10, remaining: -1 }), 0);
 });
+
+test("a screen recording is a card of its own: its first picture, no record", () => {
+  const video = { id: 3, path: "C:\\v.mp4", durationMs: 1000, width: 1920, height: 1080 };
+  const c = s.makeShot({ clip: null, savedPath: video.path, tempPath: "C:\\t\\still.png", monitor: "D", error: null, video }, 10);
+  assert.deepEqual([c.key, c.clip, c.video, c.savedPath], ["vid:3", null, video, video.path]);
+  assert.match(c.preview, /\/temp\/still\.png$/);
+});

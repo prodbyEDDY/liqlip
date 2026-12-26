@@ -4,7 +4,7 @@
 // is gone — "Pin" pins the picture on the screen (SPEC §9.5) — so every card can expire.
 import type { TranslationKey } from "$lib/i18n/en";
 import type { IconName } from "$lib/icons";
-import type { Clip, ShotAdded, ShotAddedError } from "$lib/ipc/types";
+import type { Clip, ShotAdded, ShotAddedError, ShotVideo } from "$lib/ipc/types";
 import { LIQ_BASE } from "$lib/platform";
 
 export const MAX_SHOTS = 4;
@@ -32,12 +32,14 @@ export interface ShotToast {
 
 /** What a card is waiting for (its button shows as busy, a second press is ignored).
  *  `saveAs` — only a card without a record (its temp file, `shot_temp_save_as`). */
-export type ShotBusy = "copy" | "edit" | "pin" | "save" | "reveal" | "text" | "delete" | "saveAs";
+export type ShotBusy = "copy" | "edit" | "pin" | "save" | "reveal" | "text" | "delete" | "saveAs" | "open";
 
 export interface Shot {
-  /** `clip:<id>` or `tmp:<tempPath>` — one card per record */
+  /** `clip:<id>`, `tmp:<tempPath>` or `vid:<id>` — one card per record */
   key: string;
   clip: Clip | null;
+  /** a screen recording (§21): `clip` is `null`, `tempPath` is its first picture */
+  video: ShotVideo | null;
   /** thumbnail or full picture URL (a shot kept out of history: its temp file, `tempUrl`) */
   preview: string | null;
   savedPath: string | null;
@@ -63,7 +65,8 @@ export function tempName(tempPath: string): string {
 export const tempUrl = (tempPath: string): string => `${LIQ_BASE}/temp/${encodeURIComponent(tempName(tempPath))}`;
 
 /** One card per record: the clip id, else the temporary file (`clip: null`). */
-export function shotKey(p: Pick<ShotAdded, "clip" | "tempPath">): string | null {
+export function shotKey(p: Pick<ShotAdded, "clip" | "tempPath" | "video">): string | null {
+  if (p.video) return `vid:${p.video.id}`;
   if (p.clip) return `clip:${p.clip.id}`;
   if (p.tempPath) return `tmp:${p.tempPath}`;
   return null;
@@ -77,6 +80,7 @@ export function makeShot(p: ShotAdded, timeout: number): Shot | null {
   return {
     key,
     clip: p.clip,
+    video: p.video ?? null,
     preview: p.clip ? (p.clip.thumbUrl ?? null) : p.tempPath ? tempUrl(p.tempPath) : null,
     savedPath: p.savedPath ?? p.clip?.meta.shot?.savedPath ?? null,
     tempPath: p.tempPath,

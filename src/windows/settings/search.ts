@@ -39,6 +39,7 @@ export const PLACES: readonly Place[] = [
     { label: "settings.shot.hotkey.shotWindow", words: "скрин window" },
     { label: "settings.shot.hotkey.shotRepeat", words: "скрин снова again" },
     { label: "settings.shot.hotkey.shotText", words: "ocr распознать скан recognize" },
+    ...(isMac ? [] : [{ label: "settings.shot.hotkey.shotRecord" as const, words: "запись экрана видео скринкаст снять ролик screen recording video capture record mp4" }]),
     { label: "settings.dict.trigger.record", near: "settings.section.dictation", group: "settings.section.dictation", words: "горячая клавиша хоткей мышь правый alt ctrl hotkey mouse диктовка запуск кнопка мыши mouse button dictation" },
     { label: "settings.hotkeys.dictationLast", words: "повторить вернуть отмена esc последняя диктовка repeat undo restore dictation" },
     { label: "settings.hotkeys.sheets", words: "шпаргалка справка cheat sheet help горячие клавиши список" },

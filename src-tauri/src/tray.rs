@@ -168,6 +168,9 @@ struct TrayState {
     lang: Lang,
     summon: String,
     dictation_last: String,
+    shot_record: String,
+    /// A screen recording runs (§21): the item stops it.
+    recording_screen: bool,
     /// `hotkeys.shot*` in `SHOTS` order (the right-aligned chord hints).
     shot_keys: [String; 5],
     paused: bool,
@@ -191,6 +194,8 @@ impl TrayState {
             shot_keys,
             summon: s.hotkeys.summon,
             dictation_last: s.hotkeys.dictation_last,
+            shot_record: s.hotkeys.shot_record,
+            recording_screen: crate::record::is_active(),
             paused: status.paused_until.is_some(),
             paused_until: status.paused_until,
             skip_next: status.ignore_next,
@@ -294,6 +299,8 @@ fn build_menu(app: &AppHandle, st: &TrayState) -> tauri::Result<Menu<tauri::Wry>
         .collect::<tauri::Result<Vec<_>>>()?;
     let delay_refs: Vec<&dyn IsMenuItem<tauri::Wry>> = delay_items.iter().map(|i| i as _).collect();
     let delay = Submenu::with_items(app, st.t(Key::TrayShotDelay), true, &delay_refs)?;
+    let record_key = if st.recording_screen { Key::TrayRecordStop } else { Key::TrayRecord };
+    let record = chord_item(app, "shot:record", st.t(record_key), &st.shot_record)?;
     let sep_shots = PredefinedMenuItem::separator(app)?;
 
     let pause_or_resume: Box<dyn IsMenuItem<tauri::Wry>> = if st.paused {
@@ -347,6 +354,9 @@ fn build_menu(app: &AppHandle, st: &TrayState) -> tauri::Result<Menu<tauri::Wry>
         items.push(item);
     }
     items.extend([&delay as &dyn IsMenuItem<tauri::Wry>, &shot_items[4]]);
+    if crate::record::SUPPORTED {
+        items.push(&record);
+    }
     if let Some((item, last, sep)) = &dictation {
         items.extend([sep as &dyn IsMenuItem<tauri::Wry>, item, last]);
     }
@@ -431,6 +441,10 @@ fn act(app: &AppHandle, id: &str) -> Result<(), String> {
         }
         "open" | "settings" => {
             picker::show_settings(app, None);
+            Ok(())
+        }
+        "shot:record" => {
+            start_shot(app, ShotMode::Record, None);
             Ok(())
         }
         "quit" => {
@@ -651,7 +665,7 @@ mod tests {
         let page = include_str!("../../src/windows/tray/items.ts");
         let asked: Vec<&str> = page.split("id: \"").skip(1).filter_map(|s| s.split('"').next()).collect();
         let known = |id: &str| {
-            ["open", "settings", "clipboard", "stack", "resume", "ignore_next", "dictation", "dictation_last", "quit"].contains(&id)
+            ["open", "settings", "clipboard", "stack", "resume", "ignore_next", "dictation", "dictation_last", "shot:record", "quit"].contains(&id)
                 || PAUSES.iter().any(|p| p.0 == id)
                 || DELETES.iter().any(|d| d.0 == id)
                 || SHOTS.iter().any(|s| s.0 == id)
@@ -660,7 +674,7 @@ mod tests {
         assert!(asked.iter().all(|id| known(id)), "{asked:?}");
         // And nothing of the system menu is lost ("open" is the settings button).
         let all = PAUSES.iter().map(|p| p.0).chain(DELETES.iter().map(|d| d.0)).chain(SHOTS.iter().map(|s| s.0)).chain(SHOT_DELAYS.iter().map(|d| d.0));
-        for id in all.chain(["settings", "clipboard", "stack", "resume", "ignore_next", "dictation", "dictation_last", "quit"]) {
+        for id in all.chain(["settings", "clipboard", "stack", "resume", "ignore_next", "dictation", "dictation_last", "shot:record", "quit"]) {
             assert!(asked.contains(&id), "{id}");
         }
         assert!(stays_open("pause:5") && !stays_open("shot:region"));
