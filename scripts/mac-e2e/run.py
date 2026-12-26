@@ -214,6 +214,19 @@ def grant(db_path, service, sudo):
     sh(*(["sudo"] if sudo else []), "sqlite3", db_path, sql)
 
 
+def restart_tccd():
+    """tccd reads the database at its start. Once it came back refusing everybody, even this script, which
+    the runner allows from the beginning; every later check then failed for a reason of its own."""
+
+    def allowed():
+        sh("sudo", "killall", "tccd", check=False)
+        time.sleep(1)
+        sh("osascript", "-e", 'tell application "System Events" to key code 105')  # F13: nobody listens to it
+        return True
+
+    wait("tccd knows the permissions", allowed, 30, 2)
+
+
 # ── Preparation ─────────────────────────────────────────────────────────────
 
 if not os.environ.get("CI"):
@@ -282,7 +295,7 @@ def permissions():
     plist = HOME / "Library/Group Containers/group.com.apple.replayd/ScreenCaptureApprovals.plist"
     for key in (ID, EXE):
         sh("defaults", "write", plist, key, "-date", "3024-01-01 00:00:00 +0000")
-    sh("sudo", "killall", "tccd", check=False)
+    restart_tccd()
     sh("killall", "replayd", check=False)
     db_file = sqlite3.connect(DATA / "liqlip.db")
     now = int(time.time() * 1000)
