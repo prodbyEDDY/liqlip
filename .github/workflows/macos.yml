@@ -108,6 +108,7 @@ jobs:
 
       # Instead of a microphone: what is played comes back as if it was said.
       - name: Virtual sound card
+        if: github.event_name != 'pull_request'
         run: |
           brew install --cask blackhole-2ch
           sudo killall coreaudiod
@@ -115,6 +116,7 @@ jobs:
 
       # Real keys, other apps, screenshots, dictation (docs/macos.md §6).
       - name: End-to-end test
+        if: github.event_name != 'pull_request'
         timeout-minutes: 20
         run: |
           rm -rf "$HOME/Library/Application Support/com.liqlip.app"
