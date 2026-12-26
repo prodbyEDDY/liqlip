@@ -79,6 +79,7 @@ export const PLACES: readonly Place[] = [
     { label: "settings.privacy.secretPatterns", words: "карта секрет пароль api token приватность privacy secret card" },
     ...(isMac ? [{ label: "settings.access.title" as const, words: "разрешение доступ универсальный запись экрана микрофон permission accessibility screen recording microphone allow" }] : []),
     { label: "settings.privacy.ignored", words: "исключить программа исключения игнорировать банк приватность privacy ignore exclude исключение приложение" },
+    { label: "settings.privacy.count", words: "счётчик установка статистика телеметрия аналитика telemetry analytics statistics install counter" },
   ]),
   ...inSection("folders", [
     { label: "settings.section.folders", words: "вкладка группа новая создать порядок new create folder tab order" },

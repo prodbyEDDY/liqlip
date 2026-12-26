@@ -431,7 +431,8 @@ Liqlip is private by default. Every protection below is on out of the box:
   them to show them.
 - **Local only.** History lives in a SQLite database in `%APPDATA%\com.liqlip.app`. Its logs
   never contain what you copy or dictate.
-- **When the network is used.** To look for an update and for dictation, which is off by default.
+- **When the network is used.** To look for an update, for dictation, which is off by default, and once
+  to count the install.
   From 1.3.1 on, Liqlip asks GitHub for the number of the latest version once a day; nothing about you
   is in the request, and you can turn it off in Settings → About. An update is downloaded only when
   you say so. Speech is recognized
@@ -442,6 +443,10 @@ Liqlip is private by default. Every protection below is on out of the box:
   voice, that text and your request are sent there too. Audio and clipboard history
   are never sent. Keys are encrypted for your Windows account (DPAPI) and are not included in
   backups.
+- **What is counted.** Installs, and nothing else. After 1.3.1, a new copy downloads one tiny file from
+  GitHub once, after the first setup, and the number of downloads is the number of installs. No ID and
+  nothing about you is in the request, updates are not counted, and you can turn it off in the first
+  setup or in Settings → Privacy.
 
 ## Install
 

@@ -58,6 +58,7 @@ export const MOCK_DEFAULTS: Settings = {
     respectMarkers: true,
     ignoredApps: ["keepass.exe", "keepassxc.exe", "1password.exe", "bitwarden.exe"],
     secretPatterns: true,
+    countInstall: true,
   },
   stack: { newlineAfterPaste: false },
   ocr: { enabled: true, language: "auto" },
