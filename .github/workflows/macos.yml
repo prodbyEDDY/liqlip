@@ -1,17 +1,19 @@
 # The Mac build: tests on a real Mac and a .dmg for each architecture. Windows is ci.yml and windows.yml.
 #
-# A pull request is checked on Intel only: GitHub is often out of Apple silicon machines, and a job that gets
-# none fails the run. main and a release need both. mac-retry.yml starts a job without a machine again.
+# A pull request: Intel only, the build, the Rust tests and a start of the app. GitHub is often out of Apple
+# silicon machines, and a job that gets none fails the run.
+# Every night if main has something new, before a release and by hand: both architectures and the end-to-end
+# test, which presses real keys and so depends on how busy the machine is.
+# mac-retry.yml starts a job without a machine again.
 #
 # The .dmg files are artifacts of every run; release.yml puts them into a release.
 name: macOS
 
 on:
-  push:
-    branches: [main]
-    paths-ignore: &not-the-app ["site/**", "docs/**", "*.md", ".github/workflows/site.yml"]
   pull_request:
-    paths-ignore: *not-the-app
+    paths-ignore: ["site/**", "docs/**", "*.md", ".github/workflows/site.yml"]
+  schedule:
+    - cron: "17 20 * * *"
   workflow_dispatch:
   workflow_call:
 
@@ -20,12 +22,30 @@ permissions:
 
 concurrency:
   group: macos-${{ github.event_name }}-${{ github.ref }}
-  # A newer commit takes the place of an older one, on main too: a run can wait an hour for a machine. A manual
-  # run and a release finish.
-  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # Always runs: a skipped job would also skip the draft of release.yml, which waits for this workflow.
+  new:
+    name: Anything new
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      commits: ${{ steps.count.outputs.commits }}
+    steps:
+      - id: count
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          commits=1
+          if [ "$GITHUB_EVENT_NAME" = schedule ]; then
+            commits=$(gh api -X GET "repos/$GITHUB_REPOSITORY/commits" -f sha=main -f since="$(date -u -d '25 hours ago' +%FT%TZ)" --jq length)
+          fi
+          echo "commits=$commits" | tee -a "$GITHUB_OUTPUT"
+
   build:
+    needs: new
+    if: needs.new.outputs.commits != '0'
     name: ${{ matrix.target == 'x86_64-apple-darwin' && 'Intel' || 'Apple silicon' }}
     runs-on: ${{ matrix.target == 'x86_64-apple-darwin' && 'macos-15-intel' || 'macos-15' }}
     timeout-minutes: 60
@@ -88,6 +108,7 @@ jobs:
 
       # Instead of a microphone: what is played comes back as if it was said.
       - name: Virtual sound card
+        if: github.event_name != 'pull_request'
         run: |
           brew install --cask blackhole-2ch
           sudo killall coreaudiod
@@ -95,6 +116,7 @@ jobs:
 
       # Real keys, other apps, screenshots, dictation (docs/macos.md §6).
       - name: End-to-end test
+        if: github.event_name != 'pull_request'
         timeout-minutes: 20
         run: |
           rm -rf "$HOME/Library/Application Support/com.liqlip.app"
