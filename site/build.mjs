@@ -101,6 +101,45 @@ const LOGO = `<svg viewBox="0 0 24 24" aria-hidden="true"><mask id="gap" maskUni
 /** The markup of the app's overlay (src/windows/dictation/Dictation.svelte), for its `Stage`. */
 const CAPSULE = `<div class="capsule" data-part="group" aria-hidden="true"><canvas class="halo" data-part="halo"></canvas><div class="half l"><div class="pill" data-part="leftPill"></div></div><div class="half r"><div class="pill" data-part="rightPill"></div></div><div class="text" data-part="textRight"><div class="start" data-part="textLeft"><span class="line" data-part="line"></span><div class="beam" data-part="beam"></div><div class="veil s" data-part="startVeil"></div></div><div class="veil e" data-part="endVeil"></div></div><canvas class="rim" data-part="rim"></canvas><div class="disc" data-part="disc"><canvas data-part="liquid"></canvas></div><div class="clip" data-part="messageRight"><div class="clip" data-part="messageLeft"><div data-part="message"></div></div></div><div class="check" data-part="check"><svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M2 8.6 6.1 12.7 14 3.6" pathLength="1" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" data-part="tick"/></svg></div></div>`;
 
+/** On a card that leads to GitHub. */
+const OUT = '<svg class="out" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 11.5l7-7M5.5 4.5h6v6"/></svg>';
+
+/** The live pictures of the app's "All settings" (src/windows/settings/home/Mini.svelte), larger. */
+const WAVE = Array.from({ length: 44 }, (_, i) => Math.round(14 + 62 * Math.abs(Math.sin(i * 0.9) * Math.cos(i * 0.37))));
+const MINI = {
+  shelf: `<span class="mini shelf" aria-hidden="true">${"<i></i>".repeat(6)}</span>`,
+  frame: `<span class="mini shot" aria-hidden="true"><i></i></span>`,
+  dots: `<span class="mini dots" aria-hidden="true">${"<i></i>".repeat(8)}</span>`,
+  wave: `<span class="mini wave" aria-hidden="true">${WAVE.map((h, i) => `<i style="height:${h}%;--i:${i}"></i>`).join("")}</span>`,
+};
+
+// ── GitHub ──────────────────────────────────────────────────────────────────
+
+/** Fewer than this is not shown. */
+export const ENOUGH = 9;
+
+/** Downloads of the installers and stars. Update manifests, signatures and the mark of an install (release `installs`) are not downloads of the app. */
+export async function github() {
+  const get = async (path) => {
+    const token = process.env.GH_TOKEN;
+    const r = await fetch(`https://api.github.com/repos/prodbyEDDY/liqlip${path}`, { headers: token ? { authorization: `Bearer ${token}` } : {}, signal: AbortSignal.timeout(10_000) });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    return r.json();
+  };
+  try {
+    const { stargazers_count: stars } = await get("");
+    let downloads = 0;
+    for (let page = 1, list; page === 1 || list.length === 100; page++) {
+      list = await get(`/releases?per_page=100&page=${page}`);
+      for (const release of list) for (const { name, download_count } of release.assets) if (/\.(exe|dmg)$/.test(name)) downloads += download_count;
+    }
+    return { downloads, stars };
+  } catch (e) {
+    console.warn(`::warning::No numbers from GitHub, the site goes without them: ${e.message}`);
+    return { downloads: 0, stars: 0 };
+  }
+}
+
 // ── Pages ───────────────────────────────────────────────────────────────────
 
 const pathOf = (lang, slug) => `${lang === "en" ? "" : `${lang}/`}${slug ? `${slug}/` : ""}`;
@@ -123,46 +162,65 @@ const film = (base, lang, t) => {
 /** The first model against Parakeet Ultra: 39 MB of 668 is one tile of seventeen. */
 const TILES = `<div class="tiles" aria-hidden="true">${"<i></i>".repeat(17)}</div>`;
 
+/** A card of the first screen: a click grows it into its section (main.ts). */
+const card = (name, to, picture, cls = "") => `<a class="card link${cls}" href="#${to}" data-grow>${picture}<span class="name">${name}</span></a>`;
+
 function homeBody(t, ctx) {
-  const { base, lang, href, buttons, articles } = ctx;
+  const { base, lang, href, buttons, articles, counts } = ctx;
   const compared = articles.filter((a) => a.slug.endsWith("-alternative"));
+  const number = (n, name, to) => (n < ENOUGH ? "" : `<a class="card link" href="${to}"><b class="mini big">${n.toLocaleString(lang)}</b><span class="name">${name}${OUT}</span></a>`);
   return `
-<section class="hero">
-  <canvas class="folds" data-folds="hero" aria-hidden="true"></canvas>
-  <div class="hero-text"><h1>${t.h1}</h1><p class="lead">${t.lead}</p>${buttons}</div>
-  <div class="chat" data-chat>
+<section class="grid hero">
+  <div class="card cap say">
+    <canvas class="folds" data-folds="say" aria-hidden="true"></canvas>
+    <div class="hero-text"><h1>${t.h1.replace(/(?<!\.) /g, "\u00a0")}</h1><p class="lead">${t.lead}</p>${buttons}</div>
+  </div>
+  <div class="card chat" data-chat>
     <p class="chat-name">${t.chat.name}</p>
     <div class="lines">${t.chat.lines.map(([who, text]) => `<p class="${who}">${text}</p>`).join("")}</div>
     <p class="field"><span data-typed></span><span class="caret"></span><span class="hint">${t.chat.field}</span></p>
+    ${CAPSULE}
   </div>
-  ${CAPSULE}
+  ${card(t.cards.model, "model", `<b class="mini big">${t.cards.size}</b>`)}
+  ${card(t.cards.clipboard, "clipboard", MINI.shelf)}
+  ${card(t.cards.screenshots, "screenshots", MINI.frame, " photo")}
+  ${card(t.cards.privacy, "privacy", MINI.dots)}
 </section>
-<section class="say" data-keys="dictation"><p>${t.how}</p></section>
-<section class="section model">
-  <h2>${t.model.h2}</h2>
-  ${TILES}
-  <div class="side"><p class="lead">${t.model.lead}</p><a class="more" href="${href("tinyasr")}">${t.model.more}</a></div>
+<section class="grid talk" id="dictation">
+  <div class="card how" data-keys="dictation"><p>${t.how}</p></div>
+  <div class="card clean"><p class="mini words" aria-hidden="true">${t.clean.sample}</p><h3 class="name">${t.clean.name}</h3></div>
+  <a class="card link files" href="${href("transcribe-audio-video")}">${MINI.wave}<span class="name">${t.files}</span></a>
+  <div class="card model" id="model" tabindex="-1">
+    <h2>${t.model.h2}</h2>
+    ${TILES}
+    <p class="lead">${t.model.lead}</p><a class="more" href="${href("tinyasr")}">${t.model.more}</a>
+  </div>
 </section>
-${t.film ? film(base, lang, t.film) : ""}<section class="section" data-keys="picker">
+${t.film ? film(base, lang, t.film) : ""}<section class="card show" id="clipboard" tabindex="-1" data-keys="picker">
   <div class="head"><h2>${t.clip.h2}</h2><p class="lead">${t.clip.lead}</p></div>
   ${stage(base, lang, "picker", t.clip.alt)}
 </section>
-<section class="section" data-keys="capture">
+<section class="card show" id="screenshots" tabindex="-1" data-keys="capture">
   <div class="head"><h2>${t.shots.h2}</h2><p class="lead">${t.shots.lead}</p></div>
   ${stage(base, lang, "capture", t.shots.alt)}
 </section>
-<section class="section privacy">
+<section class="card cap privacy" id="privacy" tabindex="-1">
   <h2>${t.privacy.h2}</h2>
-  <div class="side"><p class="lead">${t.privacy.lead}</p><a class="more" href="${REPO}">${t.privacy.more}</a></div>
+  <p class="lead">${t.privacy.lead}</p>
 </section>
-<section class="section" id="compare">
+<div class="row">
+  ${number(counts.downloads, t.numbers.downloads, `${REPO}/releases`)}${number(counts.stars, t.numbers.stars, `${REPO}/stargazers`)}
+  <a class="card link" href="${REPO}"><b class="mini big">GPL-3.0</b><span class="name">${t.privacy.more}${OUT}</span></a>
+  <div class="card themes" role="group" aria-label="${t.theme.name}"><button type="button" data-theme-set="light" aria-label="${t.theme.light}">Aa</button><button type="button" data-theme-set="dark" aria-label="${t.theme.dark}">Aa</button></div>
+</div>
+<section class="card" id="compare">
   <div class="head"><h2>${t.compare.h2}</h2><p class="lead">${t.compare.lead}</p></div>
   ${table(COMPARE[lang].columns, COMPARE[lang].rows)}
   <p class="links">${t.compare.more} ${compared.map((a) => `<a href="${href(a.slug)}">${esc(COMPARE[lang].columns.find((c) => a.slug.startsWith(c.toLowerCase().replace(" ", "-")) && c))}</a>`).join(", ")}</p>
 </section>
-<section class="section faq" id="faq">
-  <h2>${t.faq.h2}</h2>
-  <div>${t.faq.items.map(([q, a]) => `<details><summary><h3>${q}</h3></summary><p>${a}</p></details>`).join("")}</div>
+<section class="grid faq" id="faq">
+  <div class="card"><h2>${t.faq.h2}</h2></div>
+  <div class="answers">${t.faq.items.map(([q, a]) => `<details class="card"><summary><h3>${q}</h3></summary><p>${a}</p></details>`).join("")}</div>
 </section>
 `;
 }
@@ -170,7 +228,7 @@ ${t.film ? film(base, lang, t.film) : ""}<section class="section" data-keys="pic
 function articleBody(a, ctx) {
   const { ui, href, link, buttons } = ctx;
   return `
-<article class="article">
+<article class="card article">
   <h1>${esc(a.h1)}</h1>
   ${link(markdown(a.body)).replace('</p>', `</p>\n${buttons}`)}
   <p class="note">${ui.updated} ${ui.marks}</p>
@@ -178,7 +236,7 @@ function articleBody(a, ctx) {
 `;
 }
 
-function structured({ lang, slug, page, url, home, articles, site, version }) {
+function structured({ lang, slug, page, url, home, articles, site, version, counts }) {
   const features = [...articles.find((a) => a.slug === "features").body.matchAll(/^- \*\*(.+?)\.?\*\*/gm)].map((m) => m[1]);
   const app = {
     "@type": "SoftwareApplication",
@@ -201,6 +259,7 @@ function structured({ lang, slug, page, url, home, articles, site, version }) {
     sameAs: [REPO],
     author: { "@type": "Person", name: "prodbyEDDY", url: AUTHOR, sameAs: "https://github.com/prodbyEDDY" },
     featureList: features,
+    ...(counts.downloads < ENOUGH ? {} : { interactionStatistic: { "@type": "InteractionCounter", interactionType: "https://schema.org/DownloadAction", userInteractionCount: counts.downloads } }),
   };
   const faq = slug ? page.faq : home.faq.items;
   return {
@@ -230,7 +289,7 @@ function structured({ lang, slug, page, url, home, articles, site, version }) {
   };
 }
 
-function document({ lang, slug, page, home, articles, site, version }) {
+function document({ lang, slug, page, home, articles, site, version, counts }) {
   const base = new URL(site).pathname;
   const ui = UI[lang];
   const href = (s, l = lang) => base + pathOf(l, s);
@@ -248,10 +307,11 @@ function document({ lang, slug, page, home, articles, site, version }) {
       ? `<a class="button" data-download="_aarch64.dmg" href="${RELEASES}">${home.dmg.arm}</a><a class="button second" data-download="_x64.dmg" href="${RELEASES}">${home.dmg.intel}</a>`
       : `<a class="button" data-download="-setup.exe" href="${RELEASES}">${home.download}</a><a class="button second" data-to-mac href="${href("mac")}">${home.mac}</a>`
   }</div>`;
-  const ctx = { base, lang, ui, href, link, buttons, articles };
+  const ctx = { base, lang, ui, href, link, buttons, articles, counts };
+  const tabs = [["dictation", home.tabs.dictation], ["clipboard", home.tabs.clipboard], ["screenshots", home.tabs.screenshots], ["compare", home.tabs.compare], ["faq", home.faq.h2]];
   const other = lang === "en" ? "ru" : "en";
   const body = glue(slug ? articleBody(page, ctx) : homeBody(home, ctx));
-  const json = JSON.stringify(structured({ lang, slug, page, url, home, articles, site, version })).replace(/</g, "\\u003c");
+  const json = JSON.stringify(structured({ lang, slug, page, url, home, articles, site, version, counts })).replace(/</g, "\\u003c");
   return `<!doctype html>
 <html lang="${lang}" class="nojs">
 <head>
@@ -264,7 +324,7 @@ ${LANGS.map((l) => `<link rel="alternate" hreflang="${l}" href="${site + pathOf(
 <link rel="alternate" hreflang="x-default" href="${site + pathOf("en", slug)}">
 <link rel="alternate" type="text/markdown" href="${url}index.md">
 <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1">
-${slug ? "" : `<meta name="msvalidate.01" content="${BING}">\n`}<meta name="theme-color" content="#ffffff">
+${slug ? "" : `<meta name="msvalidate.01" content="${BING}">\n`}<meta name="theme-color" content="#ebebea">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Liqlip">
 <meta property="og:title" content="${esc(page.title)}">
@@ -281,20 +341,24 @@ ${slug ? "" : `<meta name="msvalidate.01" content="${BING}">\n`}<meta name="them
 <link rel="apple-touch-icon" href="${base}icon-512.png">
 <link rel="preload" href="${base}inter-latin.woff2" as="font" type="font/woff2" crossorigin>
 ${lang === "ru" ? `<link rel="preload" href="${base}inter-cyrillic.woff2" as="font" type="font/woff2" crossorigin>\n` : ""}<link rel="stylesheet" href="${base}style.css">
-<script>document.documentElement.classList.remove("nojs")</script>
+<script>(e=>{e.classList.remove("nojs");let t;try{t=localStorage.theme}catch{}e.dataset.theme=t||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light")})(document.documentElement)</script>
 <script type="module" src="${base}main.js"></script>
 <script type="application/ld+json">${json}</script>
 </head>
 <body>
 <a class="skip" href="#main">${ui.skip}</a>
-<header class="top"><a class="home" href="${href("")}">${LOGO}Liqlip</a><nav><a href="${href("features")}">${articles.find((a) => a.slug === "features").name}</a><a href="${REPO}">GitHub</a><a href="${href(slug, other)}" hreflang="${other}" lang="${other}">${ui.other}</a></nav></header>
+<header class="top">
+<a class="float home" href="${href("")}">${LOGO}Liqlip</a>
+<nav class="float tabs" data-tabs aria-label="Liqlip"><i class="mark"></i>${tabs.map(([to, name]) => `<a href="${slug ? href("") : ""}#${to}">${name}</a>`).join("")}</nav>
+<nav class="float" aria-label="${ui.footer.project}"><a href="${href("features")}"${slug === "features" ? ' aria-current="page"' : ""}>${articles.find((a) => a.slug === "features").name}</a><a href="${REPO}">GitHub</a><a href="${href(slug, other)}" hreflang="${other}" lang="${other}" aria-label="${ui.other}">${other.toUpperCase()}</a></nav>
+</header>
 <main id="main">${body}</main>
-<section class="end">
+<section class="card cap end">
 <canvas class="folds" data-folds="end" aria-hidden="true"></canvas>
 <div class="last"><h2>${home.end}</h2>${buttons}</div>
 </section>
-<footer class="foot">
-<div class="brand"><a class="home" href="${href("")}">${LOGO}Liqlip</a><a class="button" href="${AUTHOR}">${home.contact}</a></div>
+<footer class="card foot">
+<div class="brand"><a class="home" href="${href("")}">${LOGO}Liqlip</a><a class="channel" href="https://t.me/slopsterz"><span class="face" data-face aria-hidden="true"><i></i><i></i></span><span><b>${home.channel}</b> ${home.subscribe}</span></a><a class="button second" href="${AUTHOR}">${home.contact}</a></div>
 <nav aria-label="Liqlip">${columns}</nav>${slug ? "" : `
 <a class="listed" href="https://www.opensourcealternatives.to"><img src="${base}badge-osa.svg" width="270" height="20" loading="lazy" alt="As seen on Open Source Alternatives"></a>`}
 </footer>
@@ -321,7 +385,8 @@ function homeMarkdown(t, lang) {
   ].join("\n\n");
 }
 
-export async function build({ out = join(here, "dist"), site = process.env.SITE_URL || "https://prodbyeddy.github.io/liqlip/" } = {}) {
+export async function build({ out = join(here, "dist"), site = process.env.SITE_URL || "https://prodbyeddy.github.io/liqlip/", counts } = {}) {
+  counts ??= await github();
   if (!site.endsWith("/")) site += "/";
   const { version } = JSON.parse(await readFile(join(root, "package.json"), "utf8"));
   await rm(out, { recursive: true, force: true });
@@ -344,7 +409,7 @@ export async function build({ out = join(here, "dist"), site = process.env.SITE_
       const absolute = (s) => site + pathOf(lang, s);
       const link = (s) => s.replace(/\(page:([a-z-]+)\)/g, (_, n) => `(${absolute(n)})`).replace(/\(media:([a-z-]+)\)/g, (_, n) => `(${site}media/${n}-${lang}.webp)`);
       const md = `${slug ? `# ${page.h1}\n\n${link(page.body.trim())}` : homeMarkdown(home, lang)}\n`;
-      await put(`${path}index.html`, document({ lang, slug, page, home, articles, site, version }));
+      await put(`${path}index.html`, document({ lang, slug, page, home, articles, site, version, counts }));
       await put(`${path}index.md`, md);
       if (lang === "en") full.push(md);
       urls.push(`<url><loc>${site}${path}</loc><lastmod>${UPDATED}</lastmod>${LANGS.map((l) => `<xhtml:link rel="alternate" hreflang="${l}" href="${site}${pathOf(l, slug)}"/>`).join("")}</url>`);
@@ -390,7 +455,7 @@ ${entry("ru")}
   await put(GOOGLE, `google-site-verification: ${GOOGLE}`);
   await put(`${INDEXNOW_KEY}.txt`, INDEXNOW_KEY);
   await put(".nojekyll", "");
-  await put("404.html", document({ lang: "en", slug: "", page: index.en.home, home: index.en.home, articles: index.en.articles, site, version }).replace(/<meta name="robots"[^>]+>/, '<meta name="robots" content="noindex">').replace(/<link rel="canonical"[^>]+>\n/, ""));
+  await put("404.html", document({ lang: "en", slug: "", page: index.en.home, home: index.en.home, articles: index.en.articles, site, version, counts }).replace(/<meta name="robots"[^>]+>/, '<meta name="robots" content="noindex">').replace(/<link rel="canonical"[^>]+>\n/, ""));
 
   await esbuild({ entryPoints: [join(here, "src/main.ts")], outfile: join(out, "main.js"), bundle: true, minify: true, format: "esm", target: "es2022", alias: { $lib: join(root, "src/lib") }, logLevel: "warning" });
   await esbuild({ entryPoints: [join(here, "src/style.css")], outfile: join(out, "style.css"), bundle: true, minify: true, external: ["*.woff2", "*.webp"], target: "chrome123", logLevel: "warning" });

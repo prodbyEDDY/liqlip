@@ -4,12 +4,12 @@ import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { after } from "node:test";
-import { ARTICLES, LANGS, build } from "../site/build.mjs";
+import { ARTICLES, ENOUGH, LANGS, build, github } from "../site/build.mjs";
 
 const SITE = "https://example.test/liqlip/";
 const out = await mkdtemp(join(tmpdir(), "liqlip-site-"));
 after(() => rm(out, { recursive: true, force: true }));
-await build({ out, site: SITE });
+await build({ out, site: SITE, counts: { downloads: ENOUGH, stars: ENOUGH - 1 } });
 
 const files = (await readdir(out, { recursive: true })).map((f) => f.replaceAll("\\", "/"));
 const paths = LANGS.flatMap((l) => ["", ...ARTICLES].map((s) => `${l === "en" ? "" : `${l}/`}${s ? `${s}/` : ""}`));
@@ -83,5 +83,16 @@ test("the sitemap and llms.txt name every page", async () => {
     assert.ok(sitemap.includes(`<loc>${SITE}${path}</loc>`), path);
     assert.ok(llms.includes(`${SITE}${path}index.md`), path);
     assert.ok(files.includes(`${path}index.md`), path);
+  }
+});
+
+test("downloads count the installers once, and a small number is not shown", async (t) => {
+  const assets = (...list) => ({ assets: list.map(([name, download_count]) => ({ name, download_count })) });
+  t.mock.method(globalThis, "fetch", async (url) => Response.json(String(url).includes("/releases") ? [assets(["Liqlip_1_x64-setup.exe", 5], ["Liqlip_1_x64-setup.exe.sig", 50], ["Liqlip_1_x64.dmg", 2], ["latest.json", 50]), assets(["installed.txt", 50])] : { stargazers_count: 3 }));
+  assert.deepEqual(await github(), { downloads: 7, stars: 3 });
+  for (const html of [pages[""], pages["ru/"]]) {
+    assert.ok(html.includes(`<b class="mini big">${ENOUGH}</b>`));
+    assert.ok(!html.includes("/stargazers"));
+    assert.ok(html.includes(`"userInteractionCount":${ENOUGH}`));
   }
 });

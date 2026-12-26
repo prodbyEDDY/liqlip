@@ -7,6 +7,8 @@ export default {
   mac: "Download for Mac",
   dmg: { arm: "For Apple silicon", intel: "For Intel" },
   contact: "Contact the developers",
+  tabs: { dictation: "Dictation", clipboard: "Clipboard", screenshots: "Screenshots", compare: "Prices" },
+  cards: { model: "The whole model", size: "40 MB", clipboard: "Clipboard history", screenshots: "Screenshots", privacy: "Privacy" },
   chat: {
     name: "Kate",
     lines: [
@@ -14,10 +16,16 @@ export default {
       ["me", "Yes, we leave at nine. I'll bring the thermos and sandwiches."],
       ["in", "Great! What about the rain?"],
       ["me", "They promise sun, but take a jacket."],
+      ["in", "Taking it. Who's driving?"],
+      ["me", "I am. I'll pick you up at the metro by the flower shop."],
+      ["in", "Perfect, see you there"],
+      ["me", "And bring your camera, the view up there is great."],
     ],
     field: "Message",
   },
   how: "Hold the right <kbd data-mac='⌥'>Alt</kbd>, talk, let go. The text lands in any app, right at the cursor.",
+  clean: { name: "Filler words go away", sample: "<s>Um,</s> let's <s>uh</s> meet tomorrow<b>.</b>" },
+  files: "Audio and video to text",
   model: {
     h2: "40 MB instead of 668",
     lead: "That is the whole TinyASR model. In Russian it makes no more mistakes than a model 17 times its size, and an ordinary processor is enough.",
@@ -44,6 +52,8 @@ export default {
     lead: "There is nowhere to send it: Liqlip has no server and no accounts. The only thing we count is installs: one mark, with no ID. The code is open.",
     more: "Read the code",
   },
+  numbers: { downloads: "Downloads", stars: "Stars on GitHub" },
+  theme: { name: "Theme", light: "Light theme", dark: "Dark theme" },
   compare: {
     h2: "What talking costs",
     lead: "Prices from the makers' sites, December 2026.",
@@ -60,5 +70,7 @@ export default {
       ["Is there a Mac version?", "Yes, for macOS 14 and later, on Apple silicon and Intel. It has the same dictation, clipboard history and screenshots. It is new, so expect rough edges."],
     ],
   },
+  channel: "Developer's channel",
+  subscribe: "Subscribe",
   end: "Say something",
 };
