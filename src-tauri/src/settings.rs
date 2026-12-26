@@ -131,6 +131,7 @@ impl Default for DictationSettings {
             enabled: false,
             // The second is for a mouse button that sends it; laptops have no number pad.
             triggers: ["RAlt", "Ctrl + Num0"].map(|k| DictationTrigger { input: k.into(), mode: TriggerMode::Auto }).into(),
+            edit_triggers: vec![DictationTrigger { input: DEFAULT_EDIT_KEY.into(), mode: TriggerMode::Hold }],
             model: String::new(),
             language: "auto".into(),
             live: DictationLive::Preview,
@@ -158,6 +159,9 @@ impl Default for DictationSettings {
         }
     }
 }
+
+/// Held on its own this key does nothing in other apps. A Mac laptop has no right Control.
+const DEFAULT_EDIT_KEY: &str = if cfg!(target_os = "macos") { "RWin" } else { "RCtrl" };
 
 /// Password managers: they usually mark their copies, this catches the rest.
 #[cfg(not(target_os = "macos"))]
@@ -401,6 +405,15 @@ fn migrate(mut file: Value) -> Value {
             *preset = Value::from("code");
         }
     }
+    // Settings from before `editTriggers`: its default key may be a dictation key already.
+    if let Some(d) = file.get_mut("dictation").and_then(Value::as_object_mut).filter(|d| !d.contains_key("editTriggers")) {
+        let taken = d.get("triggers").and_then(Value::as_array).is_some_and(|t| {
+            t.iter().filter_map(|t| t.get("input")?.as_str()).any(|i| i.trim().eq_ignore_ascii_case(DEFAULT_EDIT_KEY))
+        });
+        if taken {
+            d.insert("editTriggers".into(), Value::Array(Vec::new()));
+        }
+    }
     if version > u64::from(CURRENT_VERSION) {
         logx::warn("settings", &format!("settings.json v{version} is newer than this build; reading as v{CURRENT_VERSION}"));
     }
@@ -637,15 +650,17 @@ fn validate_screenshot(prev: &ScreenshotSettings, next: &mut ScreenshotSettings,
 
 /// `dictation.*` (v1.2). The trigger grammar itself belongs to `dictation::triggers`.
 fn validate_dictation(prev: &DictationSettings, next: &mut DictationSettings, errors: &mut Vec<SettingsError>) {
-    for t in &mut next.triggers {
-        t.input = t.input.trim().to_string();
-    }
-    if next.triggers.len() > 8
-        || next.triggers.iter().any(|t| bad_name(&t.input, 64))
-        || has_case_insensitive_dupes(next.triggers.iter().map(|t| t.input.as_str()))
-    {
-        next.triggers = prev.triggers.clone();
-        invalid(errors, "dictation.triggers");
+    for (field, list, old) in [
+        ("dictation.triggers", &mut next.triggers, &prev.triggers),
+        ("dictation.editTriggers", &mut next.edit_triggers, &prev.edit_triggers),
+    ] {
+        for t in list.iter_mut() {
+            t.input = t.input.trim().to_string();
+        }
+        if list.len() > 8 || list.iter().any(|t| bad_name(&t.input, 64)) || has_case_insensitive_dupes(list.iter().map(|t| t.input.as_str())) {
+            *list = old.clone();
+            invalid(errors, field);
+        }
     }
     let lang_ok = |s: &str| (2..=35).contains(&s.len()) && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '-');
     if !lang_ok(&next.language) {
@@ -928,8 +943,23 @@ mod tests {
             expected["hotkeys"]["shotRegion"] = "Alt + Shift + 4".into();
             expected["hotkeys"]["shotScreen"] = "Alt + Shift + 3".into();
             expected["privacy"]["ignoredApps"] = serde_json::json!(DEFAULT_IGNORED);
+            expected["dictation"]["editTriggers"][0]["input"] = DEFAULT_EDIT_KEY.into();
         }
         assert_eq!(serde_json::to_value(Settings::default()).unwrap(), expected);
+    }
+
+    #[test]
+    fn the_edit_key_comes_to_old_settings_unless_it_is_taken() {
+        let edit_keys = |triggers: &str| {
+            let (s, clean) = parse_lenient(format!(r#"{{"version":2,"dictation":{{"triggers":{triggers}}}}}"#).as_bytes());
+            assert!(clean);
+            s.dictation.edit_triggers.into_iter().map(|t| (t.input, t.mode)).collect::<Vec<_>>()
+        };
+        assert_eq!(edit_keys(r#"[{"input":"RAlt","mode":"auto"}]"#), [(DEFAULT_EDIT_KEY.to_string(), TriggerMode::Hold)]);
+        assert!(edit_keys(&format!(r#"[{{"input":"{DEFAULT_EDIT_KEY}","mode":"auto"}}]"#)).is_empty());
+        // An emptied list stays empty.
+        let (s, _) = parse_lenient(br#"{"version":2,"dictation":{"editTriggers":[]}}"#);
+        assert!(s.dictation.edit_triggers.is_empty());
     }
 
     /// W5: a `settings.json` written by Liqlip 1.0 (no screenshot hotkeys, no `screenshot`

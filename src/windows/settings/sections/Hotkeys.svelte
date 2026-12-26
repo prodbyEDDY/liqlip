@@ -3,6 +3,7 @@
   // what is set and lead here (`ui/KeysLink`). Fixed keys are in the cheat sheet, one button away.
   import Button from "$lib/components/Button.svelte";
   import { t } from "$lib/i18n/index.svelte";
+  import { dictationKeyStatus } from "$lib/ipc/commands";
   import Triggers from "../dictation/Triggers.svelte";
   import { HOTKEY_ACTIONS, SHOT_HOTKEY_ACTIONS, snippingConflict } from "../logic";
   import { nav } from "../nav.svelte";
@@ -15,6 +16,11 @@
 
   const s = $derived(settings.value!);
   let sheets = $state(false);
+  /** Without an Anthropic key the edit keys do nothing: said once that is known. */
+  let noKey = $state(false);
+  $effect(() => {
+    void dictationKeyStatus().then((k) => (noKey = !k.present)).catch(() => {});
+  });
 
   // Conflicts that exist since startup show at the field as soon as the section opens.
   $effect(() => settings.watchConflicts());
@@ -44,6 +50,10 @@
 <Group title={t("settings.section.dictation")} desc={t(s.dictation.enabled ? "settings.dict.triggers.desc" : "settings.hotkeys.dictation.off")}>
   <Triggers />
   <HotkeyRow action="dictationLast" />
+</Group>
+
+<Group title={t("settings.dict.edit")} desc={t(s.dictation.enabled ? (noKey ? "settings.dict.edit.noKey" : "settings.dict.edit.keys.desc") : "settings.hotkeys.dictation.off")}>
+  <Triggers field="editTriggers" />
 </Group>
 
 <KeySheetDialog bind:open={sheets} />

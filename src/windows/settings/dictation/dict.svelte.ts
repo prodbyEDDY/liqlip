@@ -168,7 +168,7 @@ export const dict = new DictationStore();
 
 /** Save a list built from the current settings: its rows are reactive proxies, which the
  *  settings queue (`structuredClone`) cannot take, so it gets a plain copy. */
-export function saveList(field: "triggers" | "replacements" | "vocabulary", list: unknown[]): void {
+export function saveList(field: "triggers" | "editTriggers" | "replacements" | "vocabulary", list: unknown[]): void {
   settings.set(`dictation.${field}`, $state.snapshot(list));
 }
 

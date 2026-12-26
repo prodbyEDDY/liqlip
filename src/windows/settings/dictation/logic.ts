@@ -16,6 +16,7 @@ export function splitError(e: unknown): { code: string; detail: string } {
 
 const DICT_ERRORS: readonly DictationErrorCode[] = [
   "no_model", "model_loading", "model_failed", "no_mic", "mic_denied", "mic_lost", "too_short", "no_speech", "insert_failed", "elevated", "failed",
+  "no_selection", "too_long", "bad_key", "edit_failed",
 ];
 
 /** The dictation error inside a rejected command: the code or its detail, else `failed`. */
@@ -207,15 +208,16 @@ export function triggerParts(input: string): TriggerPart[] {
     .map((p) => (NAMED.has(p) ? { key: `settings.dict.key.${p}` as TranslationKey } : { text: globalKeycap(p) }));
 }
 
-export type TriggerIssue = { kind: "duplicate" } | { kind: "hotkey"; action: HotkeyAction } | { kind: "typing" } | { kind: "limit" };
+export type TriggerIssue = { kind: "duplicate" } | { kind: "other" } | { kind: "hotkey"; action: HotkeyAction } | { kind: "typing" } | { kind: "limit" };
 
 const MODIFIER = /^([LR]?(Ctrl|Alt|Shift|Win)|Super)$/;
 const STANDALONE = /^(F([1-9]|1[0-9]|2[0-4])|Pause|ScrollLock|PrtSc|Insert|CapsLock|NumLock|Mouse(4|5|Middle))$/;
 
-/** Checks before `settings_set`: already here · a Liqlip shortcut · a plain typing key. */
-export function triggerIssue(input: string, current: readonly DictationTrigger[], hotkeys: HotkeySettings): TriggerIssue | null {
+/** Checks before `settings_set`: already here · in the other list of keys · a Liqlip shortcut · a plain typing key. */
+export function triggerIssue(input: string, current: readonly DictationTrigger[], hotkeys: HotkeySettings, other: readonly DictationTrigger[] = []): TriggerIssue | null {
   const v = input.trim();
   if (current.some((x) => x.input.toLowerCase() === v.toLowerCase())) return { kind: "duplicate" };
+  if (other.some((x) => x.input.toLowerCase() === v.toLowerCase())) return { kind: "other" };
   if (current.length >= TRIGGERS_MAX) return { kind: "limit" };
   const action = ALL_HOTKEY_ACTIONS.find((a) => (hotkeys[a] ?? "").trim().toLowerCase() === v.toLowerCase());
   if (action) return { kind: "hotkey", action };

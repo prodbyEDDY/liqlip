@@ -4,11 +4,10 @@
 //! no lock: a callback reads the event, asks the engine, queues the result and returns (CLAUDE.md
 //! hard rule 3). The thread and each hook exist only while something needs them.
 
-use super::engine::{Engine, Key, World};
+use super::engine::{Engine, Key, Start, World};
 use super::grammar::Trigger;
 use super::{Job, RECORDING, SESSION};
 use crate::logx;
-use crate::model::TriggerMode;
 use parking_lot::Mutex;
 use std::cell::RefCell;
 use std::sync::atomic::Ordering;
@@ -36,7 +35,7 @@ const REPLY_TIMEOUT: Duration = Duration::from_secs(2);
 pub(super) struct Need {
     pub keyboard: bool,
     pub mouse: bool,
-    pub triggers: Vec<(Trigger, TriggerMode)>,
+    pub triggers: Vec<(Trigger, Start)>,
     /// Number of the armed recording.
     pub capture: Option<u64>,
 }

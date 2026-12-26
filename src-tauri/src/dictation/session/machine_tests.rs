@@ -3,7 +3,7 @@ use DictationErrorCode as Code;
 use DictationPhase as Phase;
 use TriggerMode::{Auto, Hold, Toggle};
 
-const CFG: Cfg = Cfg { enabled: true, max_ms: 60_000, polish_ms: 8_000 };
+const CFG: Cfg = Cfg { enabled: true, max_ms: 60_000, polish_ms: 8_000, edit: false };
 const TEXT: Event = Event::Recognized { id: 1, result: Ok(Recognized::Text { cloud: false }) };
 
 fn press(mode: TriggerMode) -> Event {
@@ -47,7 +47,7 @@ impl Rig {
 fn the_microphone_opens_before_anything_else() {
     let mut r = Rig::new();
     let fx = r.at(0, press(Auto));
-    assert_eq!(fx, [Effect::OpenMic { id: 1 }, Effect::Prepare { id: 1 }]);
+    assert_eq!(fx, [Effect::OpenMic { id: 1, edit: false }, Effect::Prepare { id: 1 }]);
     assert_eq!(r.phase(), Phase::Starting);
     r.at(80, Event::MicLive { id: 1 });
     assert_eq!(r.phase(), Phase::Listening);
@@ -177,7 +177,7 @@ fn a_press_while_the_last_text_is_processed_starts_a_new_dictation() {
         for e in &steps[..stage] {
             r.at(10, *e);
         }
-        assert_eq!(r.at(10, press(Auto)), [Effect::OpenMic { id: 2 }, Effect::Prepare { id: 2 }], "stage {stage}");
+        assert_eq!(r.at(10, press(Auto)), [Effect::OpenMic { id: 2, edit: false }, Effect::Prepare { id: 2 }], "stage {stage}");
         assert_eq!((r.phase(), r.m.view().id), (Phase::Starting, 2));
         // The first text still arrives.
         let mut fx = Vec::new();
@@ -262,7 +262,7 @@ fn no_model_and_microphone_errors_end_the_start() {
         assert!(!r.m.busy(), "Escape is free again");
         // An error on screen does not block the next press.
         r.at(10, release(Auto));
-        assert_eq!(r.at(10, press(Auto)).first(), Some(&Effect::OpenMic { id: 2 }));
+        assert_eq!(r.at(10, press(Auto)).first(), Some(&Effect::OpenMic { id: 2, edit: false }));
         assert_eq!(r.m.view().error, None);
     }
 }
@@ -437,7 +437,7 @@ fn random_storms_keep_the_invariants() {
             };
             for fx in r.at(next(1_500) as Ms, e) {
                 let id = match fx {
-                    Effect::OpenMic { id } => {
+                    Effect::OpenMic { id, .. } => {
                         assert!(id > open);
                         open = id;
                         id
@@ -528,4 +528,49 @@ fn a_kept_recording_waits_for_its_turn_and_never_for_a_new_one() {
     assert_eq!(r.at(10, Event::Inserted { id: 1, end: InsertEnd::Done }), [Effect::Done { id: 1 }, Effect::Recognize { id: 2 }]);
     let off = Event::Redo { cfg: Cfg { enabled: false, ..CFG }, ms: 2_000 };
     assert!(Rig::new().at(0, off).is_empty());
+}
+
+#[test]
+fn an_edit_never_inserts_the_spoken_request() {
+    let edit = Cfg { edit: true, ..CFG };
+    let spoken = || {
+        let mut r = Rig::new();
+        let fx = r.at(0, Event::Press { mode: Hold, cfg: edit });
+        assert_eq!(fx, [Effect::OpenMic { id: 1, edit: true }, Effect::Prepare { id: 1 }]);
+        r.at(50, Event::MicLive { id: 1 });
+        r.at(1_500, release(Hold));
+        r.at(50, recorded(1));
+        assert_eq!(r.at(100, Event::Recognized { id: 1, result: Ok(Recognized::Text { cloud: true }) }), [Effect::Polish { id: 1 }]);
+        r
+    };
+    // Claude is late.
+    let mut r = spoken();
+    assert_eq!(r.at(edit.polish_ms, Event::Tick), [Effect::Forget { id: 1 }]);
+    assert_eq!(r.m.view().error, Some(Code::EditFailed));
+    // Claude says no.
+    let mut r = spoken();
+    assert_eq!(r.at(500, Event::Failed { id: 1, code: Code::BadKey }), [Effect::Forget { id: 1 }]);
+    assert_eq!(r.m.view().error, Some(Code::BadKey));
+    // The good end.
+    let mut r = spoken();
+    assert_eq!(r.at(500, Event::Polished { id: 1, notice: false }), [Effect::Insert { id: 1 }]);
+    r.at(50, Event::Inserted { id: 1, end: InsertEnd::Done });
+    assert!(r.m.view().done);
+}
+
+#[test]
+fn nothing_selected_ends_the_recording_at_once() {
+    let mut r = Rig::new();
+    r.at(0, Event::Press { mode: Hold, cfg: Cfg { edit: true, ..CFG } });
+    r.at(50, Event::MicLive { id: 1 });
+    assert_eq!(r.at(100, Event::Failed { id: 1, code: Code::NoSelection }), [Effect::Forget { id: 1 }]);
+    assert_eq!((r.m.recording(), r.m.view().error), (false, Some(Code::NoSelection)));
+    assert!(r.at(500, release(Hold)).is_empty());
+    // Found out after an accidental press: nobody asks any more.
+    let mut r = Rig::new();
+    r.at(0, Event::Press { mode: Hold, cfg: Cfg { edit: true, ..CFG } });
+    r.at(100, release(Hold));
+    r.at(20, Event::Recorded { id: 1, ms: 90, silent: false });
+    assert!(r.at(100, Event::Failed { id: 1, code: Code::NoSelection }).is_empty());
+    assert_eq!(r.phase(), Phase::Idle);
 }
