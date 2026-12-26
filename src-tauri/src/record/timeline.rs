@@ -120,9 +120,11 @@ impl Pacer {
         self.repeat_until(place(media), WAIT)
     }
 
-    /// The end of the film.
+    /// The end of the film. Nothing is skipped here: its last places would stay without a picture.
     pub fn finish(&mut self, media: i64) -> Range<u64> {
-        self.repeat_until(place(media), 1.0)
+        let from = self.next;
+        self.next = from.max(place(media) as u64);
+        from..self.next
     }
 }
 
