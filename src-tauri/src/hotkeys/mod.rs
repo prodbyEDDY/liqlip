@@ -46,6 +46,8 @@ pub enum HotkeyAction {
     DictationLast,
     /// `paste::direct::paste_plain`
     PastePlain,
+    /// Screen recording (§21): the overlay in its video mode; stops a running recording.
+    ShotRecord,
 }
 
 /// Slot order = `combo::FIELDS` order.
@@ -61,6 +63,7 @@ pub(crate) const ACTIONS: [HotkeyAction; SLOTS] = [
     HotkeyAction::ShotText,
     HotkeyAction::DictationLast,
     HotkeyAction::PastePlain,
+    HotkeyAction::ShotRecord,
 ];
 
 /// The hotkeys to bind: a chord of a function that is switched off belongs to other apps.
@@ -80,6 +83,7 @@ fn shot_mode(action: HotkeyAction) -> Option<ShotMode> {
         HotkeyAction::ShotWindow => ShotMode::Window,
         HotkeyAction::ShotRepeat => ShotMode::Repeat,
         HotkeyAction::ShotText => ShotMode::Text,
+        HotkeyAction::ShotRecord => ShotMode::Record,
         _ => return None,
     })
 }
@@ -160,6 +164,9 @@ fn start_dispatcher(app: &AppHandle) {
 
 /// Run a fired action (its own thread; may block).
 fn run_action(app: &AppHandle, action: HotkeyAction) {
+    if let Some((_, field)) = ACTIONS.iter().zip(combo::FIELDS).find(|(a, _)| **a == action) {
+        events::hotkeys_fired(app, field);
+    }
     match action {
         HotkeyAction::Summon => picker::summon(app),
         // Blocking (≤ ~1.6 s) — this is the action's own thread. On the hotkey path
@@ -438,5 +445,6 @@ mod tests {
         assert_eq!((ACTIONS[9], combo::FIELDS[9]), (HotkeyAction::DictationLast, "hotkeys.dictationLast"));
         assert_eq!(combo::FIELDS[4], "hotkeys.shotRegion");
         assert_eq!((ACTIONS[10], combo::FIELDS[10]), (HotkeyAction::PastePlain, "hotkeys.pastePlain"));
+        assert_eq!((modes[11], combo::FIELDS[11]), (Some(ShotMode::Record), "hotkeys.shotRecord"));
     }
 }

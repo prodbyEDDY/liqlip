@@ -29,18 +29,18 @@ Examples of issues that matter:
 
 ## What leaves the computer
 
-Liqlip goes online to look for updates, for dictation, which is off by default, and once to count the
+Liqlip goes online to look for updates, to download the dictation model on the first launch, and once to count the
 install:
 - **Updates.** From 1.3.1 on, Liqlip fetches one small file with the number of the latest version from
   GitHub once a day (Settings → About turns it off); older versions do it only when you press **Check**.
   The request says nothing about you; like any server, GitHub sees the IP address it came from. An
   update is downloaded only when you say so and is installed only with our signature.
-- **The install counter.** After 1.3.1, a new copy downloads `installed.txt` of the release
+- **The install counter.** From 1.4.0 on, a new copy downloads `installed.txt` of the release
   [`installs`](https://github.com/prodbyEDDY/liqlip/releases/tag/installs) once, at least a minute after
   the first setup is finished; GitHub's number of downloads of that file is all we see. The request has no
   ID, no version and nothing about you or the computer; GitHub sees the IP address. Updates are not
   counted. Turn it off in the first setup or in Settings → Privacy.
-- **Speech models** are downloaded when you ask for one. Nothing about you is sent.
+- **Speech models.** The first launch downloads a small one, others only when you ask. Nothing about you is sent.
 - **AI cleanup** (optional, needs your own API key) sends the recognized text of a dictation, your
   instructions and your vocabulary over HTTPS to the one service you chose: `api.anthropic.com`,
   `api.openai.com`, `generativelanguage.googleapis.com`, `api.deepseek.com` or `openrouter.ai`. What the

@@ -306,6 +306,22 @@ pub(crate) fn store_text(app: &AppHandle, text: &str, source: Option<crate::stor
     }
 }
 
+/// A finished screen recording as an ordinary file record (§21). `Ok(None)` = files are not kept.
+/// Blocking (store write) — call from a worker.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub(crate) fn store_file(app: &AppHandle, path: &str, source: Option<crate::store::SourceApp>) -> Result<Option<i64>, String> {
+    let cfg = CaptureConfig::from(&crate::settings::get(app));
+    let exe = source.as_ref().map(|s| s.exe.clone());
+    let Ok(clip) = pipeline::file_record(path, &cfg, source, now_ms()) else { return Ok(None) };
+    #[cfg(native)]
+    return runtime::store(app, clip, exe.as_deref()).map(Some);
+    #[cfg(not(native))]
+    {
+        let _ = (clip, exe);
+        Ok(None)
+    }
+}
+
 /// `RunEvent::Exit`: remove the clipboard listener (`RemoveClipboardFormatListener`) and stop
 /// the loops. Safe to call more than once or without `start`.
 #[allow(dead_code)] // coordinator wires it into lib.rs (snippet in the W1-B report)

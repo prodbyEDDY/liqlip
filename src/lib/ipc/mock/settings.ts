@@ -45,6 +45,7 @@ export const MOCK_DEFAULTS: Settings = {
     shotWindow: "",
     shotRepeat: "",
     shotText: "",
+    shotRecord: "Shift + PrtSc",
     dictationLast: "Alt + Shift + Z",
     pastePlain: "",
   },
@@ -77,6 +78,8 @@ export const MOCK_DEFAULTS: Settings = {
     afterCapture: "overlay",
     corner: "left",
     timeout: 10,
+    recordMic: false,
+    recordSound: true,
   },
   dictation: {
     "enabled": false,
@@ -134,7 +137,7 @@ export const MOCK_DEFAULTS: Settings = {
 };
 
 /** The hotkey fields in the Rust order (`settings.rs::validate`); the five `shot*` are W5. */
-const HOTKEY_FIELDS = ["summon", "stackNext", "pauseToggle", "ignoreNext", "shotRegion", "shotScreen", "shotWindow", "shotRepeat", "shotText", "dictationLast", "pastePlain"] as const;
+const HOTKEY_FIELDS = ["summon", "stackNext", "pauseToggle", "ignoreNext", "shotRegion", "shotScreen", "shotWindow", "shotRepeat", "shotText", "shotRecord", "dictationLast", "pastePlain"] as const;
 
 /** Characters Windows does not allow in a file name (Rust `FILE_NAME_FORBIDDEN`). */
 const FILE_NAME_FORBIDDEN = /[<>:"/\\|?*]/;
@@ -200,6 +203,10 @@ export function currentSettings(): Settings {
   if (!state) {
     state = load();
     if (dictFlags.has("reset")) state.dictation = structuredClone(MOCK_DEFAULTS.dictation);
+    if (dictFlags.has("starter") && !state.dictation.model) {
+      state.dictation.model = "tinyasr-en-ru-uk"; // a new copy (`dictation/starter.rs`)
+      state.dictation.enabled = true;
+    }
     if (dictFlags.has("ready") && !state.dictation.model) {
       state.dictation.model = "parakeet-tdt-0.6b-v3";
       state.dictation.enabled = true;

@@ -14,14 +14,14 @@
 //! held by a thread that waits for the main thread cannot deadlock the event loop.
 
 mod body;
-mod commit;
+pub(crate) mod commit;
 mod editor;
-mod files;
+pub(crate) mod files;
 pub(crate) mod frame;
 pub(crate) mod grab;
 mod pin;
 pub(crate) mod qao;
-mod session;
+pub(crate) mod session;
 mod sound;
 mod status;
 pub(crate) mod targets;

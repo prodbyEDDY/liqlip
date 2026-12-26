@@ -6,6 +6,7 @@ import { isTauri } from "./runtime";
 import type {
   CaptureStatus,
   ClipsChanged,
+  HotkeyFired,
   HotkeysCaptured,
   HudShow,
   ImportProgress,
@@ -16,6 +17,7 @@ import type {
   ResolvedTheme,
   Settings,
   SettingsNavigate,
+  RecordState,
   ShotAdded,
   ShotEditorPayload,
   ShotEnd,
@@ -46,6 +48,7 @@ export const EVENTS = {
   settingsChanged: "settings:changed",
   settingsNavigate: "settings:navigate",
   hotkeysCaptured: "hotkeys:captured",
+  hotkeysFired: "hotkeys:fired",
   hudShow: "hud:show",
   ocrProgress: "ocr:progress",
   importProgress: "import:progress",
@@ -55,6 +58,7 @@ export const EVENTS = {
   shotEnd: "shot:end",
   shotAdded: "shot:added",
   shotEditor: "shot:editor",
+  recordState: "record:state",
   dictationState: "dictation:state",
   dictationLevel: "dictation:level",
   dictationPartial: "dictation:partial",
@@ -93,6 +97,8 @@ export const onSettingsChanged = (cb: (p: Settings) => void) => on(EVENTS.settin
 export const onSettingsNavigate = (cb: (p: SettingsNavigate) => void) => on(EVENTS.settingsNavigate, cb);
 /** hotkeys → settings; `combo === ""` = recording cancelled */
 export const onHotkeysCaptured = (cb: (p: HotkeysCaptured) => void) => on(EVENTS.hotkeysCaptured, cb);
+/** hotkeys → settings: a global shortcut reached Liqlip */
+export const onHotkeyFired = (cb: (p: HotkeyFired) => void) => on(EVENTS.hotkeysFired, cb);
 /** picker/paste/hotkeys/screenshot → hud (W5 kinds: countdown · shot_failed · text_copied · text_empty) */
 export const onHudShow = (cb: (p: HudShow) => void) => on(EVENTS.hudShow, cb);
 /** ocr → settings */
@@ -114,6 +120,8 @@ export const onShotEnd = (cb: (p: ShotEnd) => void) => on(EVENTS.shotEnd, cb);
 export const onShotAdded = (cb: (p: ShotAdded) => void) => on(EVENTS.shotAdded, cb);
 /** screenshot → editor: show another record in the open editor */
 export const onShotEditor = (cb: (p: ShotEditorPayload) => void) => on(EVENTS.shotEditor, cb);
+/** record → recorder: the phase changed or a second of the countdown passed (§21) */
+export const onRecordState = (cb: (p: RecordState) => void) => on(EVENTS.recordState, cb);
 
 // Dictation (v1.2): state, level and partial go to the overlay and settings, the rest to settings
 export const onDictationState = (cb: (p: DictationState) => void) => on(EVENTS.dictationState, cb);

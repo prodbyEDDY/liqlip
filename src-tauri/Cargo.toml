@@ -1,6 +1,6 @@
 [package]
 name = "liqlip"
-version = "1.3.1"
+version = "1.4.0"
 description = "Liqlip — a keyboard-first clipboard manager for Windows and macOS."
 authors = ["prodbyEDDY"]
 license = "GPL-3.0-or-later"
@@ -171,6 +171,17 @@ windows = { version = "0.62", features = [
     # Transcribing files: the Source Reader (transcribe/media_win.rs); no sleep in the middle of one.
     "Win32_Media_MediaFoundation",
     "Win32_System_Power",
+    # Screen recording (record/win/): Windows.Graphics.Capture and its interop with D3D11, the video
+    # processor (BGRA to NV12 on the video card), the clock both sides are stamped with.
+    "Graphics",
+    "Graphics_Capture",
+    "Graphics_DirectX",
+    "Graphics_DirectX_Direct3D11",
+    "Win32_Graphics_Direct3D",
+    "Win32_Graphics_Direct3D11",
+    "Win32_System_WinRT_Direct3D11",
+    "Win32_System_WinRT_Graphics_Capture",
+    "Win32_System_Performance",
 ] }
 
 # macOS (docs/macos.md): the system frameworks through objc2, the bindings tauri itself uses.

@@ -12,15 +12,19 @@
   interface Props {
     mode: "pick" | "draw" | "keyboard";
     text: boolean;
+    /** choosing what to record: `area` — only a drag does something */
+    video: "window" | "area" | null;
+    /** the bar of the modes is at the top: keep under it */
+    low: boolean;
     last: boolean;
     /** "capture on release" is on: Ctrl opens the tools instead */
     quick: boolean;
     side: "bottom" | "top" | null;
   }
-  let { mode, text, last, quick, side }: Props = $props();
+  let { mode, text, video, low, last, quick, side }: Props = $props();
 
   type Hint = [string, string];
-  const ctrl = $derived<Hint[]>(text ? [] : [["Ctrl", t(quick ? "capture.v12.hint.withTools" : "capture.v12.hint.instant")]]);
+  const ctrl = $derived<Hint[]>(text || video ? [] : [["Ctrl", t(quick ? "capture.v12.hint.withTools" : "capture.v12.hint.instant")]]);
   const keys = $derived.by((): Hint[] => {
     const esc: Hint = ["Esc", t("common.cancel")];
     if (mode === "draw") {
@@ -31,8 +35,8 @@
   });
 </script>
 
-<div class="hints" class:hints--top={side === "top"} class:hints--hidden={side === null} aria-hidden={side === null}>
-  {#if mode === "pick"}<span class="hints__lead">{text ? t("capture.hint.selectText") : t("capture.hint.select")}</span>{/if}
+<div class="hints" class:hints--top={side === "top"} class:hints--low={low} class:hints--hidden={side === null} aria-hidden={side === null}>
+  {#if mode === "pick"}<span class="hints__lead">{t(text ? "capture.hint.selectText" : video === "area" ? "capture.video.hint.area" : "capture.hint.select")}</span>{/if}
   {#each keys as [k, label] (k)}
     <span class="hint"><Kbd size="sm">{keycap(k)}</Kbd><span class="hint__label">{label}</span></span>
   {/each}
@@ -67,6 +71,9 @@
   .hints--top {
     top: 24px;
     bottom: auto;
+  }
+  .hints--top.hints--low {
+    top: 80px;
   }
   .hints--hidden {
     opacity: 0;

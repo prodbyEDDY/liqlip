@@ -5,6 +5,9 @@
 // ?mock-dict=<flag,flag,…> (browser only):
 //   ready        Parakeet V3 is downloaded and active, dictation is on (first load of a clean
 //                profile: a choice saved in localStorage wins). Implied on /dictation.html
+//   starter      a new copy: dictation is on and its small model comes by itself; on the settings
+//                page the keys work like the global ones (`hotkeys:fired`, right Alt dictates into
+//                the focused field) · deaf — with it, no key ever answers
 //   lt           Parakeet Ultra comes from Liquid Tools (`ready`, `reused`)
 //   reset        forget the saved mock models, key and `settings.dictation` first
 //   slow · fast  downloads at ~3 MB/s · ~400 MB/s (default ~60 MB/s)
@@ -498,6 +501,32 @@ function autoRun(): void {
   void loop();
 }
 
+/** `?mock-dict=starter`: what the native side does for the onboarding. */
+let starterBooted = false;
+function starter(): void {
+  if (starterBooted || !has("starter") || typeof window === "undefined") return;
+  starterBooted = true;
+  const m = models.find((x) => x.id === currentSettings().dictation.model);
+  if (m && m.state !== "ready") download({ id: m.id });
+  if (has("deaf")) return;
+  const fire = (e: KeyboardEvent) => {
+    const key = keyToken(e);
+    const chord = [...activeModifiers(e), key].join(" + ");
+    const hk = currentSettings().hotkeys;
+    const name = key && (Object.keys(hk) as (keyof typeof hk)[]).find((k) => hk[k] === chord);
+    if (name) mockEmit("hotkeys:fired", { field: `hotkeys.${name}` });
+  };
+  window.addEventListener("keydown", (e) => {
+    if (e.code !== "PrintScreen") fire(e);
+    if (e.code === "AltRight" && !e.repeat) void toggle();
+  });
+  window.addEventListener("keyup", (e) => {
+    if (e.code === "PrintScreen") fire(e);
+    if (e.code !== "AltRight" || session.phase !== "listening") return;
+    void finish(true).then(({ text }) => text && document.execCommand("insertText", false, `${text} `));
+  });
+}
+
 // ── trigger recording ────────────────────────────────────────────────────────
 
 const MOUSE: Record<number, string> = { 1: "MouseMiddle", 3: "Mouse4", 4: "Mouse5" };
@@ -580,6 +609,7 @@ export const dictationHandlers: Record<string, (args: Args) => unknown> = {
     if (has("hang")) return new Promise(() => {});
     if (has("nomodels")) throw fail("failed", "io");
     watchSettings();
+    starter();
     return models;
   },
   dictation_model_download: download,

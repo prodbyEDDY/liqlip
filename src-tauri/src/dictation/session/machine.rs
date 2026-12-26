@@ -67,7 +67,8 @@ pub enum Event {
     Silence { id: u32 },
     /// The workstation was locked.
     Locked,
-    NoModel { id: u32 },
+    /// The model is not downloaded (`NoModel`), or not yet (`ModelLoading`).
+    NoModel { id: u32, code: DictationErrorCode },
     /// The microphone is closed and the audio is with the runtime.
     Recorded { id: u32, ms: Ms, silent: bool },
     Recognized { id: u32, result: Result<Recognized, DictationErrorCode> },
@@ -284,8 +285,8 @@ impl Machine {
                 }
             }
             Event::MicFailed { id, code } => self.fail(now, id, code, &mut fx),
+            Event::NoModel { id, code } => self.fail(now, id, code, &mut fx),
             Event::Failed { id, code } => self.fail(now, id, code, &mut fx),
-            Event::NoModel { id } => self.fail(now, id, DictationErrorCode::NoModel, &mut fx),
             Event::Crashed { id } => self.fail(now, id, DictationErrorCode::Failed, &mut fx),
             Event::MicLost { id } => {
                 if self.rec.is_some_and(|r| r.id == id) {

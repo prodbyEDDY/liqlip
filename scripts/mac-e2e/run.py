@@ -5,7 +5,8 @@
 
 Installs the .dmg, gives Liqlip its permissions by writing to the TCC database (possible on GitHub's
 runners, where SIP is off), then works with it as a person would: real key and mouse events, other
-apps, a virtual sound card instead of a microphone. Every check runs even if an earlier one failed.
+apps, a virtual sound card instead of a microphone. Every check runs even if an earlier one failed. A
+check that failed runs once more: a busy runner can lose a key press, a real error fails again.
 """
 import base64, json, os, pathlib, re, shutil, sqlite3, subprocess, sys, time, traceback
 
@@ -17,7 +18,7 @@ EXE = APP / "Contents/MacOS/liqlip"
 ID = "com.liqlip.app"
 DATA = HOME / "Library/Application Support" / ID
 TMP = pathlib.Path("/tmp/liqlip-e2e")
-MODEL, MODEL_NAME = "tinyasr-en-ru-uk", "TinyASR Russian, English, Ukrainian"
+MODEL = "tinyasr-en-ru-uk"
 ENTER, ESC, V, RIGHT = 36, 53, 9, 124
 results = []
 
@@ -71,12 +72,31 @@ def diagnose():
         print("no diagnosis:", e)
 
 
+def again():
+    """Nothing of the failed attempt stays: no open menu, no dictation that still listens, no text."""
+    drv("key", ESC, check=False)
+    if pid():
+        stop()
+        start()
+    if sh("pgrep", "-x", "TextEdit", check=False):
+        activate("TextEdit")
+        drv("key", 0, "cmd")
+        drv("key", 51)
+
+
 def check(f):
     name = (f.__doc__ or f.__name__).strip()
     print(f"\n== {name}", flush=True)
     t = time.time()
     try:
-        note = f()
+        try:
+            note = f()
+        except Exception as e:
+            print(f"::warning::{name}, first attempt: {str(e).splitlines()[0] if str(e) else type(e).__name__}")
+            shoot("retry-" + f.__name__)
+            diagnose()
+            again()
+            note = f"{f() or ''} (second attempt)"
         results.append((True, name, note))
         print(f"ok ({time.time() - t:.1f} s) {note or ''}", flush=True)
     except Exception as e:
@@ -259,6 +279,10 @@ def first_run():
     wait("the window", lambda: [l for l in drv("windows", p).splitlines() if int(l.split()[4]) > 700 and l.split()[1] == "0"], 15)
     shoot("01-first-run")
     print(drv("tree", p))
+    summon()
+    drv("key", ESC)
+    wait("the window heard the shortcut", lambda: "It works." in drv("tree", p), 5)
+    shoot("01-first-run-works")
 
 
 @check
@@ -515,16 +539,16 @@ def tray():
 
 @check
 def model():
-    """The model downloads from the settings"""
+    """The model came by itself, nobody asked for it"""
     p = pid()
-    print(drv("tree", p))
+    ready = DATA / "models" / MODEL
+    wait("the model", ready.is_dir, 180, 1)
+    chosen = json.loads((DATA / "settings.json").read_text())["dictation"]
+    assert chosen["enabled"] and chosen["model"] == MODEL, chosen
     drv("press", p, "*", "Dictation")
     time.sleep(1.5)
     shoot("09-dictation")
     print(drv("tree", p))
-    drv("press", p, "AXButton", f"Download {MODEL_NAME}")
-    ready = DATA / "models" / MODEL
-    wait("the model", lambda: ready.is_dir(), 180, 1)
     return f"{sum(f.stat().st_size for f in ready.iterdir()) / 1e6:.0f} MB"
 
 

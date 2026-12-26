@@ -11,8 +11,8 @@
 #![allow(dead_code)] // W1-B, W1-C, W1-D, W2
 
 use crate::model::{
-    CaptureStatus, ClipsChanged, DictationLevel, DictationPartial, DictationState, HotkeysCaptured, HudShow, ImportProgress, OcrProgress,
-    PickerClose, PickerLayout, PickerOpen, ResolvedTheme, Settings, SettingsNavigate, ShotAdded,
+    CaptureStatus, ClipsChanged, DictationLevel, DictationPartial, DictationState, HotkeyFired, HotkeysCaptured, HudShow, ImportProgress, OcrProgress,
+    PickerClose, PickerLayout, PickerOpen, RecordState, ResolvedTheme, Settings, SettingsNavigate, ShotAdded,
     ShotEditorPayload, ShotEnd, ShotSession, SnippetExpand, Stack,
     SttEngineStatus, SttModelProgress, Transcript, TriggerCaptured, UpdateProgress,
 };
@@ -33,6 +33,8 @@ pub const PIN_PREFIX: &str = "pin-";
 
 /// Dictation overlay (v1.2): pre-created hidden.
 pub const DICTATION: &str = "dictation";
+/// The bar of a screen recording: built for each one (`record/window.rs`).
+pub const RECORDER: &str = "recorder";
 /// "A newer version is out": built when there is one (`update/notice.rs`).
 pub const UPDATE: &str = "update";
 /// The tray menu of Windows (`tray/popup.rs`), built by the first right click.
@@ -48,6 +50,7 @@ pub const SNIPPET_EXPAND: &str = "snippet:expand";
 pub const SETTINGS_CHANGED: &str = "settings:changed";
 pub const SETTINGS_NAVIGATE: &str = "settings:navigate";
 pub const HOTKEYS_CAPTURED: &str = "hotkeys:captured";
+pub const HOTKEYS_FIRED: &str = "hotkeys:fired";
 pub const HUD_SHOW: &str = "hud:show";
 pub const OCR_PROGRESS: &str = "ocr:progress";
 pub const IMPORT_PROGRESS: &str = "import:progress";
@@ -64,6 +67,7 @@ pub const DICTATION_MODEL: &str = "dictation:model";
 pub const DICTATION_ENGINE: &str = "dictation:engine";
 pub const DICTATION_TRIGGER_CAPTURED: &str = "dictation:trigger_captured";
 pub const TRANSCRIBE_CHANGED: &str = "transcribe:changed";
+pub const RECORD_STATE: &str = "record:state";
 pub const TRAY_OPEN: &str = "tray:open";
 
 fn log_err(event: &str, r: tauri::Result<()>) {
@@ -114,6 +118,11 @@ pub fn clips_changed(app: &AppHandle, payload: &ClipsChanged) {
     to_many_and_prefix(app, &[PICKER, SETTINGS, SHOTS, EDITOR], PIN_PREFIX, CLIPS_CHANGED, payload);
 }
 
+/// record → recorder
+pub fn record_state(app: &AppHandle, payload: &RecordState) {
+    to(app, RECORDER, RECORD_STATE, payload);
+}
+
 /// picker → picker
 pub fn picker_open(app: &AppHandle, payload: &PickerOpen) {
     to(app, PICKER, PICKER_OPEN, payload);
@@ -157,6 +166,11 @@ pub fn settings_navigate(app: &AppHandle, section: &str) {
 /// hotkeys → settings. `combo == ""` means the recording was cancelled.
 pub fn hotkeys_captured(app: &AppHandle, combo: &str) {
     to(app, SETTINGS, HOTKEYS_CAPTURED, HotkeysCaptured { combo: combo.to_string() });
+}
+
+/// hotkeys → settings: the onboarding sees that a shortcut works.
+pub fn hotkeys_fired(app: &AppHandle, field: &str) {
+    to(app, SETTINGS, HOTKEYS_FIRED, HotkeyFired { field: field.to_string() });
 }
 
 /// picker/paste → hud

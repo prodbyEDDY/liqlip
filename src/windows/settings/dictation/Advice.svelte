@@ -1,7 +1,7 @@
 <script lang="ts">
   // Which model to take: one answer, large, and at most two others, each with its reason
-  // (`logic.adviseModels`). The way into dictation — the first run of the section and the
-  // onboarding: getting a model here also turns dictation on.
+  // (`logic.adviseModels`). The way into dictation while there is no model: getting one here also
+  // turns dictation on.
   import { getLocale, t } from "$lib/i18n/index.svelte";
   import Button from "$lib/components/Button.svelte";
   import EmptyState from "$lib/components/EmptyState.svelte";
@@ -10,18 +10,15 @@
   import Group from "../ui/Group.svelte";
   import { dict, langName, langTitle } from "./dict.svelte";
   import { size } from "./format";
-  import { adviseModels, languageSummary, starterModel, type Advice } from "./logic";
+  import { adviseModels, languageSummary, type Advice } from "./logic";
   import ModelActions from "./ModelActions.svelte";
   import ModelItem from "./ModelItem.svelte";
   import ModelProgress from "./ModelProgress.svelte";
 
-  /** Only the answer, without the others (the onboarding: a minute, not a choice). */
-  let { single = false }: { single?: boolean } = $props();
-
   // Chosen once per visit: the cards must not trade places while one of them downloads.
   let advice = $state.raw<Advice[]>([]);
   $effect(() => {
-    if (advice.length === 0 && dict.status === "ready" && dict.engineKnown) advice = (single ? starterModel : adviseModels)(dict.models, dict.language, dict.machine, dict.stateOf);
+    if (advice.length === 0 && dict.status === "ready" && dict.engineKnown) advice = adviseModels(dict.models, dict.language, dict.machine, dict.stateOf);
   });
   const best = $derived(advice[0]?.model);
   const facts = $derived.by(() => {
@@ -54,7 +51,7 @@
     <ModelProgress model={best} />
     <div class="best__act"><ModelActions model={best} begin primary /></div>
   </div>
-  {#if advice.length > 1 && !single}
+  {#if advice.length > 1}
     <div class="others">
       <Group>
         <ul class="list">

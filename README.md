@@ -37,7 +37,8 @@ while you dictate. There are more than eighty others, up to Whisper Large v3. Th
 Start typing to search, press `Enter`, and the item is pasted where you were working.
 
 **Screenshots.** `PrtSc` freezes the screen. Take a window or an area, draw arrows and text right there,
-press `Enter`. The shot is on the clipboard, in a file and in the same history.
+press `Enter`. The shot is on the clipboard, in a file and in the same history. On Windows, `Shift + PrtSc` records
+the screen, a window or an area as a 60 fps video.
 
 It all works offline, and your voice, clipboard and screenshots never leave the computer.
 
@@ -129,7 +130,8 @@ It all works offline, and your voice, clipboard and screenshots never leave the 
 
 ### Dictation
 
-Off by default. Turn it on in the onboarding or in Settings → Dictation and pick a model.
+On from the first launch: a small model (about 39 MB) downloads by itself. Other models are in
+Settings → Dictation, and dictation can be turned off there.
 
 - **Any app.** The text goes in at the caret, like a paste, and your clipboard is put back after it.
 - **Your key.** The right `Alt` out of the box; also `F13`–`F24`, side mouse
@@ -191,7 +193,15 @@ you use for dictation.
 - `Ctrl + PrtSc` takes the screen under the cursor without the overlay. Capturing the active
   window, repeating the last region, copying text from the screen and a 3, 5 or 10 second delay
   are in the tray menu; the first three can also get their own shortcuts. For launchers and
-  scripts: `liqlip --capture [region|screen|window|repeat|text]`.
+  scripts: `liqlip --capture [region|screen|window|repeat|text|record]`.
+
+**Record the screen** (Windows)
+- `Shift + PrtSc`, or *Video* at the top of the screenshot overlay. Pick the screen, a window or an
+  area, switch the microphone and the computer's sound on or off, press *Record*.
+- 60 frames per second, MP4 (H.264), encoded by the graphics card when it can. A small bar shows the time, with pause
+  and stop; it is not in the video. The same shortcut stops the recording.
+- The video lands in the screenshot folder, on the clipboard and in the history. Drag its
+  thumbnail straight into a chat.
 
 **Annotate**
 - Tools: arrow (straight, curved or double), line, rectangle, ellipse, pen, highlighter, text
@@ -304,13 +314,14 @@ European and many Asian languages with other TinyASR models, 99 languages with W
 | `Alt + Shift + V` | Paste the next item from the paste stack |
 | `PrtSc` | Screenshot: pick a window or an area |
 | `Ctrl + PrtSc` | Screenshot of the screen under the cursor |
+| `Shift + PrtSc` | Record the screen; press again to stop (Windows) |
 
 All of them are configurable. You can also bind *Pause recording*, *Skip next copy*, *Active
 window*, *Repeat last region* and *Copy text from the screen*.
 
 > **Windows 11 and `PrtSc`.** Windows can hand the Print Screen key to its Snipping Tool, and
-> then Liqlip doesn't get it. When that happens, Settings → Screenshots and the onboarding show
-> a notice with **Open settings** and offer free shortcuts instead. To give the key back,
+> then Liqlip doesn't get it. When that happens, the onboarding takes `Ctrl + Shift + PrtSc` instead, and
+> Settings → Screenshots shows a notice with **Open settings** and free shortcuts. To give the key back,
 > turn off *Use the Print screen key to open screen capture* in Windows Settings →
 > Bluetooth & devices → Keyboard (Accessibility → Keyboard before the August 2025 update). Liqlip never changes this
 > setting for you.
@@ -431,8 +442,8 @@ Liqlip is private by default. Every protection below is on out of the box:
   them to show them.
 - **Local only.** History lives in a SQLite database in `%APPDATA%\com.liqlip.app`. Its logs
   never contain what you copy or dictate.
-- **When the network is used.** To look for an update, for dictation, which is off by default, and once
-  to count the install.
+- **When the network is used.** To look for an update, to download the small dictation model on the first launch,
+  for what you turn on in dictation, and once to count the install.
   From 1.3.1 on, Liqlip asks GitHub for the number of the latest version once a day; nothing about you
   is in the request, and you can turn it off in Settings → About. An update is downloaded only when
   you say so. Speech is recognized
@@ -443,7 +454,7 @@ Liqlip is private by default. Every protection below is on out of the box:
   voice, that text and your request are sent there too. Audio and clipboard history
   are never sent. Keys are encrypted for your Windows account (DPAPI) and are not included in
   backups.
-- **What is counted.** Installs, and nothing else. After 1.3.1, a new copy downloads one tiny file from
+- **What is counted.** Installs, and nothing else. From 1.4.0 on, a new copy downloads one tiny file from
   GitHub once, after the first setup, and the number of downloads is the number of installs. No ID and
   nothing about you is in the request, updates are not counted, and you can turn it off in the first
   setup or in Settings → Privacy.
@@ -452,13 +463,13 @@ Liqlip is private by default. Every protection below is on out of the box:
 
 ### Windows
 
-1. Download `Liqlip_1.3.1_x64-setup.exe` from
+1. Download `Liqlip_1.4.0_x64-setup.exe` from
    [Releases](https://github.com/prodbyEDDY/liqlip/releases/latest).
 2. Run it. No administrator rights are needed: it installs per user into `%LOCALAPPDATA%\Liqlip`.
    The installer isn't code-signed, so SmartScreen may warn you. Choose **More info → Run
    anyway**.
-3. Press `Alt + V`. The first launch opens a short onboarding: the clipboard, screenshots and,
-   if you want it, dictation.
+3. Press `Alt + V`. The first launch opens three short screens: the clipboard, screenshots and
+   dictation, a key to press on each.
 
 Liqlip starts with Windows; you can turn that off in Settings → General. To update, press **Check**
 in Settings → About (from version 1.2.1; an older one is updated by installing over it). From
@@ -584,8 +595,8 @@ Developer docs are in [`docs/`](docs/), written in Russian:
   than the full text, because the full-text index works on trigrams.
 - **Built-in `Shift + Insert` paste** applies only to mintty and PuTTY. For other terminals,
   set a per-app paste shortcut in Settings → Window and pasting.
-- **Screenshots are still images.** There is no scrolling capture, no video or GIF recording and
-  no cloud upload, and the mouse cursor isn't captured. An area can't span two monitors.
+- **No scrolling capture, no GIF and no cloud upload.** A screen recording can't be trimmed in Liqlip,
+  and the mouse cursor isn't in screenshots. An area can't span two monitors.
 - **Capture uses GDI.** On HDR displays and for DRM-protected video, parts of a shot may come
   out dark or black.
 

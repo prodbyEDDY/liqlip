@@ -13,6 +13,7 @@ import type {
   CopyRequest,
   DragOutcome,
   PasteOutcome,
+  RecordFileAction,
   ShotAdded,
   ShotCorner,
   UndoResult,
@@ -60,6 +61,8 @@ export interface QaoApi {
   /** a card without a record (`clip: null`): its temp file by name (INT-5) */
   shotTempCopy(name: string): Promise<void>;
   shotTempSaveAs(name: string): Promise<string | null>;
+  /** a card of a screen recording (§21) */
+  recordFile(id: number, action: RecordFileAction): Promise<DragOutcome | null>;
   shotsHudLayout(height: number): Promise<void>;
   shotsHudHide(): Promise<void>;
   settingsOpen(section: string | null): Promise<void>;
@@ -298,6 +301,21 @@ export function createQao(state: QaoState, api: QaoApi) {
     }
   }
 
+  /** The buttons of a screen recording: all of them work on its file. */
+  async function runVideo(key: string, cmd: "copy" | "open" | "reveal" | "delete", id: number): Promise<void> {
+    try {
+      await api.recordFile(id, cmd);
+      if (cmd === "copy") toast(key, "shots.toast.copied", "check");
+      if (cmd === "delete") dismiss(key);
+    } catch (e) {
+      console.error("[shots] record_file", cmd, e);
+      const code = errorCode(e);
+      if (cmd === "delete" && code === "not_found") return dismiss(key);
+      const k: TranslationKey = ({ copy: "shots.toast.copyFailed", open: "shots.toast.openFailed", reveal: "shots.toast.revealFailed", delete: "shots.toast.deleteFailed" } as const)[cmd];
+      toast(key, code === "not_found" ? "shots.toast.fileMissing" : code === "busy" ? "shots.toast.busy" : k, "warning", true);
+    }
+  }
+
   /** A button of a card. One command at a time per card; a card without a record (`clip: null`)
    *  copies or saves its temp file, or closes. */
   function act(key: string, cmd: ShotCmd): Promise<void> {
@@ -311,6 +329,12 @@ export function createQao(state: QaoState, api: QaoApi) {
       return track(api.settingsOpen("screenshot").catch((e) => console.error("[shots] settings_open", e)));
     }
     if (s.busy) return Promise.resolve();
+    if (s.video) {
+      if (cmd !== "copy" && cmd !== "open" && cmd !== "reveal" && cmd !== "delete") return Promise.resolve();
+      patch(key, { busy: cmd });
+      return track(runVideo(key, cmd, s.video.id).finally(() => patch(key, { busy: null })));
+    }
+    if (cmd === "open") return Promise.resolve();
     if (!s.clip) {
       if ((cmd !== "copy" && cmd !== "saveAs") || !s.tempPath) return Promise.resolve();
       patch(key, { busy: cmd });
@@ -323,15 +347,18 @@ export function createQao(state: QaoState, api: QaoApi) {
     return track(run(key, cmd, id).finally(() => patch(key, { busy: null })));
   }
 
+  /** There is a file or a record behind the picture. */
+  const draggable = (s: Shot | undefined): boolean => !!s && (s.clip !== null || s.video !== null);
+
   /** The full time again (a cancelled drag gives the card back its whole countdown). */
   function restart(key: string): void {
     const s = find(key);
     if (s) patch(key, { remaining: s.timeout });
   }
 
-  async function drag(key: string, id: number): Promise<void> {
+  async function drag(key: string, s: Shot): Promise<void> {
     try {
-      const out = await api.clipDragOut([id]);
+      const out = s.video ? await api.recordFile(s.video.id, "drag") : await api.clipDragOut([s.clip!.id]);
       if (out === "dropped") dismiss(key);
       else restart(key);
     } catch (e) {
@@ -352,7 +379,7 @@ export function createQao(state: QaoState, api: QaoApi) {
 
     /** Left press on a thumbnail. `true` → the caller captures the pointer. */
     press(key: string, p: PointerPoint & { button: number }): boolean {
-      if (p.button !== 0 || state.dragging !== null || !find(key)?.clip) return false;
+      if (p.button !== 0 || state.dragging !== null || !draggable(find(key))) return false;
       down = { key, pointerId: p.pointerId, x: p.x, y: p.y };
       return true;
     },
@@ -367,18 +394,18 @@ export function createQao(state: QaoState, api: QaoApi) {
       }
       if (Math.hypot(p.x - down.x, p.y - down.y) <= DRAG_PX) return false;
       down = null;
-      const id = find(key)?.clip?.id;
-      if (id === undefined) return false;
+      const s = find(key);
+      if (!s || !draggable(s)) return false;
       state.dragging = key;
-      void track(drag(key, id));
+      void track(drag(key, s));
       return true;
     },
 
-    /** Release of the press that started on this card without a drag = a click → the editor. */
+    /** Release of the press that started on this card without a drag = a click → the editor (a recording — the player). */
     release(key: string, p: PointerPoint): void {
       const click = down !== null && down.key === key && down.pointerId === p.pointerId;
       down = null;
-      if (click) void act(key, "edit");
+      if (click) void act(key, find(key)?.video ? "open" : "edit");
     },
 
     /** `pointercancel` / lost capture: forget the press — never a click. */
