@@ -100,12 +100,13 @@ Tools: ленивый `.build()` из синхронной команды/хот
 | Окно | Свойства | Кто показывает |
 |---|---|---|
 | `picker` | прозрачное, без рамки, always-on-top, skip-taskbar, не в Alt+Tab (`WS_EX_TOOLWINDOW`), `disable_drag_drop_handler`, размер по расположению + прозрачное поле `BLEED` под тень | хоткей, меню трея, наведение на край |
-| `settings` | обычное окно Windows: системный заголовок, `decorations: true`, мин. 720×520, запоминает размер/позицию (`settings.json` → `window`), **CloseRequested → hide**, а не уничтожение; при `onboardingDone == true` строится лениво на рабочем потоке при первом открытии сразу с `?section=…` (`SETTINGS_HWND` обновляется динамически) | трей (клик по иконке, «Открыть Liqlip», «Настройки…»), `Ctrl+,` в шелфе, онбординг при первом запуске |
+| `settings` | окно без системной рамки на Windows (`decorations(false).shadow(true)`: тень и скругление рисует DWM, края тянутся; кнопки окна и полоса перетаскивания — в странице), на Mac `TitleBarStyle::Overlay` с системными кнопками над сайдбаром; мин. 720×520, запоминает размер/позицию (`settings.json` → `window`), **CloseRequested → hide**, а не уничтожение; при `onboardingDone == true` строится лениво на рабочем потоке при первом открытии сразу с `?section=…` (`SETTINGS_HWND` обновляется динамически) | трей (клик по иконке, «Открыть Liqlip», «Настройки…»), `Ctrl+,` в шелфе, онбординг при первом запуске |
+| `tray` (Windows) | своё меню трея (§16.3): прозрачное, без рамки, always-on-top, skip-taskbar, 368×600 (320 + поле 24 под тень); строится при первом правом щелчке на рабочем потоке, потом прячется и показывается | правый щелчок по иконке |
 | `hud` | прозрачное, без рамки, always-on-top, skip-taskbar, **неактивируемое** (`WS_EX_NOACTIVATE`), click-through, ~320×56 | Rust: `hud::show(kind, text)` у курсора, автоскрытие 1.6 с |
 | `capture` (W5) | оверлей захвата: прозрачное, без рамки, always-on-top, skip-taskbar, focusable, `shadow(false)`, `disable_drag_drop_handler`, `WDA_EXCLUDEFROMCAPTURE`; заранее размер основного монитора | сессия скриншота (W6-A, §18.3) |
 
 У всех окон — `CloseRequested` перехвачен (Alt+F4 не уничтожает заранее созданные окна;
-в Liquid Tools это баг шелфа). Окна скриншотов `shots`, `editor`, `pin-<n>` и окно обновления `update` (§19) строятся
+в Liquid Tools это баг шелфа). Окна скриншотов `shots`, `editor`, `pin-<n>` окно обновления `update` (§19) и меню трея `tray` (§16.3) строятся
 **по требованию** (единственное исключение из правила, §18.2).
 
 **`capture` в W5** (`lib.rs::build_windows`, после `settings`): параметры выше, `inner_size` 800×600 →
@@ -121,7 +122,7 @@ Tools: ленивый `.build()` из синхронной команды/хот
 `shadow(false)`, `always_on_top`, `skip_taskbar`, `resizable(false)`, `focusable(true)`,
 `disable_drag_drop_handler`, 904×784 (760×640 + `BLEED` 72 с каждой стороны); `hud` — то же без
 drag-handler, `focusable(false)` (в tao это `WS_EX_NOACTIVATE`), 320×56, `set_ignore_cursor_events(true)`
-(click-through); `settings` — системный заголовок, 960×680, мин. 720×520, `center`, заголовок из
+(click-through); `settings` — с 2026-12-26 без системной рамки, 960×680, мин. 720×520, `center`, заголовок из
 `i18n_native` (меняется с языком), `disable_drag_drop_handler` (HTML5 DnD для сниппетов/папок). Геометрия
 `settings` сохраняется при скрытии и на выходе (`settings.window.settingsBounds`, **физические px**:
 внешняя позиция + внутренний размер) и восстанавливается, только если полоса заголовка видна на
@@ -1702,6 +1703,7 @@ export interface ImportReport { imported: number; skipped: number; folders: numb
 | `snippet:expand` | `SnippetExpand` | expand → picker (развернуть подстановки и ответить `snippet_expand`) |
 | `settings:changed` ⚑ | `Settings` | settings → все |
 | `settings:navigate` | `{ section: string }` | picker (`settings_open`) → settings |
+| `tray:open` | `{}` | tray → tray (перечитать `tray_state`, нарисовать и позвать `tray_show`) |
 | `hotkeys:captured` | `{ combo: string }` | hotkeys → settings |
 | `hud:show` | `{ kind: 'copied'\|'stack_empty'\|'paused'\|'elevated'\|'resumed'\|'skip_next'\|'countdown'\|'shot_failed'\|'text_copied'\|'text_empty'\|'text_unavailable'\|'save_failed'\|'copy_failed'\|'dictation_ready'\|'dictation_kept'\|'dictation_none'; text?: string }` (`resumed`/`skip_next` — W1-D, аддитивно; `text` — подпись чипа сочетания `{keys}`, напр. «Shift+Insert», W2-F; нет — «Ctrl+V»; W5: `countdown` — `text` = оставшиеся секунды в том же чипе, `shot_failed` / `text_copied` / `text_empty` — §18.3–18.4; INT-5: `text_unavailable` — «Текст с экрана» без языковых пакетов OCR; W8-A: `save_failed` — «Сохранить как…» из шелфа не записал файл, шелф к этому моменту спрятан; v1.2: `copy_failed` — буфер не принял снимок; `dictation_ready` — диктовка включилась после скачивания при закрытых настройках, `text` = первая клавиша запуска) | picker/paste/hotkeys/screenshot → hud |
 | `update:progress` | `UpdateProgress` | update → settings, окно `update` (1.2.1) |
@@ -2406,7 +2408,17 @@ UTF-16 (предел `szTip`, тест).
 окно приложения на последнем разделе, повторный клик выводит его вперёд, а не прячет. Шелф —
 пункт «История буфера обмена» (`clipboard`, справа сочетание `hotkeys.summon`) и «Очередь: N».
 
-**Меню** сверено со SPEC §5. «Пропустить следующее копирование» — check-пункт Tauri
+**Правая кнопка (Windows, с 2026-12-26)** открывает своё меню — окно `tray` (`tray/popup.rs`, `src/windows/tray/`).
+Порядок: `popup::open` запоминает место и шлёт `tray:open` (первый раз строит окно на рабочем потоке) → страница
+зовёт `tray_state`, рисует и зовёт `tray_show` → окно встаёт над иконкой в рабочей области её монитора, выходит вперёд,
+и только тогда страница проигрывает появление. Панель задач сверху — `up: false`, страница стоит вверх ногами. Прячет окно потеря фокуса,
+`tray_close` (Esc, щелчок мимо) и любой пункт, кроме паузы и пропуска. Пункты страницы — `items.ts`, id те же, что у
+системного меню; Rust-тест `the_page_asks_for_known_items` читает этот файл. Щелчок по недавней записи её **копирует**, а не
+вставляет: окно, где работал человек, после щелчка по панели задач уже не определить надёжно. Не построилось окно
+(`FAILED`) — вместо него навсегда до перезапуска ставится системное меню, описанное ниже. На Mac меню всегда системное:
+иконка в строке меню там так и живёт.
+
+**Системное меню** сверено со SPEC §5. «Пропустить следующее копирование» — check-пункт Tauri
 (`CheckMenuItem`, FIX-05): отмечен, пока пропуск взведён (`CaptureStatus.ignoreNext`); клик по
 отмеченному снимает пропуск (`capture::cancel_ignore_next`), по неотмеченному — взводит. muda сам
 переключает галочку при клике, `refresh` затем строит пункт из настоящего состояния; решение
@@ -2933,6 +2945,7 @@ W6-B присылает свои строки сниппетом в отчёте
 |---|---|---|
 | `capture` | **заранее в `setup()`**, скрытое (захват должен показываться мгновенно) | прозрачное, без рамки, always-on-top, skip-taskbar, focusable, `shadow(false)`, `disable_drag_drop_handler`; размер/позиция = монитор захвата (физ. px, позиция → размер → позиция, как §7.4); `SetWindowDisplayAffinity(WDA_EXCLUDEFROMCAPTURE)`; `CloseRequested` → отмена сессии + hide |
 | `shots` (QAO) | **по требованию** при первом снимке, затем живёт скрытым | прозрачное, без рамки, always-on-top, skip-taskbar, `focusable(false)` (`WS_EX_NOACTIVATE`; клики и drag-out работают без активации), показ через `show_no_activate`, `disable_drag_drop_handler`, `WDA_EXCLUDEFROMCAPTURE`; ширина 304 логических px, низ окна = низ рабочей области монитора снимка, сторона — `corner`, без отступа (поле 24 страницы — зазор); высота от числа карточек (`shots_hud_layout`), не больше рабочей области |
+| `tray` (Windows) | **по требованию** при первом правом щелчке по иконке, на рабочем потоке; затем живёт скрытым | §16.3 |
 | `editor` | **по требованию**, одно; закрытие = уничтожение (память) | обычное окно: системный заголовок, на панели задач, мин. 640×420, по умолчанию вписать картинку в 80 % рабочей области; заголовок из `i18n_native` («Имя — Liqlip»); `disable_drag_drop_handler` (W8-A) |
 | `pin-<n>` | **по требованию**, до 6; закрытие = уничтожение | прозрачное, без рамки, always-on-top, skip-taskbar, focusable, `shadow(false)`, `disable_drag_drop_handler` (W8-A); размер = картинка × `scale` в физ. px (1 = 100 %, при открытии ≤ 80 % монитора) + поле 24 логических px с каждой стороны |
 
