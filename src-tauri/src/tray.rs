@@ -412,7 +412,12 @@ fn act(app: &AppHandle, id: &str) -> Result<(), String> {
         "ignore_next" if capture::status(app).ignore_next => capture::cancel_ignore_next(app).map(|_| ()),
         "ignore_next" => capture::ignore_next(app).map(|_| ()),
         "dictation" => {
-            dictation::session::toggle(app);
+            // The window in front at the start is the one dictated into: let the menu leave first.
+            let app = app.clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(MENU_SETTLE);
+                dictation::session::toggle(&app);
+            });
             Ok(())
         }
         "dictation_last" => {
