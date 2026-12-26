@@ -16,10 +16,10 @@
 
   const s = $derived(settings.value!);
   let sheets = $state(false);
-  /** Without an Anthropic key the edit keys do nothing: said once that is known. */
+  /** Without a key of the chosen service the edit keys do nothing: said once that is known. */
   let noKey = $state(false);
   $effect(() => {
-    void dictationKeyStatus().then((k) => (noKey = !k.present)).catch(() => {});
+    void dictationKeyStatus(settings.value!.dictation.polish.provider).then((k) => (noKey = !k.present)).catch(() => {});
   });
 
   // Conflicts that exist since startup show at the field as soon as the section opens.

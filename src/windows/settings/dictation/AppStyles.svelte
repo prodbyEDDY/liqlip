@@ -1,6 +1,6 @@
 <script lang="ts">
   // Dictation → Claude: apps where the text should come out differently (a chat, a mail client, a
-  // terminal without Claude). Everything else follows the style chosen above.
+  // terminal without it). Everything else follows the style chosen above.
   import Dropdown from "$lib/components/Dropdown.svelte";
   import { t } from "$lib/i18n/index.svelte";
   import type { AppPreset, PolishPreset } from "$lib/ipc/types";

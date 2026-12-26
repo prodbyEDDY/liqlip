@@ -1,7 +1,7 @@
 // Pure logic of Settings → Dictation (no Svelte, no IPC) — covered by
 // tests/dictationSettings.test.mjs. Components turn the returned i18n keys into text.
 import type { TranslationKey } from "$lib/i18n/en";
-import type { DictationErrorCode, DictationTrigger, HotkeySettings, PolishPreset, Replacement, SttModel, SttModelState } from "$lib/ipc/types";
+import type { DictationErrorCode, DictationTrigger, HotkeySettings, PolishPreset, PolishProvider, Replacement, SttModel, SttModelState } from "$lib/ipc/types";
 import { ALL_HOTKEY_ACTIONS, type HotkeyAction } from "../logic";
 import { globalKeycap, isMac } from "$lib/platform";
 
@@ -38,12 +38,14 @@ export function modelErrorKey(error: string | null): TranslationKey {
   }
 }
 
-/** Why the key check or a Claude test failed. */
-export function claudeErrorKey(e: unknown): TranslationKey {
+/** Why the key check or a test of the clean-up failed (codes: `polish/api.rs`). */
+export function polishErrorKey(e: unknown): TranslationKey {
   const { code, detail } = splitError(e);
   if (/time_?out/.test(detail)) return "settings.dict.claude.error.timeout";
   if (/network|offline/.test(detail)) return "settings.dict.claude.error.network";
   if (code === "invalid" && /key/.test(detail)) return "settings.dict.claude.error.key";
+  if (/forbidden/.test(detail)) return "settings.dict.claude.error.forbidden";
+  if (/credits/.test(detail)) return "settings.dict.claude.error.credits";
   return "settings.dict.claude.error.other";
 }
 
@@ -236,7 +238,7 @@ export function triggerIssue(input: string, current: readonly DictationTrigger[]
   return null;
 }
 
-/** Styles of the Claude step, in the order they are offered. */
+/** Styles of the clean-up, in the order they are offered. */
 export const PRESETS: readonly PolishPreset[] = ["code", "clean", "message", "formal", "notes", "translate", "custom"];
 
 // ── replacements and vocabulary (limits mirror settings.rs::validate_dictation) ──
@@ -279,18 +281,34 @@ export function addWords(list: readonly string[], input: string): { words: strin
   return { words, added: words.length - list.length, skipped };
 }
 
-// ── Claude ───────────────────────────────────────────────────────────────────
+// ── clean-up through an AI service ───────────────────────────────────────────
+
+export interface Service {
+  /** in the list */
+  name: string;
+  /** who gets the text and issues the key */
+  company: string;
+  /** the name of `provider.rs::default_model` */
+  model: string;
+  keysUrl: string;
+  /** how its keys begin */
+  keyStart: string;
+  /** what else to know before the text goes there */
+  note: TranslationKey | null;
+}
+
+/** In the order of the list. Addresses, models and errors live in `polish/provider.rs`. */
+export const SERVICES: Record<PolishProvider, Service> = {
+  anthropic: { name: "Claude", company: "Anthropic", model: "Claude Haiku 5.5", keysUrl: "console.anthropic.com/settings/keys", keyStart: "sk-ant-", note: null },
+  openai: { name: "OpenAI", company: "OpenAI", model: "GPT-6 Luna", keysUrl: "platform.openai.com/api-keys", keyStart: "sk-", note: null },
+  gemini: { name: "Gemini", company: "Google", model: "Gemini 3.5 Flash-Lite", keysUrl: "aistudio.google.com/apikey", keyStart: "AQ", note: "settings.dict.claude.note.gemini" },
+  deepseek: { name: "DeepSeek", company: "DeepSeek", model: "DeepSeek Flash", keysUrl: "platform.deepseek.com/api_keys", keyStart: "sk-", note: "settings.dict.claude.note.deepseek" },
+  openrouter: { name: "OpenRouter", company: "OpenRouter", model: "Gemini 3.5 Flash-Lite", keysUrl: "openrouter.ai/settings/keys", keyStart: "sk-or-", note: "settings.dict.claude.note.openrouter" },
+};
 
 export const PROMPT_MAX = 4000;
-/** Something that can be a key at all; Anthropic has the last word (`dictation_key_test`). */
+/** Something that can be a key at all; the service has the last word (`dictation_key_test`). */
 export function keyLooksValid(key: string): boolean {
   const k = key.trim();
   return k.length >= 20 && !/\s/.test(k);
-}
-
-/** "claude-haiku-5-5" → "Claude Haiku 5.5"; anything unfamiliar stays as it is. */
-export function claudeModelName(id: string): string {
-  const m = id.match(/^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?$/);
-  if (!m) return id;
-  return `Claude ${m[1][0].toUpperCase()}${m[1].slice(1)} ${m[3] ? `${m[2]}.${m[3]}` : m[2]}`;
 }

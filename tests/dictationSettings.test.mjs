@@ -17,10 +17,12 @@ test("command errors: the dictation code is found in the detail or the code", ()
   assert.equal(L.dictErrorCode("no_model"), "no_model");
   assert.equal(L.dictErrorCode(new Error("busy: a dictation is running")), "failed");
   assert.equal(L.dictErrorCode(undefined), "failed");
-  assert.equal(L.claudeErrorKey("invalid: key"), "settings.dict.claude.error.key");
-  assert.equal(L.claudeErrorKey("failed: network"), "settings.dict.claude.error.network");
-  assert.equal(L.claudeErrorKey("failed: timeout"), "settings.dict.claude.error.timeout");
-  assert.equal(L.claudeErrorKey("failed: 529"), "settings.dict.claude.error.other");
+  assert.equal(L.polishErrorKey("invalid: key"), "settings.dict.claude.error.key");
+  assert.equal(L.polishErrorKey("failed: network"), "settings.dict.claude.error.network");
+  assert.equal(L.polishErrorKey("failed: timeout"), "settings.dict.claude.error.timeout");
+  assert.equal(L.polishErrorKey("failed: forbidden"), "settings.dict.claude.error.forbidden");
+  assert.equal(L.polishErrorKey("failed: credits"), "settings.dict.claude.error.credits");
+  assert.equal(L.polishErrorKey("failed: 529"), "settings.dict.claude.error.other");
   for (const e of ["disk_full", "network", "checksum", "io", "http_404", "weird", null]) assert.ok(L.en[L.modelErrorKey(e)], String(e));
   assert.equal(L.modelErrorKey("http_503"), "settings.dict.model.error.http");
 });
@@ -147,13 +149,19 @@ test("replacements and vocabulary follow the limits of settings.rs", () => {
   assert.equal(L.addWords(Array.from({ length: 1000 }, (_, i) => `w${i}`), "one, two").skipped, 2);
 });
 
-test("Claude: the key shape and the model name", () => {
+test("clean-up: the key shape", () => {
   assert.equal(L.keyLooksValid("sk-ant-api03-" + "x".repeat(30)), true);
   assert.equal(L.keyLooksValid("sk-ant"), false);
   assert.equal(L.keyLooksValid("some words copied by accident here"), false);
-  assert.equal(L.claudeModelName("claude-haiku-5-5"), "Claude Haiku 5.5");
-  assert.equal(L.claudeModelName("claude-opus-5"), "Claude Opus 5");
-  assert.equal(L.claudeModelName("my-proxy"), "my-proxy");
+});
+
+test("clean-up: the page names every service and the model that Rust uses there", async () => {
+  const rust = await readFile(new URL("../src-tauri/src/dictation/polish/provider.rs", import.meta.url), "utf8");
+  const fn = rust.slice(rust.indexOf("pub fn default_model"), rust.indexOf("pub fn base"));
+  const models = Object.fromEntries([...fn.matchAll(/PolishProvider::(\w+) => "([^"]+)"/g)].map((m) => [m[1].toLowerCase(), m[2]]));
+  assert.deepEqual(Object.keys(models), Object.keys(L.SERVICES));
+  const plain = (name) => name.toLowerCase().replace(/[^a-z0-9]/g, "");
+  for (const [id, model] of Object.entries(models)) assert.equal(plain(model.split("/").at(-1)), plain(L.SERVICES[id].model), id);
 });
 
 test("every settings.dict key built from a value exists", async () => {

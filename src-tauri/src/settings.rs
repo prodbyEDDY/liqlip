@@ -7,7 +7,7 @@
 
 use crate::model::{
     DictationDevice, DictationInsert, DictationLive, DictationOverlayPosition, DictationSettings,
-    DictationTrigger, PolishPreset, PolishSettings, TriggerMode,
+    DictationTrigger, PolishPreset, PolishProvider, PolishSettings, TriggerMode,
     AppMeta, Bounds, ClickAction, GeneralSettings, HotkeySettings, Language, MergeSeparator,
     OcrSettings, PathKind, PerKind, PickerSettings, Position, PrivacySettings, RememberSearch,
     Retention, ScreenshotSettings, Settings, SettingsError, SettingsErrorCode, SettingsResult,
@@ -113,10 +113,11 @@ impl Default for PolishSettings {
         PolishSettings {
             // Nothing happens until the user saves a key of their own.
             enabled: true,
+            provider: PolishProvider::Anthropic,
             preset: PolishPreset::Code,
             prompt: String::new(),
             translate_to: "en".into(),
-            model: "claude-haiku-5-5".into(),
+            model: String::new(),
             timeout_sec: 8,
             min_words: 4,
             apps: Vec::new(),
@@ -386,13 +387,20 @@ pub fn apply_startup(app: &AppHandle) {
 
 /// Bring a parsed file up to [`CURRENT_VERSION`]. v1 is the first version: a missing
 /// `version` means v1; a NEWER file (downgrade) is read leniently and logged. v2 (1.2.1): the
-/// `code` preset became the default of the Claude step; `clean`, the default before it, moves on.
+/// `code` preset became the default of the polish step; `clean`, the default before it, moves on.
 fn migrate(mut file: Value) -> Value {
     let version = file.get("version").and_then(Value::as_u64).unwrap_or(1);
     // One step per version.
     if version < 2 {
         if let Some(preset) = file.pointer_mut("/dictation/polish/preset").filter(|p| **p == "clean") {
             *preset = Value::from("code");
+        }
+    }
+    // Settings from before `provider` name the only model there was; now that is "", so that a
+    // later default reaches everyone.
+    if let Some(p) = file.pointer_mut("/dictation/polish").and_then(Value::as_object_mut).filter(|p| !p.contains_key("provider")) {
+        if p.get("model").is_some_and(|m| m == "claude-haiku-5-5") {
+            p.insert("model".into(), Value::from(""));
         }
     }
     // Settings from before `editTriggers`: its default key may be a dictation key already.
@@ -696,7 +704,11 @@ fn validate_dictation(prev: &DictationSettings, next: &mut DictationSettings, er
         p.translate_to = prev.polish.translate_to.clone();
         invalid(errors, "dictation.polish.translateTo");
     }
-    if bad_name(&p.model, 100) {
+    // A model belongs to its service.
+    if p.provider != prev.polish.provider && p.model == prev.polish.model {
+        p.model.clear();
+    }
+    if !p.model.is_empty() && bad_name(&p.model, 100) {
         p.model = prev.polish.model.clone();
         invalid(errors, "dictation.polish.model");
     }
@@ -1039,6 +1051,25 @@ mod tests {
         assert_eq!(s.storage.max_entries, 5000); // negative → default
         assert_eq!(s.storage.retention, Retention::Year1);
         assert_eq!(s.version, CURRENT_VERSION);
+    }
+
+    #[test]
+    fn a_model_belongs_to_its_service() {
+        let polish = |raw: &str| parse_file(raw.as_bytes()).dictation.polish;
+        // Before there was a choice: the default moves on, a model of one's own stays.
+        let old = polish(r#"{"version":2,"dictation":{"polish":{"model":"claude-haiku-5-5"}}}"#);
+        assert_eq!((old.provider, old.model.as_str()), (PolishProvider::Anthropic, ""));
+        assert_eq!(polish(r#"{"version":2,"dictation":{"polish":{"model":"claude-opus-5-6"}}}"#).model, "claude-opus-5-6");
+        let chosen = polish(r#"{"version":2,"dictation":{"polish":{"provider":"openai","model":"gpt-6.2-sol"}}}"#);
+        assert_eq!((chosen.provider, chosen.model.as_str()), (PolishProvider::Openai, "gpt-6.2-sol"));
+
+        let mut prev = DictationSettings::default();
+        prev.polish.model = "claude-opus-5-6".into();
+        let mut next = prev.clone();
+        next.polish.provider = PolishProvider::Gemini;
+        let mut errors = Vec::new();
+        validate_dictation(&prev, &mut next, &mut errors);
+        assert_eq!((next.polish.model.as_str(), errors.len()), ("", 0));
     }
 
     #[test]

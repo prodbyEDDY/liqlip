@@ -542,11 +542,11 @@ fn an_edit_never_inserts_the_spoken_request() {
         assert_eq!(r.at(100, Event::Recognized { id: 1, result: Ok(Recognized::Text { cloud: true }) }), [Effect::Polish { id: 1 }]);
         r
     };
-    // Claude is late.
+    // The model is late.
     let mut r = spoken();
     assert_eq!(r.at(edit.polish_ms, Event::Tick), [Effect::Forget { id: 1 }]);
     assert_eq!(r.m.view().error, Some(Code::EditFailed));
-    // Claude says no.
+    // The model says no.
     let mut r = spoken();
     assert_eq!(r.at(500, Event::Failed { id: 1, code: Code::BadKey }), [Effect::Forget { id: 1 }]);
     assert_eq!(r.m.view().error, Some(Code::BadKey));

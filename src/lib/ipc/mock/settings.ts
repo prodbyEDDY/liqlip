@@ -121,10 +121,11 @@ export const MOCK_DEFAULTS: Settings = {
     "vocabulary": [],
     "polish": {
       "enabled": true,
+      "provider": "anthropic",
       "preset": "code",
       "prompt": "",
       "translateTo": "en",
-      "model": "claude-haiku-5-5",
+      "model": "",
       "timeoutSec": 8,
       "minWords": 4,
       "apps": []
@@ -270,7 +271,9 @@ function validateDictation(prev: DictationSettings, next: DictationSettings, bad
     p.translateTo = prev.polish.translateTo;
     bad("dictation.polish.translateTo");
   }
-  if (badName(p.model, 100)) {
+  // A model belongs to its service.
+  if (p.provider !== prev.polish.provider && p.model === prev.polish.model) p.model = "";
+  if (p.model && badName(p.model, 100)) {
     p.model = prev.polish.model;
     bad("dictation.polish.model");
   }

@@ -1,5 +1,5 @@
-//! Anthropic Messages API over blocking reqwest. One client for the whole app keeps the TLS
-//! connection warm. Requests run on their own threads: the caller polls, so Escape and the
+//! Requests to the chosen service over blocking reqwest. One client for the whole app keeps the TLS
+//! connection warm; what the services do differently is in `provider.rs`. Requests run on their own threads: the caller polls, so Escape and the
 //! deadline never wait for the network.
 //!
 //! Neither the text, the answer nor the key is ever logged or put into an error.
@@ -10,11 +10,11 @@ use std::time::{Duration, Instant};
 
 use parking_lot::Mutex;
 use reqwest::blocking::{Client, ClientBuilder};
-use reqwest::header::HeaderValue;
-use serde_json::{json, Value};
+use serde_json::Value;
 
-const BASE_URL: &str = "https://api.anthropic.com";
-const API_VERSION: &str = "2026-10-21";
+use super::provider;
+use crate::model::PolishProvider;
+
 /// Parallel requests for one dictation.
 const LANES: usize = 8;
 const POLL: Duration = Duration::from_millis(15);
@@ -31,7 +31,7 @@ pub enum CloudError {
     Overloaded,
     Network,
     Timeout,
-    /// The request was refused by the API (400, 413).
+    /// The request was refused by the API (400, 413, 422).
     Request,
     /// 5xx.
     Server,
@@ -77,6 +77,7 @@ pub struct Part {
 pub struct Api {
     client: Client,
     base: String,
+    provider: PolishProvider,
 }
 
 fn builder() -> ClientBuilder {
@@ -88,27 +89,24 @@ fn builder() -> ClientBuilder {
         .tcp_keepalive(Duration::from_secs(30))
 }
 
-/// The shared client. Not on an async runtime thread (reqwest blocking).
-pub fn api() -> Option<&'static Api> {
-    static API: OnceLock<Option<Api>> = OnceLock::new();
-    API.get_or_init(|| {
-        let client = builder().https_only(true).build().ok()?;
-        Some(Api { client, base: BASE_URL.into() })
-    })
-    .as_ref()
+/// The service over the shared client. Not on an async runtime thread (reqwest blocking).
+pub fn api(provider: PolishProvider) -> Option<Api> {
+    static CLIENT: OnceLock<Option<Client>> = OnceLock::new();
+    let client = CLIENT.get_or_init(|| builder().https_only(true).build().ok()).clone()?;
+    Some(Api { client, base: provider::base(provider).into(), provider })
 }
 
 impl Api {
     /// Open the connection ahead of the request: no key, no text, no tokens. Repeated calls
     /// within a minute do nothing.
     pub fn prewarm(&self) {
-        static LAST: Mutex<Option<Instant>> = Mutex::new(None);
+        static LAST: Mutex<Option<(PolishProvider, Instant)>> = Mutex::new(None);
         {
             let mut last = LAST.lock();
-            if last.is_some_and(|t| t.elapsed() < Duration::from_secs(60)) {
+            if last.is_some_and(|(p, t)| p == self.provider && t.elapsed() < Duration::from_secs(60)) {
                 return;
             }
-            *last = Some(Instant::now());
+            *last = Some((self.provider, Instant::now()));
         }
         if self.connect().is_err() {
             *LAST.lock() = None;
@@ -180,10 +178,10 @@ impl Api {
 
     /// One request with at most one quick retry (429, 5xx, a broken connection).
     fn ask_one(&self, request: &Request, part: &Part, deadline: Instant, stop: &AtomicBool) -> Result<String, CloudError> {
-        let body = body(request, part);
+        let body = provider::body(self.provider, request, part);
         let left = || deadline.saturating_duration_since(Instant::now());
         let first = match self.post(&request.key, &body, left()) {
-            Ok(v) => return answer(&v),
+            Ok(v) => return provider::answer(self.provider, &v),
             Err(f) => f,
         };
         let Some(delay) = first.retry_in.filter(|d| *d + MIN_ATTEMPT < left()) else { return Err(first.error) };
@@ -194,24 +192,18 @@ impl Api {
             }
             std::thread::sleep(POLL.min(until.saturating_duration_since(Instant::now())));
         }
-        answer(&self.post(&request.key, &body, left()).map_err(|f| f.error)?)
+        provider::answer(self.provider, &self.post(&request.key, &body, left()).map_err(|f| f.error)?)
     }
 
-    /// Check the key, the credit and the model: `max_tokens: 0` processes a one-word prompt and
-    /// generates nothing.
+    /// Check the key, the credit and the model with a one-word prompt.
     pub fn check(&self, key: &str, model: &str, timeout: Duration) -> Result<(), CloudError> {
-        let body = json!({ "model": model, "max_tokens": 0, "messages": [{ "role": "user", "content": "Hi" }] });
-        self.post(key, &body, timeout).map(drop).map_err(|f| f.error)
+        self.post(key, &provider::check_body(self.provider, model), timeout).map(drop).map_err(|f| f.error)
     }
 
     fn post(&self, key: &str, body: &Value, timeout: Duration) -> Result<Value, Failure> {
-        let mut secret = HeaderValue::from_str(key).map_err(|_| Failure::last(CloudError::Key))?;
-        secret.set_sensitive(true);
-        let response = self
-            .client
-            .post(format!("{}/v1/messages", self.base))
-            .header("x-api-key", secret)
-            .header("anthropic-version", API_VERSION)
+        let request = self.client.post(format!("{}{}", self.base, provider::path(self.provider)));
+        let response = provider::auth(self.provider, request, key)
+            .map_err(Failure::last)?
             .timeout(timeout)
             .json(body)
             .send()
@@ -227,9 +219,13 @@ impl Api {
         let bytes = response.bytes().map_err(|e| Failure::transport(&e))?;
         let value: Option<Value> = serde_json::from_slice(&bytes).ok();
         if (200..300).contains(&status) {
-            return value.ok_or(Failure::last(CloudError::Answer));
+            let value = value.ok_or(Failure::last(CloudError::Answer))?;
+            return match provider::hidden_error(self.provider, &value) {
+                Some(e) => Err(Failure::answered(e, retry_after)),
+                None => Ok(value),
+            };
         }
-        Err(Failure::status(status, value.as_ref(), retry_after))
+        Err(Failure::answered(provider::error(self.provider, status, value.as_ref()), retry_after))
     }
 }
 
@@ -253,63 +249,18 @@ impl Failure {
         }
     }
 
-    /// platform.claude.com/docs/en/api/errors: by status and `error.details.error_code`,
-    /// never by the message.
-    fn status(status: u16, body: Option<&Value>, retry_after: Option<Duration>) -> Failure {
-        let code = body.and_then(|b| b.pointer("/error/details/error_code")).and_then(Value::as_str);
-        let kind = body.and_then(|b| b.pointer("/error/type")).and_then(Value::as_str);
-        let soon = Some(retry_after.unwrap_or(Duration::from_millis(400)));
-        match status {
-            _ if kind == Some("billing_error") => Failure::last(CloudError::Credits),
-            401 => Failure::last(CloudError::Key),
-            402 => Failure::last(CloudError::Credits),
-            403 => Failure::last(CloudError::Forbidden),
-            404 => Failure::last(CloudError::Model),
-            // The monthly spend cap is a 429 that no retry will lift.
-            429 if code == Some("enforced_spend_limit_reached") => Failure::last(CloudError::Credits),
-            429 => Failure { error: CloudError::RateLimited, retry_in: soon },
-            529 => Failure { error: CloudError::Overloaded, retry_in: soon },
-            500.. => Failure { error: CloudError::Server, retry_in: soon },
-            _ => Failure::last(CloudError::Request),
-        }
+    /// An error the service itself reported.
+    fn answered(error: CloudError, retry_after: Option<Duration>) -> Failure {
+        let passes = matches!(error, CloudError::RateLimited | CloudError::Overloaded | CloudError::Server);
+        Failure { error, retry_in: passes.then(|| retry_after.unwrap_or(Duration::from_millis(400))) }
     }
-}
-
-fn body(request: &Request, part: &Part) -> Value {
-    let mut body = json!({
-        "model": request.model,
-        "max_tokens": part.max_tokens,
-        // Cached when long enough (512 tokens on Haiku 5.5); a shorter prefix is ignored.
-        "system": [{ "type": "text", "text": request.system, "cache_control": { "type": "ephemeral" } }],
-        "messages": [{ "role": "user", "content": part.user }],
-    });
-    // Thinking is on by default and counts as output; `low` lets the model skip it here.
-    if supports_effort(&request.model) {
-        body["output_config"] = json!({ "effort": "low" });
-    }
-    body
-}
-
-/// These models answer `effort` with a 400.
-fn supports_effort(model: &str) -> bool {
-    !["claude-3", "claude-haiku-4", "claude-sonnet-4-5", "claude-sonnet-4-0", "claude-opus-4-0", "claude-opus-4-1"]
-        .iter()
-        .any(|p| model.starts_with(p))
-}
-
-/// The text of a finished message. Blocks are read by type: `thinking` may come first.
-fn answer(v: &Value) -> Result<String, CloudError> {
-    if !matches!(v["stop_reason"].as_str(), Some("end_turn" | "stop_sequence")) {
-        return Err(CloudError::Answer); // max_tokens, refusal, …
-    }
-    let blocks = v["content"].as_array().ok_or(CloudError::Answer)?;
-    Ok(blocks.iter().filter(|b| b["type"] == "text").filter_map(|b| b["text"].as_str()).collect())
 }
 
 /// A scripted HTTP server on 127.0.0.1 in place of the API.
 #[cfg(test)]
 pub mod mock {
     use super::*;
+    use serde_json::json;
     use std::io::{Read, Write};
     use std::net::{TcpListener, TcpStream};
     use std::sync::atomic::AtomicUsize;
@@ -328,8 +279,12 @@ pub mod mock {
         pub connections: Arc<AtomicUsize>,
     }
 
-    /// `reply(n, request)` — n counts from 0.
+    /// Anthropic. `reply(n, request)` — n counts from 0.
     pub fn serve(reply: impl Fn(usize, &str) -> Reply + Send + Sync + 'static) -> Server {
+        serve_as(PolishProvider::Anthropic, reply)
+    }
+
+    pub fn serve_as(provider: PolishProvider, reply: impl Fn(usize, &str) -> Reply + Send + Sync + 'static) -> Server {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let base = format!("http://{}", listener.local_addr().unwrap());
         let requests = Arc::new(Mutex::new(Vec::new()));
@@ -344,7 +299,7 @@ pub mod mock {
             }
         });
         let client = builder().no_proxy().build().unwrap();
-        Server { api: Api { client, base }, requests, connections }
+        Server { api: Api { client, base, provider }, requests, connections }
     }
 
     fn connection(mut s: TcpStream, seen: &Mutex<Vec<String>>, reply: &dyn Fn(usize, &str) -> Reply) {
@@ -412,6 +367,7 @@ pub mod mock {
 mod tests {
     use super::mock::*;
     use super::*;
+    use serde_json::json;
 
     const NEVER: &dyn Fn() -> bool = &|| false;
 
@@ -447,12 +403,6 @@ mod tests {
         for removed in ["temperature", "top_p", "top_k", "thinking"] {
             assert!(v.get(removed).is_none());
         }
-    }
-
-    #[test]
-    fn older_models_get_no_effort() {
-        assert!(supports_effort("claude-haiku-5-5") && supports_effort("claude-sonnet-5-6"));
-        assert!(!supports_effort("claude-haiku-4-5"));
     }
 
     #[test]

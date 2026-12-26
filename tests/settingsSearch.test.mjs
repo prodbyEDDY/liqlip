@@ -90,6 +90,7 @@ test("search: the way people ask — other endings, whole phrases, the wrong key
     ["удалить историю", "settings.storage.clearHistory"],
     ["gfgrf", "settings.section.folders"],
     ["ключ claude", "settings.dict.claude.key"],
+    ["gemini", "settings.dict.claude.provider"],
     ["поменять клавишу скриншота", "settings.shot.hotkey.shotRegion"],
     ["горячая клавиша скриншота", "settings.shot.hotkey.shotRegion"],
     ["остановить историю на час", "settings.privacy.pause"],

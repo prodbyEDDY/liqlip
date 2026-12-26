@@ -1,42 +1,51 @@
-//! The Anthropic API key: one DPAPI blob in the data folder, readable only by this Windows
+//! The API keys, one per service, so that changing the service loses none. Each is a DPAPI blob in the data folder, readable only by this Windows
 //! account on this computer; on a Mac an item of the login Keychain. The key itself never leaves this module except into the request
 //! header; the UI gets `present` + the last four characters. Backups (`import/backup.rs`) write
-//! a fixed list of files, and this one is not on it.
+//! a fixed list of files, and these are not on it.
 
 use std::path::{Path, PathBuf};
 
 use tauri::{AppHandle, Manager};
 
-use crate::model::ApiKeyStatus;
+use crate::model::{ApiKeyStatus, PolishProvider};
 #[cfg(windows)]
 use crate::fsx;
 use crate::logx;
 
-const FILE: &str = "anthropic.key";
-
-fn path(app: &AppHandle) -> Result<PathBuf, String> {
-    app.path().app_data_dir().map(|d| d.join(FILE)).map_err(|e| format!("failed: {e}"))
+/// Also the account of the Keychain item. Do not rename: people have keys saved under these names.
+fn file(provider: PolishProvider) -> &'static str {
+    match provider {
+        PolishProvider::Anthropic => "anthropic.key",
+        PolishProvider::Openai => "openai.key",
+        PolishProvider::Gemini => "gemini.key",
+        PolishProvider::Deepseek => "deepseek.key",
+        PolishProvider::Openrouter => "openrouter.key",
+    }
 }
 
-pub fn get(app: &AppHandle) -> Option<String> {
-    read(&path(app).ok()?)
+fn path(app: &AppHandle, provider: PolishProvider) -> Result<PathBuf, String> {
+    app.path().app_data_dir().map(|d| d.join(file(provider))).map_err(|e| format!("failed: {e}"))
 }
 
-pub fn status(app: &AppHandle) -> ApiKeyStatus {
-    status_of(get(app).as_deref())
+pub fn get(app: &AppHandle, provider: PolishProvider) -> Option<String> {
+    read(&path(app, provider).ok()?)
 }
 
-pub fn set(app: &AppHandle, key: &str) -> Result<ApiKeyStatus, String> {
+pub fn status(app: &AppHandle, provider: PolishProvider) -> ApiKeyStatus {
+    status_of(get(app, provider).as_deref())
+}
+
+pub fn set(app: &AppHandle, provider: PolishProvider, key: &str) -> Result<ApiKeyStatus, String> {
     let key = normalize(key)?;
-    write(&path(app)?, key)?;
+    write(&path(app, provider)?, key)?;
     Ok(status_of(Some(key)))
 }
 
-pub fn clear(app: &AppHandle) -> Result<(), String> {
-    remove(&path(app)?)
+pub fn clear(app: &AppHandle, provider: PolishProvider) -> Result<(), String> {
+    remove(&path(app, provider)?)
 }
 
-/// Soft check: the prefix is Anthropic's business. Only what cannot be a header value or is
+/// Soft check: the prefix is the service's business. Only what cannot be a header value or is
 /// clearly not a key is refused. The error never quotes the input.
 fn normalize(key: &str) -> Result<&str, String> {
     let key = key.trim();
@@ -180,7 +189,7 @@ mod tests {
     fn saved_encrypted_and_read_back() {
         let dir = std::env::temp_dir().join(format!("liqlip-key-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
-        let file = dir.join(FILE);
+        let file = dir.join(file(PolishProvider::Anthropic));
         assert_eq!(read(&file), None);
         write(&file, KEY).unwrap();
         let raw = std::fs::read(&file).unwrap();

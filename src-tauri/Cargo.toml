@@ -65,7 +65,7 @@ tinyasr = { path = "vendor/tinyasr" }
 ort = { version = "=2.0.0-rc.13", default-features = false, features = ["std", "load-dynamic", "api-24"] }
 # Microphone (WASAPI, CoreAudio).
 cpal = "0.17.3"
-# Model downloads and the optional Anthropic call (Schannel TLS).
+# Model downloads and the optional polish request (Schannel TLS).
 reqwest = { version = "0.13", default-features = false, features = ["native-tls", "blocking", "json", "system-proxy"] }
 sha2 = "0.10"
 # Sound of audio and video files (transcribe/media.rs), pure Rust. Without the readers of tags.

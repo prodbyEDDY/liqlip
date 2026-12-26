@@ -129,10 +129,11 @@
     "vocabulary": [],
     "polish": {
       "enabled": true,
+      "provider": "anthropic",
       "preset": "code",
       "prompt": "",
       "translateTo": "en",
-      "model": "claude-haiku-5-5",
+      "model": "",
       "timeoutSec": 8,
       "minWords": 4,
       "apps": []

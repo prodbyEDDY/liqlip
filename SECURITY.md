@@ -22,8 +22,8 @@ Examples of issues that matter:
 - clipboard content that should have been excluded by a privacy marker, the ignore list or the
   secret detector, but was saved;
 - clipboard content written to logs, or left on disk after a deletion;
-- the Anthropic API key or dictated text in logs, backups or error messages, or sent to any host
-  other than `api.anthropic.com`;
+- an API key or dictated text in logs, backups or error messages, or sent to any host other than
+  the one of the chosen service (listed below);
 - input sent to a window other than the confirmed paste target;
 - a way for web content in Liqlip's windows to reach the IPC layer or the file system.
 
@@ -41,15 +41,17 @@ install:
   ID, no version and nothing about you or the computer; GitHub sees the IP address. Updates are not
   counted. Turn it off in the first setup or in Settings → Privacy.
 - **Speech models** are downloaded when you ask for one. Nothing about you is sent.
-- **Clean-up with Claude** (optional, needs your own Anthropic API key) sends the recognized text of
-  a dictation, your instructions and your vocabulary to `api.anthropic.com` over HTTPS. Audio,
+- **AI cleanup** (optional, needs your own API key) sends the recognized text of a dictation, your
+  instructions and your vocabulary over HTTPS to the one service you chose: `api.anthropic.com`,
+  `api.openai.com`, `generativelanguage.googleapis.com`, `api.deepseek.com` or `openrouter.ai`. What the
+  service does with the text is up to its own terms. Audio,
   clipboard history and screenshots are never sent. Opening the connection early sends no text and
   no key.
-- **Changing the selected text by voice** uses the same key and address. Only when you hold its key, the
+- **Changing the selected text by voice** uses the same service and key. Only when you hold its key, the
   text selected at that moment, your spoken request as text and your vocabulary are sent.
 
-The API key is encrypted with Windows DPAPI for the current user (on a Mac it is in the Keychain), is never shown again in full,
-and is kept out of settings, backups and logs.
+API keys are encrypted with Windows DPAPI for the current user (on a Mac they are in the Keychain), are never shown again in full,
+and are kept out of settings, backups and logs.
 
 ## Supported versions
 

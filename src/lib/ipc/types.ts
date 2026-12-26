@@ -755,7 +755,9 @@ export type DictationLive = "off" | "preview" | "type";
 /** How the text reaches the app: clipboard paste or synthesized Unicode input. */
 export type DictationInsert = "auto" | "paste" | "type";
 export type DictationOverlayPosition = "bottom" | "top" | "hidden";
-/** What Claude does with the text (`custom` = only `prompt`). */
+/** Whose model cleans the text up; the user brings the key. */
+export type PolishProvider = "anthropic" | "openai" | "gemini" | "deepseek" | "openrouter";
+/** What the model does with the text (`custom` = only `prompt`). */
 export type PolishPreset = "code" | "clean" | "formal" | "message" | "notes" | "translate" | "custom";
 
 /** One way to start dictation; several may be bound at once. */
@@ -771,15 +773,16 @@ export interface Replacement {
   to: string;
 }
 
-/** Optional cloud post-processing through the Anthropic API (the key lives outside settings, DPAPI). */
+/** Optional cloud post-processing through an AI service (the keys live outside settings, DPAPI). */
 export interface PolishSettings {
   enabled: boolean;
+  provider: PolishProvider;
   preset: PolishPreset;
   /** extra instructions (all presets) — `""` */
   prompt: string;
   /** target language of `translate`, BCP-47 — `"en"` */
   translateTo: string;
-  /** Anthropic model id — `"claude-haiku-5-5"` */
+  /** a model id of the service; `""` = the one Liqlip uses there */
   model: string;
   /** the raw text is inserted after this — 8 */
   timeoutSec: number;
@@ -789,11 +792,11 @@ export interface PolishSettings {
   apps: AppPreset[];
 }
 
-/** What Claude does with a text dictated into one app. */
+/** What the model does with a text dictated into one app. */
 export interface AppPreset {
   /** file name, `"telegram.exe"` */
   exe: string;
-  /** `null` = without Claude */
+  /** `null` = without the service */
   preset: PolishPreset | null;
 }
 
@@ -802,7 +805,7 @@ export interface DictationSettings {
   /** false: no hooks, no microphone, no model in memory */
   enabled: boolean;
   triggers: DictationTrigger[];
-  /** keys that change the selected text by voice; they do nothing until an Anthropic key is saved */
+  /** keys that change the selected text by voice; they do nothing until a key of the chosen service is saved */
   editTriggers: DictationTrigger[];
   /** catalog id of the active model; `""` = not chosen */
   model: string;
@@ -839,7 +842,7 @@ export interface DictationSettings {
   maxMinutes: number;
   overlay: DictationOverlayPosition;
   replacements: Replacement[];
-  /** names and terms: recognizer hotwords where supported, and hints for Claude */
+  /** names and terms: recognizer hotwords where supported, and hints for the polish step */
   vocabulary: string[];
   polish: PolishSettings;
 }

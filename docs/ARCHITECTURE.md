@@ -1676,10 +1676,10 @@ export interface ImportReport { imported: number; skipped: number; folders: numb
 | `dictation_engine_load` | → `SttEngineStatus` — Load the active model now | dictation · engine (v1.2) |
 | `dictation_engine_unload` | → `()` — Free the memory | dictation · engine (v1.2) |
 | `dictation_trigger_record` | `on: boolean` → `()` — Record a key, chord or mouse button → `dictation:trigger_captured` | dictation · triggers (v1.2) |
-| `dictation_key_status` | → `ApiKeyStatus` — Is an Anthropic key saved | dictation · polish (v1.2) |
-| `dictation_key_set` | `key: string` → `ApiKeyStatus` — Save the key (DPAPI) | dictation · polish (v1.2) |
-| `dictation_key_clear` | → `()` — Delete the key | dictation · polish (v1.2) |
-| `dictation_key_test` | → `()` — Check the key with Anthropic (`invalid: key`, `failed: network`, …) | dictation · polish (v1.2) |
+| `dictation_key_status` | `provider: PolishProvider` → `ApiKeyStatus` — Is a key of this service saved | dictation · polish (v1.2) |
+| `dictation_key_set` | `provider: PolishProvider, key: string` → `ApiKeyStatus` — Save the key (DPAPI) | dictation · polish (v1.2) |
+| `dictation_key_clear` | `provider: PolishProvider` → `()` — Delete the key | dictation · polish (v1.2) |
+| `dictation_key_test` | `provider: PolishProvider` → `()` — Check the key with its service (`invalid: key`, `failed: network`, …) | dictation · polish (v1.2) |
 | `dictation_polish_test` | `text: string` → `string` — Run the polish step on a sample | dictation · polish (v1.2) |
 | `transcribe_pick` | диалог аудио и видео, выбранное встаёт в очередь | transcribe ([transcribe.md](transcribe.md)) |
 | `transcribe_drop` | macOS: на страницу бросили файлы, пути знает только система | transcribe |
