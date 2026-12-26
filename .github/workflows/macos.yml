@@ -20,7 +20,9 @@ permissions:
 
 concurrency:
   group: macos-${{ github.event_name }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  # A newer commit takes the place of an older one, on main too: a run can wait an hour for a machine. A manual
+  # run and a release finish.
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
 
 jobs:
   build:
