@@ -736,7 +736,7 @@ export const ru: Record<TranslationKey, string> = {
   "settings.import.restored": "Восстановлено: {imported}. Пропущено: {skipped}.",
 
   "settings.about.version": "Версия {version}",
-  "settings.about.local": "Всё хранится на этом компьютере. В интернет Liqlip выходит, только чтобы скачать модель для диктовки, раз в сутки узнать на GitHub, не вышло ли обновление (это можно выключить), скачать его, когда вы согласитесь, и, если вы это включите, отправить надиктованный текст в Claude.",
+  "settings.about.local": "Всё хранится на этом компьютере. В интернет Liqlip выходит, только чтобы скачать модель для диктовки, раз в сутки узнать на GitHub, не вышло ли обновление (это можно выключить), скачать его, когда вы согласитесь, и, если вы это включите, отправить надиктованный текст в Claude. Ещё новая копия один раз отмечается в счётчике установок (это можно выключить ниже).",
   "settings.about.dataDir": "Папка данных",
   "settings.about.dataDir.desc": "Здесь лежат история, картинки и настройки.",
   "settings.about.logDir": "Журнал работы",
@@ -1512,7 +1512,7 @@ export const ru: Record<TranslationKey, string> = {
   "settings.keys.link": "Сочетания клавиш",
   "settings.keys.link.taken": "Есть сочетание, которое не работает",
   "settings.about.network": "Что уходит в интернет",
-  "settings.about.network.desc": "То, что вы сами запустите или включите, и проверка обновлений раз в сутки.",
+  "settings.about.network.desc": "То, что вы сами запустите или включите, проверка обновлений раз в сутки и одна отметка в счётчике установок.",
   "settings.window.group": "Окно",
   "settings.window.order": "Порядок карточек",
   "settings.window.paste": "Вставка",
@@ -1777,4 +1777,8 @@ export const ru: Record<TranslationKey, string> = {
   "tray.resume": "Записывать снова",
   "tray.error": "Не получилось. Попробуйте ещё раз.",
   // <<< the floating settings window and the tray menu
+  "settings.privacy.count.group": "Счётчик установок",
+  "settings.privacy.count": "Учесть эту установку",
+  "settings.privacy.count.desc": "Один раз, после первой настройки, Liqlip скачивает с GitHub крошечный файл, и число скачиваний равно числу установок. Без ID и без данных о вас. Обновления не считаются.",
+  "onboarding.count": "Liqlip считает установки: одна отметка, один раз, без ID и без данных о вас.",
 };
