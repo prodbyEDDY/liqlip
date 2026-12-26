@@ -540,6 +540,11 @@ export interface HotkeysCaptured {
   combo: string;
 }
 
+/** A global shortcut was pressed and reached Liqlip: `field` = "hotkeys.summon". */
+export interface HotkeyFired {
+  field: string;
+}
+
 /** `resumed` / `skip_next` — W1-D, additive: feedback for the pause / skip hotkeys.
  *  `countdown` (text = seconds left) / `shot_failed` / `text_copied` / `text_empty` — W5, additive (§18.10). */
 export type HudKind = "copied" | "stack_empty" | "paused" | "elevated" | "resumed" | "skip_next" | "countdown" | "shot_failed" | "text_copied" | "text_empty" | "text_unavailable" | "save_failed" | "copy_failed" | "dictation_ready" | "dictation_kept" | "dictation_none" | "transcript_ready" | "record_failed";

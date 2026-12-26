@@ -125,6 +125,8 @@ pub fn run() {
             // 3. Settings, then launch-on-login reconciliation.
             app.manage(settings::SettingsStore::load(&data_dir));
             settings::apply_startup(&handle);
+            // Before the windows, hotkeys and triggers read it: a new copy has dictation on.
+            dictation::starter::choose(&handle);
             let current = settings::get(&handle);
 
             // 4. Store — managed BEFORE any window exists: webviews invoke commands as

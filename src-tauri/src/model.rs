@@ -1034,6 +1034,13 @@ pub struct HotkeysCaptured {
     pub combo: String,
 }
 
+/// A global shortcut was pressed and reached Liqlip. `field` = "hotkeys.summon".
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HotkeyFired {
+    pub field: String,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum HudKind {

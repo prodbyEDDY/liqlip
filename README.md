@@ -130,7 +130,8 @@ It all works offline, and your voice, clipboard and screenshots never leave the 
 
 ### Dictation
 
-Off by default. Turn it on in the onboarding or in Settings → Dictation and pick a model.
+On from the first launch: a small model (about 39 MB) downloads by itself. Other models are in
+Settings → Dictation, and dictation can be turned off there.
 
 - **Any app.** The text goes in at the caret, like a paste, and your clipboard is put back after it.
 - **Your key.** The right `Alt` out of the box; also `F13`–`F24`, side mouse
@@ -319,8 +320,8 @@ All of them are configurable. You can also bind *Pause recording*, *Skip next co
 window*, *Repeat last region* and *Copy text from the screen*.
 
 > **Windows 11 and `PrtSc`.** Windows can hand the Print Screen key to its Snipping Tool, and
-> then Liqlip doesn't get it. When that happens, Settings → Screenshots and the onboarding show
-> a notice with **Open settings** and offer free shortcuts instead. To give the key back,
+> then Liqlip doesn't get it. When that happens, the onboarding takes `Shift + PrtSc` instead, and
+> Settings → Screenshots shows a notice with **Open settings** and free shortcuts. To give the key back,
 > turn off *Use the Print screen key to open screen capture* in Windows Settings →
 > Bluetooth & devices → Keyboard (Accessibility → Keyboard before the August 2025 update). Liqlip never changes this
 > setting for you.
@@ -441,8 +442,8 @@ Liqlip is private by default. Every protection below is on out of the box:
   them to show them.
 - **Local only.** History lives in a SQLite database in `%APPDATA%\com.liqlip.app`. Its logs
   never contain what you copy or dictate.
-- **When the network is used.** To look for an update, for dictation, which is off by default, and once
-  to count the install.
+- **When the network is used.** To look for an update, to download the small dictation model on the first launch,
+  for what you turn on in dictation, and once to count the install.
   From 1.3.1 on, Liqlip asks GitHub for the number of the latest version once a day; nothing about you
   is in the request, and you can turn it off in Settings → About. An update is downloaded only when
   you say so. Speech is recognized
@@ -467,8 +468,8 @@ Liqlip is private by default. Every protection below is on out of the box:
 2. Run it. No administrator rights are needed: it installs per user into `%LOCALAPPDATA%\Liqlip`.
    The installer isn't code-signed, so SmartScreen may warn you. Choose **More info → Run
    anyway**.
-3. Press `Alt + V`. The first launch opens a short onboarding: the clipboard, screenshots and,
-   if you want it, dictation.
+3. Press `Alt + V`. The first launch opens three short screens: the clipboard, screenshots and
+   dictation, a key to press on each.
 
 Liqlip starts with Windows; you can turn that off in Settings → General. To update, press **Check**
 in Settings → About (from version 1.2.1; an older one is updated by installing over it). From

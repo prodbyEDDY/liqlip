@@ -11,6 +11,7 @@ pub mod overlay;
 pub mod polish;
 pub mod session;
 mod sounds;
+pub mod starter;
 pub mod triggers;
 
 use tauri::AppHandle;
@@ -19,6 +20,7 @@ use tauri::AppHandle;
 pub fn init(app: &AppHandle) {
     overlay::init(app);
     engine::init(app);
+    starter::init(app);
     session::init(app);
     triggers::init(app);
 }

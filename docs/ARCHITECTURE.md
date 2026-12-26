@@ -136,7 +136,7 @@ Alt+Tab, а tao пересчитывает `GWL_EXSTYLE` из своих фла�
 
 1. `logx::init` (файл с ротацией в `%APPDATA%\com.liqlip.app\logs\`).
 2. Плагины: `single-instance` (второй запуск → окно приложения, `picker::show_settings(app, None)`; до плагинов второй процесс отдаёт первому право на foreground — `AllowSetForegroundWindow`, сам плагин этого не делает; `--capture [mode]` → захват, §18.3), `autostart`, `dialog`, `opener`. Все окна — с одними аргументами WebView2 (§18.2, INT-5) и защитой навигации (§18.2, W7-R2).
-3. `settings::load` (+ миграция версии) → `manage`.
+3. `settings::load` (+ миграция версии) → `manage`. Новой копии `dictation::starter::choose` включает диктовку (dictation.md §4.4).
 4. `store::open` (миграции схемы, WAL) → `manage`. **До создания любого окна** (окна шлют IPC сразу).
 5. `capture::start` (listener-поток) · `paste::init` · `ocr::start` (W2) · W5:
    `manage(screenshot::ScreenshotState)` + `screenshot::init` (до окон: оверлей может спросить
@@ -1713,6 +1713,7 @@ export interface ImportReport { imported: number; skipped: number; folders: numb
 | `settings:navigate` | `{ section: string }` | picker (`settings_open`) → settings |
 | `tray:open` | `{}` | tray → tray (перечитать `tray_state`, нарисовать и позвать `tray_show`) |
 | `hotkeys:captured` | `{ combo: string }` | hotkeys → settings |
+| `hotkeys:fired` | `{ field: string }` — сочетание нажали, и оно дошло до Liqlip (`"hotkeys.summon"`) | hotkeys → settings (онбординг) |
 | `hud:show` | `{ kind: 'copied'\|'stack_empty'\|'paused'\|'elevated'\|'resumed'\|'skip_next'\|'countdown'\|'shot_failed'\|'text_copied'\|'text_empty'\|'text_unavailable'\|'save_failed'\|'copy_failed'\|'dictation_ready'\|'dictation_kept'\|'dictation_none'\|'transcript_ready'\|'record_failed'; text?: string }` (`resumed`/`skip_next` — W1-D, аддитивно; `text` — подпись чипа сочетания `{keys}`, напр. «Shift+Insert», W2-F; нет — «Ctrl+V»; W5: `countdown` — `text` = оставшиеся секунды в том же чипе, `shot_failed` / `text_copied` / `text_empty` — §18.3–18.4; INT-5: `text_unavailable` — «Текст с экрана» без языковых пакетов OCR; W8-A: `save_failed` — «Сохранить как…» из шелфа не записал файл, шелф к этому моменту спрятан; v1.2: `copy_failed` — буфер не принял снимок; `dictation_ready` — диктовка включилась после скачивания при закрытых настройках, `text` = первая клавиша запуска) | picker/paste/hotkeys/screenshot → hud |
 | `update:progress` | `UpdateProgress` | update → settings, окно `update` (1.2.1) |
 | `ocr:progress` | `{ done: number; total: number }` | ocr → settings |
@@ -3357,7 +3358,7 @@ synchronous command or event handlers»; у `build` своего раздела 
   диалог — нашего процесса, `picker::blur_guard` шелф не закрывает, а он поверх всех).
 - Настройки: раздел `screenshot` (после «Сниппетов») по SPEC §9.7; предупреждение про «Ножницы» по
   `shot_status.snippingKey`, пока какой-то слот — голая `PrtSc`; группа хоткеев «Скриншоты» (ошибки и
-  из `settings_set`, и из `shot_status.hotkeyErrors`); шаг онбординга «Скриншоты» перед «Готово».
+  из `settings_set`, и из `shot_status.hotkeyErrors`); шаг онбординга «Скриншоты» (settings.md §5).
   Папку пока не выбрать и не открыть: нет команд выбора папки и `open_path` для папки снимков —
   поле только чтения, кнопки выключены (запрос координатору в отчёте W6-F). Предпросмотр имени файла:
   `{date}` = `yyyy-MM-dd`, `{time}` = `HHmmss` (как «Ножницы» Windows; без `:`) — `files.rs` (W6-A) и

@@ -76,7 +76,7 @@ pub fn serve(spec: &LoadSpec, inbox: &Receiver<Out>, send: &dyn Fn(FromWorker), 
 }
 
 /// What the user probably speaks: the last dictations, then the keyboard, then Windows.
-fn likely() -> Vec<String> {
+pub fn likely() -> Vec<String> {
     let mut all = LAST.lock().clone();
     all.extend(keyboards());
     all.push(match i18n_native::resolve(Language::System) {

@@ -6,6 +6,7 @@ import { isTauri } from "./runtime";
 import type {
   CaptureStatus,
   ClipsChanged,
+  HotkeyFired,
   HotkeysCaptured,
   HudShow,
   ImportProgress,
@@ -47,6 +48,7 @@ export const EVENTS = {
   settingsChanged: "settings:changed",
   settingsNavigate: "settings:navigate",
   hotkeysCaptured: "hotkeys:captured",
+  hotkeysFired: "hotkeys:fired",
   hudShow: "hud:show",
   ocrProgress: "ocr:progress",
   importProgress: "import:progress",
@@ -95,6 +97,8 @@ export const onSettingsChanged = (cb: (p: Settings) => void) => on(EVENTS.settin
 export const onSettingsNavigate = (cb: (p: SettingsNavigate) => void) => on(EVENTS.settingsNavigate, cb);
 /** hotkeys → settings; `combo === ""` = recording cancelled */
 export const onHotkeysCaptured = (cb: (p: HotkeysCaptured) => void) => on(EVENTS.hotkeysCaptured, cb);
+/** hotkeys → settings: a global shortcut reached Liqlip */
+export const onHotkeyFired = (cb: (p: HotkeyFired) => void) => on(EVENTS.hotkeysFired, cb);
 /** picker/paste/hotkeys/screenshot → hud (W5 kinds: countdown · shot_failed · text_copied · text_empty) */
 export const onHudShow = (cb: (p: HudShow) => void) => on(EVENTS.hudShow, cb);
 /** ocr → settings */

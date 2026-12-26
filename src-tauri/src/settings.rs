@@ -386,6 +386,16 @@ pub fn patch_window_bounds(app: &AppHandle, bounds: Bounds) {
     *store.current.write() = next;
 }
 
+/// `setup()` step 3, before any window or subscriber exists: change the settings and save them.
+pub fn prepare(app: &AppHandle, change: impl FnOnce(&mut Settings)) {
+    let store = app.state::<SettingsStore>();
+    let mut next = get(app);
+    change(&mut next);
+    if let (_, Some(p)) = store.commit(next, |_, _, _| {}) {
+        store.announce(p, |_, _| {});
+    }
+}
+
 /// `setup()` step 3, right after `manage`: reconcile launch-on-login with the setting.
 /// (The theme is applied in step 9, once the windows exist.)
 pub fn apply_startup(app: &AppHandle) {

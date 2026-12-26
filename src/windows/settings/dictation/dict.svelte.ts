@@ -152,7 +152,11 @@ class DictationStore {
   // Commands reject with a string; the caller shows it.
   download = (id: string): Promise<void> => dictationModelDownload(id);
   pause = (id: string): Promise<void> => dictationModelPause(id);
-  cancel = (id: string): Promise<void> => dictationModelCancel(id);
+  async cancel(id: string): Promise<void> {
+    await dictationModelCancel(id);
+    // Otherwise the small model would come by itself at the next start (`dictation/starter.rs`).
+    if (id === this.activeId) settings.set("dictation.model", "");
+  }
   async remove(id: string): Promise<void> {
     await dictationModelDelete(id);
     if (id === this.activeId) settings.set("dictation.model", "");

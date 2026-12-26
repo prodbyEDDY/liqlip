@@ -1,400 +1,517 @@
 <script lang="ts">
-  // First run (SPEC §4) in the settings window: three things Liqlip does, a step each — the
-  // clipboard with its shortcut (and what is never saved, and the Liquid Tools history if there
-  // is one), screenshots, dictation. Everything already works by default: a step shows the key,
-  // lets it be tried or changed, and moves on. Dictation is one press ("Download and turn on",
-  // `dict.begin`): the download goes on after the window is hidden. "Finish" sets
-  // `general.onboardingDone` and hides the window (W2-E), so the next thing the person does is
-  // press the shortcut; "Skip" finishes from any step and leaves the settings open.
+  // First run (SPEC §4, docs/settings.md §5): three keys, a screen each, and one thing to do on it —
+  // press the key. The key is real: the shelf opens, the overlay freezes the screen, the words land
+  // in the field, and the screen says "it works" only when Liqlip itself heard the key
+  // (`first.svelte.ts`). Nothing here has to be done: dictation is on and its model downloads by
+  // itself from the first second (`dictation/starter.rs`), so there is nothing to skip.
+  // "Done" sets `general.onboardingDone` and hides the window.
+  import { tick } from "svelte";
   import Button from "$lib/components/Button.svelte";
   import Ico from "$lib/components/Ico.svelte";
+  import LiquidDisc from "$lib/components/LiquidDisc.svelte";
   import Toggle from "$lib/components/Toggle.svelte";
-  import { tick } from "svelte";
-  import { getLocale, t } from "$lib/i18n/index.svelte";
+  import { t } from "$lib/i18n/index.svelte";
+  import { errorMessage } from "$lib/ipc/errors";
   import { isTauri } from "$lib/ipc/runtime";
-  import { shotCapture } from "$lib/ipc/commands";
-  import { errorCode, errorMessage } from "$lib/ipc/errors";
-  import Advice from "../dictation/Advice.svelte";
-  import { dict, triggerLabel } from "../dictation/dict.svelte";
-  import { importer } from "../importer.svelte";
-  import { comboLabel, formatCount, importErrorKey, snippingConflict } from "../logic";
+  import { messageOf } from "$lib/overlay/view";
+  import { globalKeycap } from "$lib/platform";
+  import { dict } from "../dictation/dict.svelte";
+  import { size } from "../dictation/format";
+  import { triggerParts } from "../dictation/logic";
+  import Triggers from "../dictation/Triggers.svelte";
+  import { comboKeys, comboLabel } from "../logic";
   import { settings } from "../settings.svelte";
-  import { shotStatusStore } from "../shotStatus.svelte";
   import { toasts } from "../ui.svelte";
   import BrandMark from "../ui/BrandMark.svelte";
   import Group from "../ui/Group.svelte";
-  import MacAccess from "../ui/MacAccess.svelte";
   import HotkeyRow from "../ui/HotkeyRow.svelte";
-  import ImportProgressBar from "../ui/ImportProgressBar.svelte";
-  import Row from "../ui/Row.svelte";
-  import SnippingWarning from "../ui/SnippingWarning.svelte";
+  import MacAccess from "../ui/MacAccess.svelte";
   import WindowButtons from "../ui/WindowButtons.svelte";
+  import { first, type Step } from "./first.svelte";
+  import Keys from "./Keys.svelte";
 
   let { onFinish }: { onFinish: () => void } = $props();
 
-  const STEPS = ["clipboard", "screenshot", "dictation"] as const;
-  type Step = (typeof STEPS)[number];
-  let current = $state<Step>("clipboard");
-  const index = $derived(STEPS.indexOf(current));
+  const STEPS: readonly Step[] = ["summon", "shotRegion", "dictation"];
+  const NEEDS = { summon: ["accessibility"], shotRegion: ["screen"], dictation: ["microphone"] } as const;
+
+  let step = $state<Step>("summon");
+  const index = $derived(STEPS.indexOf(step));
+  const last = $derived(index === STEPS.length - 1);
   /** Where the last move went: 1 — on, −1 — back. */
   let dir = $state(1);
-  let foot = $state<HTMLElement>();
+  let main = $state<HTMLElement>();
+  let field = $state<HTMLTextAreaElement>();
+  let said = $state("");
+  let changing = $state(false);
 
   const s = $derived(settings.value!);
-  const summon = $derived(s.hotkeys.summon);
-  const n = (v: number) => formatCount(v, getLocale());
+  const chord = $derived(step === "dictation" ? (s.dictation.triggers[0]?.input ?? "") : s.hotkeys[step]);
+  const keys = $derived(step === "dictation" ? triggerParts(chord).map((p) => ("key" in p ? t(p.key) : p.text)) : comboKeys(chord).map(globalKeycap));
+  const works = $derived(first.works[step]);
+  const broken = $derived(first.broken[step] || !chord);
+  const moved = $derived(step === "dictation" ? "" : first.moved[step]);
 
   $effect(() => {
-    void importer.check();
-    dict.open(); // the list is there by the time the third step is
-    return shotStatusStore.watch();
+    dict.open();
+    return first.watch();
   });
-  // A shortcut held by another app shows inside its row, with free ones next to it.
-  $effect(() => settings.watchConflicts());
+  // Another key: the old answer is not about it.
+  let known = "";
+  $effect(() => {
+    const now = `${step} ${chord}`;
+    if (known.startsWith(`${step} `) && known !== now && changing) first.forget(step);
+    known = now;
+  });
+
+  // ── the model of dictation ──
+  const model = $derived(s.dictation.model);
+  const phase = $derived(dict.stateOf(model));
+  const progress = $derived(dict.progressOf(model));
+  const ready = $derived(phase === "ready");
+  const failed = $derived(phase === "error");
+  const part = $derived(progress?.size ? progress.received / progress.size : 0);
+  const percent = $derived(Math.floor(part * 100));
+  const modelLine = $derived(
+    ready
+      ? t("onboarding.model.ready")
+      : failed
+        ? t(progress?.error === "disk_full" ? "onboarding.model.disk" : "onboarding.model.offline")
+        : t("onboarding.model.coming", { done: size(progress?.received ?? 0), total: size(progress?.size ?? 0) }),
+  );
+  const retry = () => void dict.download(model).catch((e) => toasts.show({ message: errorMessage(e), icon: "warning" }));
+
+  // ── dictation on its screen ──
+  const talk = $derived(first.dictation?.phase ?? "idle");
+  const listening = $derived(talk === "starting" || talk === "listening");
+  const trouble = $derived(step === "dictation" && first.dictation?.phase === "error" ? messageOf(first.dictation) : null);
+  // The text goes to the cursor, so the cursor has to be in the field.
+  $effect(() => {
+    if (ready && step === "dictation") field?.focus({ preventScroll: true });
+  });
 
   async function go(delta: number) {
     const next = STEPS[index + delta];
     if (!next) return;
     dir = delta;
-    current = next;
-    // Enter goes on: the main button keeps the focus from step to step.
+    changing = false;
+    step = next;
     await tick();
-    foot?.querySelector<HTMLButtonElement>(".btn--primary")?.focus({ preventScroll: true });
+    // Enter goes on: the main button keeps the focus from step to step.
+    if (!field) main?.querySelector<HTMLButtonElement>(".foot .btn--primary")?.focus({ preventScroll: true });
   }
-
-  // ── screenshots ──
-  const snipping = $derived(snippingConflict(shotStatusStore.snippingKey, s.hotkeys));
-  async function tryShot() {
-    try {
-      await shotCapture("region");
-    } catch (e) {
-      toasts.show({ message: errorCode(e) === "unimplemented" ? t("onboarding.shot.unavailable") : errorMessage(e), icon: "warning" });
-    }
-  }
-
-  // ── Liquid Tools ──
-  const importError = $derived.by(() => {
-    if (!importer.runError) return null;
-    const key = importErrorKey(importer.runError);
-    return t(key && key !== "cancelled" ? key : "settings.import.lt.error");
-  });
 
   let finishing = $state(false);
-  async function finish(hide: boolean) {
-    // Read now (W8-A): `onboardingDone = true` unmounts this component at once (the window
-    // switches to the settings), and a derived of a destroyed component must not be read after
-    // the await — Svelte warns `derived_inert` (stale values).
-    const hotkey = summon;
+  async function finish() {
     finishing = true;
     settings.set("general.onboardingDone", true);
     await settings.idle();
     // Not saved → the onboarding simply shows again next time; say why now.
-    const failed = settings.message("general.onboardingDone");
-    toasts.show(
-      failed
-        ? { message: failed, icon: "warning" }
-        : { message: hotkey ? t("onboarding.done.toast", { hotkey: comboLabel(hotkey) }) : t("onboarding.done.toastNoHotkey"), icon: "check" },
-    );
+    const problem = settings.message("general.onboardingDone");
     onFinish();
-    // Saved → step out of the way: hide the window so the shortcut is the next thing to try.
-    if (hide && !failed && isTauri()) {
-      try {
-        const { getCurrentWindow } = await import("@tauri-apps/api/window");
-        await getCurrentWindow().hide();
-      } catch {
-        /* the window simply stays open */
-      }
+    if (problem) return void toasts.show({ message: problem, icon: "warning" });
+    if (!isTauri()) return;
+    try {
+      const { getCurrentWindow } = await import("@tauri-apps/api/window");
+      await getCurrentWindow().hide();
+    } catch {
+      /* the window simply stays open */
     }
   }
 </script>
 
-<main class="ob" aria-labelledby="onboarding-title">
-  <div class="ob__band" data-tauri-drag-region></div>
-  <WindowButtons />
-  <header class="ob__top" data-tauri-drag-region="deep">
-    <BrandMark size={22} />
-    <ol class="steps" aria-label={t("onboarding.label")}>
-      {#each STEPS as step, i (step)}
-        <li class="step" class:step--cur={i === index} class:step--done={i < index} aria-current={i === index ? "step" : undefined}>
-          {#if i < index}<Ico name="check" size={12} />{/if}{t(step === "clipboard" ? "settings.cluster.clipboard" : `settings.section.${step}`)}
-        </li>
-      {/each}
-    </ol>
-  </header>
+<svelte:window onkeydown={(e) => first.keydown(e, step)} onkeyup={(e) => first.keyup(e, step)} />
 
-  {#key current}
-    <section class="ob__body" style:--dir={dir}>
-      {#if current === "clipboard"}
-        <h1 class="ob__title" id="onboarding-title">{t("onboarding.clipboard.title")}</h1>
-        <p class="ob__desc">{t("onboarding.clipboard.desc")}</p>
-        <div class="ob__part ob__part--gap">
-          <Group><HotkeyRow action="summon" compact /></Group>
-          <MacAccess need={["accessibility"]} />
+<main class="ob" aria-labelledby="onboarding-title" bind:this={main}>
+  <div class="ground" aria-hidden="true"></div>
+  <header class="head" data-tauri-drag-region="deep">
+    <div class="brand">
+      <BrandMark size={20} />
+      <ol class="dots" aria-label={t("onboarding.step", { n: index + 1, of: STEPS.length })}>
+        {#each STEPS as x, i (x)}<li class:past={i < index} class:now={i === index} aria-current={i === index ? "step" : undefined}></li>{/each}
+      </ol>
+    </div>
+    {#if step !== "dictation"}
+      <div class="model" role="status">
+        {#if ready}<Ico name="check" size={16} />{:else if failed}<Ico name="warning" size={16} />{:else}<LiquidDisc size={24} poured={part} />{/if}
+        <span>{ready || failed ? modelLine : t("onboarding.model.short", { n: percent })}</span>
+      </div>
+    {/if}
+  </header>
+  <WindowButtons />
+
+  {#key step}
+    <section class="stage stage--{step} squircle" class:works style:--dir={dir}>
+      {#if step === "summon"}
+        <Keys {keys} {works} />
+        <div class="cards" aria-hidden="true">
+          <div class="card"><i></i><i></i><i class="short"></i></div>
+          <div class="card card--photo"></div>
+          <div class="card card--now"><b>Aa</b></div>
+          <div class="card card--mono">#222222</div>
+          <div class="card"><i></i><i class="short"></i></div>
         </div>
-        <ol class="how">
-          <li>{t("onboarding.clipboard.how1")}</li>
-          <li>{summon ? t("onboarding.clipboard.how2", { keys: comboLabel(summon) }) : t("onboarding.clipboard.how2.tray")}</li>
-          <li>{t("onboarding.clipboard.how3")}</li>
-        </ol>
-        <p class="ob__note"><Ico name="lock" size={14} />{t("onboarding.clipboard.private")}</p>
-        <!-- Said before it happens, on the step everyone sees (ARCHITECTURE §20). -->
-        <div class="ob__note ob__count">
+      {:else if step === "shotRegion"}
+        <div class="frame" aria-hidden="true"></div>
+        <Keys {keys} {works} on="photo" />
+      {:else}
+        <div class="pill" class:pill--wait={!ready}>
+          {#if ready}
+            <textarea bind:this={field} bind:value={said} rows="1" spellcheck="false" placeholder={t(listening ? "onboarding.dict.listening" : "onboarding.dict.field")} aria-label={t("onboarding.dict.field")}></textarea>
+          {:else}
+            <span role="status">{modelLine}</span>
+            {#if failed}<button type="button" class="again" onclick={retry}>{t("common.retry")}</button>{/if}
+          {/if}
+          <LiquidDisc size={48} voice={ready && listening} poured={ready ? 1 : part} />
+        </div>
+        <Keys {keys} {works} on="cap" />
+      {/if}
+    </section>
+
+    <div class="below" style:--dir={dir}>
+      {#if changing || broken}
+        {#if step === "dictation"}<Group><Triggers /></Group>{:else}<Group><HotkeyRow action={step} compact /></Group>{/if}
+      {/if}
+      <MacAccess need={NEEDS[step]} />
+      <div class="foot squircle">
+        <div class="say">
+          <h1 id="onboarding-title">{t(`onboarding.${step}.title`)}</h1>
+          <p aria-live="polite" class:bad={(broken && !works) || trouble}>
+            {#if trouble}{t(trouble.key)}
+            {:else if works}{t(`onboarding.${step}.works`)}
+            {:else if broken}{t("onboarding.broken")}
+            {:else if moved}{t("onboarding.moved", { usual: comboLabel(moved) })}
+            {:else if step === "dictation" && !ready}{t(failed ? "onboarding.dictation.later" : "onboarding.dictation.wait")}
+            {:else}{t(`onboarding.${step}.do`)}{/if}
+            {#if !changing && !broken}<button type="button" class="other" onclick={() => (changing = true)}>{t("onboarding.other")}</button>{/if}
+          </p>
+        </div>
+        <div class="act">
+          {#if index > 0}<Button variant="secondary" icon="arrowLeft" aria-label={t("common.back")} title={t("common.back")} onclick={() => go(-1)} />{/if}
+          <Button variant="primary" loading={finishing} onclick={() => (last ? finish() : go(1))}>{t(last ? "onboarding.finish" : "common.next")}</Button>
+        </div>
+      </div>
+      <!-- Said before it happens, on the step everyone sees (ARCHITECTURE §20). -->
+      {#if index === 0}
+        <div class="count">
           <span id="onboarding-count">{t("onboarding.count")}</span>
           <Toggle describedby="onboarding-count" checked={s.privacy.countInstall} onChange={(v) => settings.set("privacy.countInstall", v)} ariaLabel={t("settings.privacy.count")} />
         </div>
-        {#if importer.probe?.found}
-          <div class="ob__part">
-            <Group>
-              <Row
-                label={t("onboarding.import.title")}
-                desc={importer.report
-                  ? t("onboarding.import.done", { imported: n(importer.report.imported) })
-                  : t("onboarding.import.desc", { clips: n(importer.probe.clips) })}
-                error={importError}
-              >
-                {#snippet control()}
-                  {#if importer.report}
-                    <Ico name="checkCircle" size={18} />
-                  {:else}
-                    <Button variant="secondary" size="sm" loading={importer.running} onclick={() => importer.run()}>{t("onboarding.import.run")}</Button>
-                  {/if}
-                {/snippet}
-                {#if importer.running}<ImportProgressBar progress={importer.progress} />{/if}
-              </Row>
-            </Group>
-          </div>
-        {/if}
-      {:else if current === "screenshot"}
-        <h1 class="ob__title" id="onboarding-title">{t("onboarding.shot.title")}</h1>
-        <p class="ob__desc">{t("onboarding.shot.desc")}</p>
-        <div class="ob__part ob__part--gap">
-          <Group>
-            <!-- Windows gives PrtSc to the Snipping Tool: say so, and offer both ways out. -->
-            {#if snipping}<SnippingWarning />{/if}
-            <HotkeyRow action="shotRegion" compact />
-          </Group>
-          <MacAccess need={["screen"]} />
-        </div>
-        <ol class="how">
-          <li>{t("onboarding.shot.p1")}</li>
-          <li>{t("onboarding.shot.p2")}</li>
-          <li>{t("onboarding.shot.p3")}</li>
-        </ol>
-        <div class="ob__try"><Button variant="secondary" icon="camera" onclick={() => void tryShot()}>{t("onboarding.shot.try")}</Button></div>
-      {:else}
-        <h1 class="ob__title" id="onboarding-title">{t("onboarding.dict.title")}</h1>
-        <p class="ob__desc">{t("onboarding.dict.desc", { key: triggerLabel(s.dictation.triggers[0]?.input ?? "RAlt") })}</p>
-        <div class="ob__part ob__part--gap">
-          {#if s.dictation.enabled}
-            <p class="ob__note ob__note--ok"><Ico name="checkCircle" size={16} />{t("onboarding.dict.on")}</p>
-          {:else}
-            <Advice single />
-          {/if}
-          <MacAccess need={["microphone"]} />
-        </div>
-        {#if dict.starting}<p class="ob__note">{t("onboarding.dict.background")}</p>{/if}
       {/if}
-    </section>
+    </div>
   {/key}
-
-  <footer class="ob__foot" bind:this={foot}>
-    <div>
-      {#if index > 0}<Button variant="ghost" icon="arrowLeft" onclick={() => go(-1)}>{t("common.back")}</Button>{/if}
-    </div>
-    <div class="ob__foot-end">
-      {#if index === STEPS.length - 1}
-        <!-- While dictation is the offer, its own button leads; after that finishing does. -->
-        <Button variant={dict.starting || s.dictation.enabled ? "primary" : "secondary"} loading={finishing} onclick={() => finish(true)}>
-          {t(dict.starting || s.dictation.enabled ? "onboarding.finish" : "onboarding.finish.noDict")}
-        </Button>
-      {:else}
-        <Button variant="ghost" disabled={finishing} onclick={() => finish(false)}>{t("onboarding.skip")}</Button>
-        <Button variant="primary" onclick={() => go(1)}>{t("common.next")}</Button>
-      {/if}
-    </div>
-  </footer>
 </main>
 
 <style>
   .ob {
-    --ob-width: 560px;
     position: relative;
     display: flex;
     flex-direction: column;
+    gap: var(--gap-float);
     height: 100%;
+    padding: var(--gap-float);
+    overflow: hidden;
     background: var(--color-ground);
     color: var(--color-ink);
   }
-  /* The window has no system frame: the top of the page moves it. */
-  .ob__band {
+  /* The same ground as under the settings. */
+  .ground {
     position: absolute;
-    inset: 0 0 auto;
-    height: calc(var(--gap-float) * 2 + var(--h-float));
+    inset: 0;
+    background: url("../assets/wall.webp") center / cover;
+    filter: invert(1);
+    opacity: 0.15;
   }
-  /* The three names are the plan and the progress in one line. */
-  .ob__top {
+  :global([data-theme="dark"]) .ground {
+    filter: none;
+    opacity: 0.26;
+  }
+
+  /* ── the capsules at the top ── */
+  .head {
     position: relative;
     display: flex;
-    align-items: center;
-    gap: 14px;
-    width: 100%;
-    max-width: calc(var(--ob-width) + 64px);
-    margin: 0 auto;
-    padding: 28px 32px 0;
+    flex: none;
+    gap: var(--gap-float);
+    height: var(--h-float);
   }
-  .steps {
+  :global([data-os="mac"]) .head {
+    padding-left: 76px;
+  }
+  .brand,
+  .model {
     display: flex;
-    flex-wrap: wrap;
-    gap: 4px;
+    align-items: center;
+    gap: 12px;
+    padding: 0 18px;
+    border-radius: 999px;
+    background: var(--color-tile);
+    box-shadow: var(--shadow-float);
+  }
+  .dots {
+    display: flex;
+    gap: 6px;
     margin: 0;
     padding: 0;
     list-style: none;
   }
-  .step {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    height: 28px;
-    padding: 0 12px;
+  .dots li {
+    width: 8px;
+    height: 8px;
     border-radius: 999px;
-    color: var(--color-ink-3);
-    font-size: var(--text-secondary);
+    background: var(--color-selected);
+    transition:
+      width var(--dur-flow) var(--ease-out),
+      background-color var(--dur-move) ease;
+  }
+  .dots .past,
+  .dots .now {
+    background: var(--color-ink);
+  }
+  .dots .now {
+    width: 24px;
+  }
+  .model {
+    gap: 10px;
+    padding: 0 18px 0 12px;
+    background: var(--color-cap);
+    color: var(--color-on-cap);
+    font-size: var(--text-row);
     font-weight: 500;
+    font-variant-numeric: tabular-nums;
   }
-  .step--cur {
-    background: var(--color-hover);
-    color: var(--color-ink);
-    font-weight: 600;
-  }
-  .step--done {
-    color: var(--color-ink-2);
-  }
-  /* Full-width scroller (its bar sits at the window edge, not mid-window) with the step
-     centred inside; the bottom fades where content continues under the footer. */
-  .ob__body {
-    flex: 1 1 auto;
-    width: 100%;
+
+  /* ── the picture of the step ── */
+  .stage {
+    position: relative;
+    display: flex;
+    flex: 1 1 0;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 36px;
     min-height: 0;
-    padding: 32px max(32px, calc((100% - var(--ob-width)) / 2)) 24px;
-    overflow-y: auto;
-    mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent);
+    overflow: hidden;
+    border-radius: var(--r-tile);
+    background: var(--color-tile);
   }
-  /* A step is seen once: its parts arrive one after another from the side the user is going to.
-     The delays are shares of the token, so from the keyboard they are 0 too; the footer is
-     outside, nothing waits for the cascade. */
-  .ob__body > :global(*) {
+  .stage > :global(*) {
     transition:
       opacity var(--dur-modal) var(--ease-out),
       transform var(--dur-modal) var(--ease-out);
   }
-  .ob__body > :global(:nth-child(2)) {
-    transition-delay: calc(var(--dur-modal) * 0.15);
-  }
-  .ob__body > :global(:nth-child(3)) {
-    transition-delay: calc(var(--dur-modal) * 0.28);
-  }
-  .ob__body > :global(:nth-child(n + 4)) {
-    transition-delay: calc(var(--dur-modal) * 0.38);
-  }
   @starting-style {
-    .ob__body > :global(*) {
+    .stage > :global(*) {
       opacity: 0;
-      transform: translateX(calc(12px * var(--dir)));
+      transform: translateX(calc(20px * var(--dir)));
     }
   }
-  .ob__title {
+  .stage--summon {
+    padding-bottom: 92px; /* the room of the cards */
+  }
+  /* The shelf looks out from below and comes up when it is called. */
+  .cards {
+    position: absolute;
+    bottom: 0;
+    display: flex;
+    gap: 12px;
+    translate: 0 38%;
+    transition: translate var(--dur-flow) var(--ease-out);
+  }
+  .works .cards {
+    translate: 0 -28px;
+  }
+  .card {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    gap: 9px;
+    justify-content: center;
+    width: 148px;
+    height: 124px;
+    padding: 0 20px;
+    border-radius: 26px;
+    corner-shape: squircle;
+    background: var(--color-track);
+  }
+  .card i {
+    height: 7px;
+    border-radius: 999px;
+    background: var(--color-selected);
+  }
+  .card .short {
+    width: 58%;
+  }
+  .card--photo {
+    background: url("../assets/spheres.webp") center / cover;
+  }
+  .card--now {
+    align-items: center;
+    background: var(--color-ink);
+    color: var(--color-paper);
+    font-size: 40px;
+    letter-spacing: -0.03em;
+  }
+  .card--mono {
+    align-items: center;
+    font: 500 16px / 1 var(--font-mono);
+  }
+
+  .stage--shotRegion {
+    background: url("../assets/spheres-large.webp") center / cover;
+  }
+  .frame {
+    position: absolute;
+    inset: 20% 24%;
+    outline: 2px solid #ffffff;
+    box-shadow: 0 0 0 1200px rgb(0 0 0 / 0.22);
+    transition: inset var(--dur-flow) var(--ease-out);
+  }
+  .works .frame {
+    inset: 12% 14%;
+  }
+
+  .stage--dictation {
+    background: var(--color-cap);
+    color: var(--color-on-cap);
+  }
+  .pill {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    width: min(620px, calc(100% - 48px));
+    min-height: 72px;
+    padding: 12px 12px 12px 30px;
+    border-radius: 36px;
+    background: color-mix(in srgb, var(--color-on-cap) 10%, transparent);
+    font-size: 19px;
+    line-height: 1.35;
+  }
+  .pill span[role="status"] {
+    flex: 1;
+    font-variant-numeric: tabular-nums;
+  }
+  textarea {
+    flex: 1;
+    min-width: 0;
+    max-height: 4.1em;
+    padding: 0;
+    border: 0;
+    outline: none;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    field-sizing: content;
+    resize: none;
+    scrollbar-width: none;
+  }
+  textarea::placeholder {
+    color: color-mix(in srgb, var(--color-on-cap) 60%, transparent);
+  }
+  /* The caret is in the field from the start: the pill itself says where the text will be. */
+  .pill:has(textarea:focus-visible) {
+    background: color-mix(in srgb, var(--color-on-cap) 15%, transparent);
+  }
+  .again {
+    flex: none;
+    height: var(--h-md);
+    padding: 0 14px;
+    border: 0;
+    border-radius: 999px;
+    background: var(--color-on-cap);
+    color: #222222;
+    font-size: var(--text-row);
+    font-weight: 600;
+  }
+
+  /* ── the words and the button ── */
+  .below {
+    position: relative;
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    gap: var(--gap-float);
+    max-height: 60%;
+    overflow-y: auto;
+    border-radius: var(--r-tile);
+    scrollbar-width: none;
+  }
+  .below :global(.group + .group) {
+    margin-top: 0;
+  }
+  .foot {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: space-between;
+    gap: 24px;
+    padding: 22px 24px 22px 30px;
+    border-radius: var(--r-tile);
+    background: var(--color-tile);
+  }
+  h1 {
     margin: 0;
-    color: var(--color-ink);
-    font-size: var(--text-title);
+    font-size: 26px;
     font-weight: 700;
-    line-height: var(--text-title--line-height);
-    letter-spacing: -0.02em;
+    letter-spacing: -0.028em;
+    line-height: 1.15;
     text-wrap: balance;
   }
-  .ob__desc {
-    margin: 8px 0 0;
+  p {
+    margin: 6px 0 0;
     color: var(--color-ink-2);
-    font-size: var(--text-panel);
-    line-height: 1.55;
-    text-wrap: pretty;
+    font-size: 15px;
+    line-height: 1.4;
   }
-  .ob__part {
-    margin-top: 20px;
+  .bad {
+    color: var(--color-ink);
+    font-weight: 600;
   }
-  /* The permission of macOS a step needs, right under its key. */
-  .ob__part--gap :global(.group + .group) {
-    margin-top: 8px;
-  }
-  .how {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    margin: 20px 0 0;
+  .other {
+    margin-left: 6px;
     padding: 0;
-    counter-reset: how;
-    font-size: var(--text-row);
-    line-height: var(--text-row--line-height);
-    list-style: none;
-  }
-  .how li {
-    display: flex;
-    align-items: baseline;
-    gap: 10px;
-    counter-increment: how;
-  }
-  .how li::before {
-    flex: 0 0 auto;
-    width: 12px;
+    border: 0;
+    border-radius: 6px;
+    background: none;
     color: var(--color-ink-3);
-    font-variant-numeric: tabular-nums;
-    content: counter(how);
+    font: inherit;
+    font-weight: 400;
+    text-decoration: underline;
+    text-decoration-color: var(--color-selected);
+    text-underline-offset: 4px;
+    transition: var(--tr-control);
   }
-  .ob__try {
-    margin-top: 20px;
+  .other:hover {
+    color: var(--color-ink);
   }
-  .ob__note {
+  .act {
     display: flex;
-    align-items: flex-start;
+    flex: none;
     gap: 8px;
-    margin: 20px 0 0;
-    color: var(--color-ink-2);
-    font-size: var(--text-secondary);
-    line-height: var(--text-secondary--line-height);
-    text-wrap: pretty;
   }
-  .ob__note :global(.ico) {
-    margin-top: 2px;
+  .act :global(.btn) {
+    height: 48px;
+    font-size: 15px;
   }
-  .ob__count {
+  .act :global(.btn--icon) {
+    width: 48px;
+  }
+  .act :global(.btn:not(.btn--icon)) {
+    min-width: 132px;
+  }
+  .count {
+    display: flex;
+    flex: none;
     align-items: center;
     justify-content: space-between;
     gap: 16px;
-    margin-top: 12px;
+    padding: 0 24px 4px 30px;
+    color: var(--color-ink-2);
+    font-size: var(--text-secondary);
   }
-  .ob__note--ok {
-    margin: 0;
-    color: var(--color-ink);
-    font-size: var(--text-row);
-  }
-  .ob__foot {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    width: 100%;
-    max-width: calc(var(--ob-width) + 64px);
-    margin: 0 auto;
-    padding: 12px 32px 24px;
-  }
-  .ob__foot-end {
-    display: flex;
-    gap: 8px;
-  }
-  @media (max-width: 859px) {
-    .ob__top {
-      padding-top: 20px;
-    }
-    .ob__body {
-      padding-top: 24px;
+  @media (max-height: 599px) {
+    .works .cards {
+      translate: 0 24%;
     }
   }
 </style>

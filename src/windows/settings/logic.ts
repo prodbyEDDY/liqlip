@@ -259,7 +259,7 @@ const HOTKEY_SUGGESTIONS: Readonly<Record<HotkeyAction, readonly string[]>> = {
   ignoreNext: [],
   // Screenshot slots (W6-F): PrtSc variants first — a global chord on a letter would take
   // that key from every app. Free variants exclude chords another Liqlip slot uses, so when
-  // the Snipping Tool holds PrtSc the region slot is offered Shift + PrtSc etc.
+  // the Snipping Tool holds PrtSc the region slot is offered Ctrl + Shift + PrtSc etc.
   shotRegion: isMac ? ["Alt + Shift + S", "Ctrl + Alt + 4"] : ["Shift + PrtSc", "Ctrl + Shift + PrtSc", "Alt + Shift + S"],
   shotScreen: isMac ? ["Alt + Shift + F", "Ctrl + Alt + 3"] : ["Ctrl + Shift + PrtSc", "Shift + PrtSc", "Alt + Shift + F"],
   shotWindow: [],

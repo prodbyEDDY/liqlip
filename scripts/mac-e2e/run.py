@@ -17,7 +17,7 @@ EXE = APP / "Contents/MacOS/liqlip"
 ID = "com.liqlip.app"
 DATA = HOME / "Library/Application Support" / ID
 TMP = pathlib.Path("/tmp/liqlip-e2e")
-MODEL, MODEL_NAME = "tinyasr-en-ru-uk", "TinyASR Russian, English, Ukrainian"
+MODEL = "tinyasr-en-ru-uk"
 ENTER, ESC, V, RIGHT = 36, 53, 9, 124
 results = []
 
@@ -259,6 +259,10 @@ def first_run():
     wait("the window", lambda: [l for l in drv("windows", p).splitlines() if int(l.split()[4]) > 700 and l.split()[1] == "0"], 15)
     shoot("01-first-run")
     print(drv("tree", p))
+    summon()
+    drv("key", ESC)
+    wait("the window heard the shortcut", lambda: "It works." in drv("tree", p), 5)
+    shoot("01-first-run-works")
 
 
 @check
@@ -515,16 +519,16 @@ def tray():
 
 @check
 def model():
-    """The model downloads from the settings"""
+    """The model came by itself, nobody asked for it"""
     p = pid()
-    print(drv("tree", p))
+    ready = DATA / "models" / MODEL
+    wait("the model", ready.is_dir, 180, 1)
+    chosen = json.loads((DATA / "settings.json").read_text())["dictation"]
+    assert chosen["enabled"] and chosen["model"] == MODEL, chosen
     drv("press", p, "*", "Dictation")
     time.sleep(1.5)
     shoot("09-dictation")
     print(drv("tree", p))
-    drv("press", p, "AXButton", f"Download {MODEL_NAME}")
-    ready = DATA / "models" / MODEL
-    wait("the model", lambda: ready.is_dir(), 180, 1)
     return f"{sum(f.stat().st_size for f in ready.iterdir()) / 1e6:.0f} MB"
 
 

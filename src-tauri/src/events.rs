@@ -11,7 +11,7 @@
 #![allow(dead_code)] // W1-B, W1-C, W1-D, W2
 
 use crate::model::{
-    CaptureStatus, ClipsChanged, DictationLevel, DictationPartial, DictationState, HotkeysCaptured, HudShow, ImportProgress, OcrProgress,
+    CaptureStatus, ClipsChanged, DictationLevel, DictationPartial, DictationState, HotkeyFired, HotkeysCaptured, HudShow, ImportProgress, OcrProgress,
     PickerClose, PickerLayout, PickerOpen, RecordState, ResolvedTheme, Settings, SettingsNavigate, ShotAdded,
     ShotEditorPayload, ShotEnd, ShotSession, SnippetExpand, Stack,
     SttEngineStatus, SttModelProgress, Transcript, TriggerCaptured, UpdateProgress,
@@ -50,6 +50,7 @@ pub const SNIPPET_EXPAND: &str = "snippet:expand";
 pub const SETTINGS_CHANGED: &str = "settings:changed";
 pub const SETTINGS_NAVIGATE: &str = "settings:navigate";
 pub const HOTKEYS_CAPTURED: &str = "hotkeys:captured";
+pub const HOTKEYS_FIRED: &str = "hotkeys:fired";
 pub const HUD_SHOW: &str = "hud:show";
 pub const OCR_PROGRESS: &str = "ocr:progress";
 pub const IMPORT_PROGRESS: &str = "import:progress";
@@ -165,6 +166,11 @@ pub fn settings_navigate(app: &AppHandle, section: &str) {
 /// hotkeys → settings. `combo == ""` means the recording was cancelled.
 pub fn hotkeys_captured(app: &AppHandle, combo: &str) {
     to(app, SETTINGS, HOTKEYS_CAPTURED, HotkeysCaptured { combo: combo.to_string() });
+}
+
+/// hotkeys → settings: the onboarding sees that a shortcut works.
+pub fn hotkeys_fired(app: &AppHandle, field: &str) {
+    to(app, SETTINGS, HOTKEYS_FIRED, HotkeyFired { field: field.to_string() });
 }
 
 /// picker/paste → hud

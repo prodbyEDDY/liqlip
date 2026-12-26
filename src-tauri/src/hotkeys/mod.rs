@@ -164,6 +164,9 @@ fn start_dispatcher(app: &AppHandle) {
 
 /// Run a fired action (its own thread; may block).
 fn run_action(app: &AppHandle, action: HotkeyAction) {
+    if let Some((_, field)) = ACTIONS.iter().zip(combo::FIELDS).find(|(a, _)| **a == action) {
+        events::hotkeys_fired(app, field);
+    }
     match action {
         HotkeyAction::Summon => picker::summon(app),
         // Blocking (≤ ~1.6 s) — this is the action's own thread. On the hotkey path
