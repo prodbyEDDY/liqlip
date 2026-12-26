@@ -23,6 +23,12 @@ export default {
     lead: "That is the whole TinyASR model. In Russian it makes no more mistakes than a model 17 times its size, and an ordinary processor is enough.",
     more: "How we measured",
   },
+  film: {
+    name: "Dictation in Liqlip",
+    alt: "A 20-second film: the Liqlip dictation capsule floats on water at sunset, the voice sends waves across it, and words appear in the capsule",
+    sound: "With sound",
+    mute: "Without sound",
+  },
   clip: {
     h2: "Everything you copied",
     lead: "<kbd data-mac='⌥'>Alt</kbd> <kbd>V</kbd> opens your clipboard history. Start typing and it's found.",
