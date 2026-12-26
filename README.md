@@ -427,15 +427,19 @@ Liqlip is private by default. Every protection below is on out of the box:
   them to show them.
 - **Local only.** History lives in a SQLite database in `%APPDATA%\com.liqlip.app`. Its logs
   never contain what you copy or dictate.
-- **When the network is used.** To look for an update and for dictation, which is off by default.
+- **When the network is used.** To look for an update, for dictation, which is off by default, and once
+  to count the install.
   From 1.3.1 on, Liqlip asks GitHub for the number of the latest version once a day; nothing about you
   is in the request, and you can turn it off in Settings → About. An update is downloaded only when
-  you say so. Speech is recognized
-  on your PC; downloading a speech model fetches its files. If you save your own Anthropic API key
+  you say so. Speech is recognized on your PC; downloading a speech model fetches its files. If you save your own Anthropic API key
   for clean-up with Claude (it can be turned off), the **text** of a dictation, your clean-up
   instructions and your vocabulary are sent to `api.anthropic.com`. Audio and clipboard history
   are never sent. The key is encrypted for your Windows account (DPAPI) and is not included in
   backups.
+- **What is counted.** Installs, and nothing else. After 1.3.1, a new copy downloads one tiny file from
+  GitHub once, after the first setup, and the number of downloads is the number of installs. No ID and
+  nothing about you is in the request, updates are not counted, and you can turn it off in the first
+  setup or in Settings → Privacy.
 
 ## Install
 

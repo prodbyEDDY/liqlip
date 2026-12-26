@@ -262,6 +262,8 @@ export interface PrivacySettings {
   respectMarkers: boolean;
   ignoredApps: string[];
   secretPatterns: boolean;
+  /** count this copy once among the installs (no ID, nothing about the user) */
+  countInstall: boolean;
 }
 
 export interface StackSettings {
