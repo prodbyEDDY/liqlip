@@ -7,6 +7,12 @@
       "permissions": ["core:window:allow-start-dragging"]
     },
     {
+      "identifier": "recorder-bar",
+      "description": "The bar of a screen recording (ARCHITECTURE §20) is moved by dragging it.",
+      "windows": ["recorder"],
+      "permissions": ["core:window:allow-start-dragging"]
+    },
+    {
       "identifier": "screenshot-editor",
       "description": "The editor window (W5, ARCHITECTURE §18.9) shows its own close dialog: onCloseRequested destroys the window when the handler does not prevent it.",
       "windows": ["editor"],

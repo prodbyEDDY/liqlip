@@ -65,6 +65,7 @@ impl Default for Settings {
                 shot_text: String::new(),
                 dictation_last: default_dictation_last(),
                 paste_plain: String::new(),
+                shot_record: default_shot_record(),
             },
             storage: StorageSettings {
                 retention: Retention::Month1,
@@ -103,6 +104,8 @@ impl Default for ScreenshotSettings {
             after_capture: ShotAfterCapture::Overlay,
             corner: ShotCorner::Left,
             timeout: 10,
+            record_mic: false,
+            record_sound: true,
         }
     }
 }
@@ -173,6 +176,12 @@ pub(crate) fn default_shot_region() -> String {
 /// `hotkeys.shotScreen` default (W5) — also the `serde(default)` of the field in `model.rs`.
 pub(crate) fn default_shot_screen() -> String {
     if cfg!(target_os = "macos") { "Alt + Shift + 3" } else { "Ctrl + PrtSc" }.into()
+}
+
+/// `hotkeys.shotRecord` default (§20) — also the `serde(default)` of the field in `model.rs`.
+/// Nothing on a Mac: there is no recording there yet.
+pub(crate) fn default_shot_record() -> String {
+    if cfg!(target_os = "macos") { "" } else { "Shift + PrtSc" }.into()
 }
 
 /// `hotkeys.dictationLast` default — also the `serde(default)` of the field in `model.rs`.
@@ -536,6 +545,7 @@ pub(crate) fn validate(prev: &Settings, mut next: Settings) -> (Settings, Vec<Se
         ("hotkeys.shotText", &mut next.hotkeys.shot_text, &prev.hotkeys.shot_text),
         ("hotkeys.dictationLast", &mut next.hotkeys.dictation_last, &prev.hotkeys.dictation_last),
         ("hotkeys.pastePlain", &mut next.hotkeys.paste_plain, &prev.hotkeys.paste_plain),
+        ("hotkeys.shotRecord", &mut next.hotkeys.shot_record, &prev.hotkeys.shot_record),
     ] {
         *value = value.trim().to_string();
         // "" = not set. Parsing the chord itself is the hotkey engine's job (W1-D).
@@ -709,6 +719,7 @@ pub(crate) fn revert_hotkey(next: &mut HotkeySettings, prev: &HotkeySettings, fi
         "hotkeys.shotText" => next.shot_text = prev.shot_text.clone(),
         "hotkeys.dictationLast" => next.dictation_last = prev.dictation_last.clone(),
         "hotkeys.pastePlain" => next.paste_plain = prev.paste_plain.clone(),
+        "hotkeys.shotRecord" => next.shot_record = prev.shot_record.clone(),
         _ => {}
     }
 }
@@ -751,18 +762,33 @@ pub async fn settings_set(app: AppHandle, settings: Settings) -> Result<Settings
     // Lock released (W3): subscribers and the theme may wait for the main thread, which may
     // itself be waiting for the settings write lock — never both at once.
     if let Some(p) = pending {
-        store.announce(p, |prev, next| {
-            for s in store.subscribers() {
-                s(prev, next);
-            }
-            events::settings_changed(&app, next);
-            if next.general.theme != prev.general.theme {
-                theme::apply(&app, next.general.theme);
-                theme::emit_changed(&app, next.general.theme);
-            }
-        });
+        publish(&app, &store, p);
     }
     Ok(result)
+}
+
+fn publish(app: &AppHandle, store: &SettingsStore, p: Pending) {
+    store.announce(p, |prev, next| {
+        for s in store.subscribers() {
+            s(prev, next);
+        }
+        events::settings_changed(app, next);
+        if next.general.theme != prev.general.theme {
+            theme::apply(app, next.general.theme);
+            theme::emit_changed(app, next.general.theme);
+        }
+    });
+}
+
+/// The two switches of the recording panel keep their last position (§20.2).
+pub(crate) fn remember_record(app: &AppHandle, mic: bool, sound: bool) {
+    let store = app.state::<SettingsStore>();
+    let mut next = get(app);
+    next.screenshot.record_mic = mic;
+    next.screenshot.record_sound = sound;
+    if let Some(p) = store.commit(next, |_, _, _| {}).1 {
+        publish(app, &store, p);
+    }
 }
 
 fn data_dir(app: &AppHandle) -> Result<PathBuf, String> {
@@ -928,6 +954,7 @@ mod tests {
         assert_eq!(s.hotkeys.pause_toggle, "Alt + Shift + P");
         assert_eq!((s.hotkeys.shot_region.clone(), s.hotkeys.shot_screen.clone()), (default_shot_region(), default_shot_screen()));
         assert_eq!((s.hotkeys.shot_window.as_str(), s.hotkeys.shot_repeat.as_str(), s.hotkeys.shot_text.as_str()), ("", "", ""));
+        assert_eq!(s.hotkeys.shot_record, default_shot_record());
         assert_eq!(s.storage.retention, Retention::Year1);
         assert!(!s.storage.types.code && !s.storage.types.image, "the user's type toggles stay");
         assert!(s.storage.types.text && s.storage.types.file);

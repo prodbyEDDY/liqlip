@@ -154,6 +154,9 @@ struct TrayState {
     lang: Lang,
     summon: String,
     dictation_last: String,
+    shot_record: String,
+    /// A screen recording runs (§20): the item stops it.
+    recording_screen: bool,
     /// `hotkeys.shot*` in `SHOTS` order (the right-aligned chord hints).
     shot_keys: [String; 5],
     paused: bool,
@@ -177,6 +180,8 @@ impl TrayState {
             shot_keys,
             summon: s.hotkeys.summon,
             dictation_last: s.hotkeys.dictation_last,
+            shot_record: s.hotkeys.shot_record,
+            recording_screen: crate::record::is_active(),
             paused: status.paused_until.is_some(),
             paused_until: status.paused_until,
             skip_next: status.ignore_next,
@@ -280,6 +285,8 @@ fn build_menu(app: &AppHandle, st: &TrayState) -> tauri::Result<Menu<tauri::Wry>
         .collect::<tauri::Result<Vec<_>>>()?;
     let delay_refs: Vec<&dyn IsMenuItem<tauri::Wry>> = delay_items.iter().map(|i| i as _).collect();
     let delay = Submenu::with_items(app, st.t(Key::TrayShotDelay), true, &delay_refs)?;
+    let record_key = if st.recording_screen { Key::TrayRecordStop } else { Key::TrayRecord };
+    let record = chord_item(app, "shot:record", st.t(record_key), &st.shot_record)?;
     let sep_shots = PredefinedMenuItem::separator(app)?;
 
     let pause_or_resume: Box<dyn IsMenuItem<tauri::Wry>> = if st.paused {
@@ -333,6 +340,9 @@ fn build_menu(app: &AppHandle, st: &TrayState) -> tauri::Result<Menu<tauri::Wry>
         items.push(item);
     }
     items.extend([&delay as &dyn IsMenuItem<tauri::Wry>, &shot_items[4]]);
+    if crate::record::SUPPORTED {
+        items.push(&record);
+    }
     if let Some((item, last, sep)) = &dictation {
         items.extend([sep as &dyn IsMenuItem<tauri::Wry>, item, last]);
     }
@@ -370,6 +380,10 @@ fn on_menu_event(app: &AppHandle, event: MenuEvent) {
         }
         "open" | "settings" => {
             picker::show_settings(app, None);
+            Ok(())
+        }
+        "shot:record" => {
+            start_shot(app, ShotMode::Record, None);
             Ok(())
         }
         "quit" => {

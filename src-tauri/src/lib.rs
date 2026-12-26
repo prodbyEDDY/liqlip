@@ -24,6 +24,7 @@ mod ocr;
 mod paste;
 mod permissions;
 mod picker;
+mod record;
 mod screenshot;
 mod settings;
 mod store;
@@ -289,6 +290,12 @@ pub fn run() {
             screenshot::shots_pending,
             screenshot::shot_status,
             screenshot::open_windows_settings,
+            // screen recording (§20)
+            record::record_start,
+            record::record_state,
+            record::record_pause,
+            record::record_stop,
+            record::record_file,
             // dictation (v1.2)
             dictation::session::dictation_state,
             dictation::session::dictation_toggle,
@@ -337,6 +344,7 @@ pub fn run() {
             picker::show_settings(app, None);
         }
         if let RunEvent::Exit = event {
+            record::stop_blocking();
             // W1-B: RemoveClipboardFormatListener + stop the capture threads.
             capture::stop();
             dictation::stop(app);

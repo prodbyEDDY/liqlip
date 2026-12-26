@@ -440,7 +440,7 @@ mod tests {
             without_drop += dropless;
         }
         // picker, hud, settings, capture (lib.rs), dictation (v1.2) + shots, editor, pin-<n>, update (on demand).
-        assert_eq!((builders, without_drop), (9, 8));
+        assert_eq!((builders, without_drop), (10, 9));
         // wry's default, kept verbatim (it is replaced by any explicit string); no autoplay switch
         // since the shutter moved to Rust (W8-A).
         assert_eq!(BROWSER_ARGS, "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection");

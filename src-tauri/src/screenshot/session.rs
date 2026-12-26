@@ -238,6 +238,10 @@ fn on_main<T: Send + 'static>(app: &AppHandle, f: impl FnOnce(&AppHandle) -> T +
 /// `shot_capture { mode, delay? }` (also the hotkeys, the tray, `liqlip --capture`): returns at
 /// once; the capture runs on its own thread. Ignored while a capture is prepared or open.
 pub(crate) fn capture(app: &AppHandle, mode: ShotMode, delay: Option<u32>) -> Result<(), String> {
+    // The same key starts and stops a recording (§20).
+    if mode == ShotMode::Record && crate::record::stop(app) {
+        return Ok(());
+    }
     let delay = delay.unwrap_or(0);
     if delay > DELAY_MAX {
         return Err(format!("invalid: delay {delay} s (at most {DELAY_MAX})"));
@@ -430,6 +434,10 @@ fn trigger(app: &AppHandle, mode: ShotMode, token: u64) -> Result<(), String> {
         }
         ShotMode::Region => overlay(app, token, ShotSessionMode::Region, monitors, at_cursor, cursor, ctx),
         ShotMode::Text => overlay(app, token, ShotSessionMode::Text, monitors, at_cursor, cursor, ctx),
+        ShotMode::Record => {
+            let mode = if crate::record::SUPPORTED { ShotSessionMode::Record } else { ShotSessionMode::Region };
+            overlay(app, token, mode, monitors, at_cursor, cursor, ctx)
+        }
     }
 }
 
@@ -807,6 +815,7 @@ pub(crate) fn capture_arg(args: &[String]) -> Option<ShotMode> {
         "window" => Some(ShotMode::Window),
         "repeat" => Some(ShotMode::Repeat),
         "text" => Some(ShotMode::Text),
+        "record" => Some(ShotMode::Record),
         _ => None,
     };
     let i = args.iter().position(|a| a == "--capture" || a.starts_with("--capture="))?;
@@ -993,7 +1002,7 @@ mod tests {
     fn active(monitors: Vec<Monitor>) -> Active {
         let frames = monitors.iter().map(|m| Arc::new(Frame::new(m.width as u32, m.height as u32).unwrap())).collect();
         let mut trees = vec![None; monitors.len()];
-        trees[0] = Some(vec![WinRect { x: 1, y: 2, w: 30, h: 40, children: vec![] }]);
+        trees[0] = Some(vec![WinRect { x: 1, y: 2, w: 30, h: 40, children: vec![], id: 0 }]);
         Active {
             id: 0,
             mode: ShotSessionMode::Region,
@@ -1207,5 +1216,6 @@ mod tests {
         assert_eq!(a(&["liqlip.exe", "--capture", "--minimized"]), Some(ShotMode::Region));
         assert_eq!(a(&["liqlip.exe", "--capture", "video"]), None);
         assert_eq!(a(&["liqlip.exe", "--capture=repeat"]), Some(ShotMode::Repeat));
+        assert_eq!(a(&["liqlip.exe", "--capture=record"]), Some(ShotMode::Record));
     }
 }

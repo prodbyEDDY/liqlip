@@ -293,7 +293,7 @@ fn finish(app: &AppHandle, ctx: &Context, monitor: &Monitor, shot: Developed<'_>
             Some(_) => None,
             None => files::write_temp(&png).map_err(|e| logx::warn("screenshot", &format!("temp file: {e}"))).ok(),
         };
-        let payload = ShotAdded { clip: clip.clone(), saved_path: saved_path.clone(), temp_path, monitor: monitor.id.clone(), error };
+        let payload = ShotAdded { clip: clip.clone(), saved_path: saved_path.clone(), temp_path, monitor: monitor.id.clone(), error, video: None };
         qao::show_added(app, payload);
     }
     Ok(ShotCommitResult { clip_id: clip.map(|c| c.id), saved_path, text: None })
