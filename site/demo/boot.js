@@ -9,6 +9,8 @@ try {
 } catch {
   // Blocked storage: the defaults are the same.
 }
+// The recording is on Windows only, whatever the visitor has.
+if (location.pathname.endsWith("record.html")) Object.defineProperty(navigator, "userAgent", { get: () => "Windows NT 10.0" });
 const media = window.matchMedia.bind(window);
 window.matchMedia = (query) => media(query.includes("prefers-color-scheme") ? "not all" : query);
 HTMLElement.prototype.focus = () => {};

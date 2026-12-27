@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- The desktop of the screenshot demo, photographed by media.mjs. ?lang=en|ru &wall=<image> -->
+<!-- The desktops of the demos, photographed by media.mjs. ?lang=en|ru &wall=<image>; &scene=record: the one of the screen recording. -->
 <meta charset="utf-8">
 <style>
   @font-face { font-family: Inter; src: url(/node_modules/@fontsource-variable/inter/files/inter-latin-opsz-normal.woff2); font-weight: 100 900; unicode-range: U+0000-00FF, U+2000-206F, U+20AC, U+2190-2193; }
@@ -25,6 +25,10 @@
   .chat { left: 880px; top: 250px; width: 350px; height: 440px; }
   .chat p { width: fit-content; max-width: 250px; margin-top: 10px; padding: 9px 14px; border-radius: 18px; background: #f0f0ef; font-size: 15px; }
   .chat .me { margin-left: auto; background: #222; color: #fff; }
+  .balls { left: 70px; top: 96px; width: 740px; height: 540px; }
+  .record .chat { left: 850px; top: 96px; width: 370px; height: 470px; }
+  .small .balls { left: 30px; top: 92px; width: 640px; height: 460px; }
+  .record.small .chat { left: 298px; top: 580px; width: 372px; height: 400px; }
   .small .stats { left: 40px; top: 150px; width: 620px; height: 470px; }
   .small .notes { left: 20px; top: 670px; width: 300px; }
   .small .chat { left: 330px; top: 740px; height: 240px; }
@@ -33,15 +37,18 @@
 <script>
   const q = new URLSearchParams(location.search);
   const T = {
-    en: { stats: "Steps", big: "64,210", sub: "steps this week", days: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"], notes: "Notes", plan: "Weekend", lines: ["Repair the bike", "Call grandma", "Buy hiking boots", "Sleep in"], chat: "Kate", said: ["Where did you walk that much?", "Look at Thursday"] },
-    ru: { stats: "Шаги", big: "64 210", sub: "шагов за неделю", days: ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"], notes: "Заметки", plan: "Выходные", lines: ["Починить велосипед", "Позвонить бабушке", "Купить ботинки для похода", "Выспаться"], chat: "Катя", said: ["Где ты столько ходишь?", "Посмотри на четверг"] },
+    en: { stats: "Steps", big: "64,210", sub: "steps this week", days: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"], notes: "Notes", plan: "Weekend", lines: ["Repair the bike", "Call grandma", "Buy hiking boots", "Sleep in"], chat: "Kate", said: ["Where did you walk that much?", "Look at Thursday"], balls: "Marbles", asked: ["Did you finish the game?", "Almost. Here, look"] },
+    ru: { stats: "Шаги", big: "64 210", sub: "шагов за неделю", days: ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"], notes: "Заметки", plan: "Выходные", lines: ["Починить велосипед", "Позвонить бабушке", "Купить ботинки для похода", "Выспаться"], chat: "Катя", said: ["Где ты столько ходишь?", "Посмотри на четверг"], balls: "Шарики", asked: ["Доделал игру?", "Почти. Вот, смотри"] },
   }[q.get("lang")];
   document.body.style.backgroundImage = `url(${q.get("wall")})`;
   document.body.classList.toggle("small", innerWidth < 1000);
   const bar = (name) => `<header>${name}<svg width="92" height="12" viewBox="0 0 92 12" fill="none" stroke="#6a6a6a"><path d="M1 6h10M41 1.5h9v9h-9zM81 1l10 10M91 1 81 11"/></svg></header>`;
   const win = (cls, name, body) => `<div class="win ${cls}">${bar(name)}<main>${body}</main></div>`;
-  document.body.insertAdjacentHTML("beforeend",
+  const chat = (said) => win("chat", T.chat, said.map((s, i) => `<p class="${i ? "me" : ""}">${s}</p>`).join(""));
+  const record = q.get("scene") === "record";
+  document.body.classList.toggle("record", record);
+  document.body.insertAdjacentHTML("beforeend", record ? chat(T.asked) + win("balls", T.balls, "") :
     win("notes", T.notes, `<h2>${T.plan}</h2>${T.lines.map((l) => `<p>${l}</p>`).join("")}`) +
-    win("chat", T.chat, T.said.map((s, i) => `<p class="${i ? "me" : ""}">${s}</p>`).join("")) +
+    chat(T.said) +
     win("stats", T.stats, `<h1>${T.big}</h1><p>${T.sub}</p><div class="chart">${[38, 46, 52, 96, 71, 40, 33].map((h, i) => `<div class="${i === 3 ? "top" : ""}"><i style="--h:${h}"></i>${T.days[i]}</div>`).join("")}</div>`));
 </script>

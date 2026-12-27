@@ -131,21 +131,17 @@ if (face && !still)
 
 // ── Dictation ───────────────────────────────────────────────────────────────
 
-const chat = document.querySelector<HTMLElement>("[data-chat]");
-if (chat && !still) {
-  const parts = Object.fromEntries([...document.querySelectorAll<HTMLElement>("[data-part]")].map((el) => [el.dataset.part, el])) as unknown as Parts;
+/** The capsule inside `root` and what it does. Nothing goes on while `root` is out of sight. */
+function speaker(root: HTMLElement, keys: string) {
+  const parts = Object.fromEntries([...root.querySelectorAll<HTMLElement>("[data-part]")].map((el) => [el.dataset.part, el])) as unknown as Parts;
   const stage = new Stage(parts, false);
-  const lines = chat.querySelector<HTMLElement>(".lines")!;
-  const typed = chat.querySelector<HTMLElement>("[data-typed]")!;
-  const script = [...lines.children] as HTMLElement[];
   let session = 0;
   let seen = true;
   let resume: (() => void) | undefined;
-  watch(chat, (yes) => {
+  watch(root, (yes) => {
     seen = yes;
     if (yes) resume?.();
   });
-  /** Nothing goes on while the chat is out of sight. */
   const wait = async (ms: number) => {
     await pause(ms);
     if (!seen) await new Promise<void>((r) => (resume = r));
@@ -153,11 +149,12 @@ if (chat && !still) {
 
   const send = (phase: DictationPhase, done = false) =>
     stage.setState({ phase, session, error: null, target: null, triggerMode: "auto", startedAt: null, notice: null, done } satisfies DictationState, () => 0);
+  send("idle");
 
-  /** One phrase, from the press of the key to the text at the cursor. */
-  const dictate = async (phrase: string) => {
+  /** One phrase, from the press of the key until `insert` puts the text in; `polishing` ms for the AI service. */
+  const dictate = async (phrase: string, insert: () => void, polishing = 0) => {
     session += 1;
-    press("dictation", true);
+    press(keys, true);
     send("starting");
     await wait(120);
     send("listening");
@@ -177,15 +174,27 @@ if (chat && !still) {
     await wait(350);
     clearInterval(talk);
     voice = 0;
-    press("dictation", false);
+    press(keys, false);
     send("transcribing");
     await wait(420);
+    if (polishing) {
+      send("polishing");
+      await wait(polishing);
+    }
     send("inserting");
     await wait(120);
-    typed.textContent = phrase;
+    insert();
     send("idle", true);
   };
+  return { dictate, wait };
+}
 
+const chat = document.querySelector<HTMLElement>("[data-chat]");
+if (chat && !still) {
+  const { dictate, wait } = speaker(chat, "dictation");
+  const lines = chat.querySelector<HTMLElement>(".lines")!;
+  const typed = chat.querySelector<HTMLElement>("[data-typed]")!;
+  const script = [...lines.children] as HTMLElement[];
   const say = (line: HTMLElement) => {
     line.classList.add("new");
     lines.append(line);
@@ -193,14 +202,13 @@ if (chat && !still) {
 
   void (async () => {
     await document.fonts.ready;
-    send("idle");
     // The conversation goes round: what comes next has left the top before it is said again.
     for (;;) {
       for (const [i, line] of script.entries()) {
         for (const next of [line, script[(i + 1) % script.length], script[(i + 2) % script.length]]) next.remove();
         await wait(300);
         if (line.classList.contains("me")) {
-          await dictate(line.textContent!);
+          await dictate(line.textContent!, () => (typed.textContent = line.textContent));
           await wait(1100);
           typed.textContent = "";
         }
@@ -211,8 +219,41 @@ if (chat && !still) {
   })();
 }
 
+// ── Selected text, changed by voice ─────────────────────────────────────────
+// Without the script the texts and the requests stand one under another; here every request turns its
+// text into the next one, in the same place.
+
+const edit = document.querySelector<HTMLElement>("[data-edit]");
+if (edit && !still) {
+  const { dictate, wait } = speaker(edit.querySelector<HTMLElement>(".paper")!, "edit");
+  const texts = [...edit.querySelectorAll<HTMLElement>(".texts p")];
+  const requests = [...edit.querySelectorAll("q")].map((q) => q.textContent!);
+  for (const text of texts) {
+    const line = text.firstElementChild!;
+    line.innerHTML = line.textContent!.replace(/\S+/g, "<i>$&</i>");
+    line.querySelectorAll("i").forEach((word, i) => word.style.setProperty("--i", `${i}`));
+  }
+  const show = (n: number) => texts.forEach((text, i) => (text.className = i === n ? "on" : ""));
+  edit.classList.add("live");
+  show(0);
+  void (async () => {
+    await document.fonts.ready;
+    for (;;) {
+      for (const [i, request] of requests.entries()) {
+        await wait(1300);
+        texts[i].classList.add("selected");
+        await wait(1100);
+        await dictate(request, () => show(i + 1), 1300);
+        await wait(1600);
+      }
+      await wait(1400);
+      show(0);
+    }
+  })();
+}
+
 // ── The app's windows ───────────────────────────────────────────────────────
-// Frames with the real clipboard shelf and the real screenshot overlay (demo/), at their own size and
+// Frames with the real clipboard shelf, screenshot overlay and screen recording (demo/), at their own size and
 // scaled to the picture they replace. They load when they are near and stand still out of sight.
 
 const lang = document.documentElement.lang;

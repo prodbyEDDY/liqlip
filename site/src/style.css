@@ -620,6 +620,9 @@ main {
   .capsule {
     zoom: 1.15;
   }
+  .paper .capsule {
+    zoom: 1.4;
+  }
 }
 
 /* The small shelf: the chosen cell walks as the arrows would lead it. */
@@ -877,6 +880,65 @@ main {
 }
 .film .stage {
   border-radius: var(--r);
+}
+
+/* ── Selected text, changed by voice ── */
+.paper {
+  position: relative;
+  padding: clamp(28px, 4vw, 72px) calc(var(--in) - var(--pad)) clamp(116px, 9vw, 168px);
+  border-radius: calc(var(--r) - var(--pad));
+  corner-shape: squircle;
+  background: var(--ground);
+}
+.texts {
+  display: grid;
+  gap: 20px;
+  font-size: clamp(26px, 3.5vw, 62px);
+  font-weight: 550;
+  letter-spacing: -0.035em;
+  line-height: 1.21; /* the height of the letters: the selected lines meet without a seam */
+}
+.texts q {
+  color: var(--soft);
+  font-size: 0.6em;
+  quotes: none;
+}
+.texts i {
+  font-style: normal;
+}
+.live .texts > p {
+  grid-area: 1 / 1;
+  visibility: hidden;
+}
+.live .texts > .on {
+  visibility: visible;
+}
+.live q {
+  display: none;
+}
+/* The selection runs along the lines as behind a mouse. */
+.texts span {
+  background: linear-gradient(var(--mute) 0 0) 0 0 / 0% 100% no-repeat;
+}
+.texts .selected span {
+  background-size: 100% 100%;
+  transition: background-size 0.75s cubic-bezier(0.45, 0, 0.3, 1);
+}
+.live .on i {
+  animation: word 0.4s calc(var(--i) * 18ms) var(--out) both;
+}
+@keyframes word {
+  from {
+    opacity: 0;
+    filter: blur(6px);
+  }
+}
+.nojs .paper,
+.edit:not(.live) .paper {
+  padding-bottom: clamp(28px, 4vw, 72px);
+}
+.edit:not(.live) .capsule {
+  display: none;
 }
 
 /* ── Privacy ── */
@@ -1363,6 +1425,9 @@ details p {
   }
   .capsule {
     zoom: 0.86;
+  }
+  .paper .capsule {
+    zoom: 0.8;
   }
   .stage {
     aspect-ratio: 25 / 36;
