@@ -137,7 +137,7 @@ Settings → Dictation, and dictation can be turned off there.
 - **Your key.** The right `Alt` out of the box; also `F13`–`F24`, side mouse
   buttons or a chord. Hold it and talk, or tap once to start and once more to stop. `Esc` cancels.
 - **Live text.** Streaming models show the words while you speak, in a small overlay that never
-  takes the focus and never catches a click.
+  takes the focus and lets clicks through.
 - **More than 80 models**, downloaded from the app: GigaAM and Parakeet, Whisper, SenseVoice,
   small streaming ones, and TinyASR, a tiny Russian and English model built in. Liqlip suggests one
   for your language and PC.
@@ -146,13 +146,15 @@ Settings → Dictation, and dictation can be turned off there.
   Save a sample file, let an AI chat fill it with your terms, and import the list.
 - **AI cleanup, if you want it**, with your own key for Claude, OpenAI, Gemini, DeepSeek or OpenRouter:
   tidies the text up. The default mode is made for developers and restores product names and terms.
+- **Nowhere to type?** The capsule grows upwards and shows the text with a **Copy** button.
 - **Nothing is lost.** Cancelled a dictation or clicked away? `Alt + Shift + Z` brings the last one back.
   What you dictate is also kept in the same history.
 - **Say "press enter"** at the end, and the message is sent.
 - **A style for each app:** AI cleanup can write one way in mail and another in a chat.
 - **Change text by voice.** Select text in any app, hold the right `Ctrl` and say what to do with it:
-  "shorter and more polite", "translate into English". The answer replaces the selection. It uses the
-  same service and key.
+  "shorter and more polite", "translate into English". The new text replaces the selection at once, or is
+  shown first with a **Replace** button. Ask "what does this mean?" and the answer opens above the capsule.
+  It uses the same service and key.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/media/dictation-dark.png">
@@ -463,7 +465,7 @@ Liqlip is private by default. Every protection below is on out of the box:
 
 ### Windows
 
-1. Download `Liqlip_1.4.0_x64-setup.exe` from
+1. Download `Liqlip_1.5.0_x64-setup.exe` from
    [Releases](https://github.com/prodbyEDDY/liqlip/releases/latest).
 2. Run it. No administrator rights are needed: it installs per user into `%LOCALAPPDATA%\Liqlip`.
    The installer isn't code-signed, so SmartScreen may warn you. Choose **More info → Run
