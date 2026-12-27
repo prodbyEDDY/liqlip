@@ -470,13 +470,26 @@ mod native {
         }
     }
 
+    /// Children that got WS_EX_TRANSPARENT from us.
+    static OURS: parking_lot::Mutex<Vec<isize>> = parking_lot::Mutex::new(Vec::new());
+
+    /// `false` takes back only what `true` has added: Chromium's "Intermediate D3D Window" is
+    /// transparent for the mouse by itself, and without that style the page is not drawn at all.
     pub fn children_pass_clicks(h: isize, on: bool) {
         let mut children: Vec<isize> = Vec::new();
         // SAFETY: the callback only pushes into `children`, which outlives the enumeration.
         unsafe {
             let _ = EnumChildWindows(Some(hwnd(h)), Some(collect), LPARAM(&mut children as *mut _ as isize));
         }
-        children.retain(|&c| if on { missing_child_style(c) } else { is_transparent(c) });
+        let mut ours = OURS.lock();
+        if on {
+            children.retain(|&c| missing_child_style(c));
+            ours.extend(children.iter().filter(|&&c| !is_transparent(c)));
+        } else {
+            let added = std::mem::take(&mut *ours);
+            children.retain(|c| added.contains(c));
+        }
+        drop(ours);
         if !children.is_empty() {
             // Writing a style of another process's window waits for that process: never on the
             // main thread. It happens when WebView2 creates its windows and around a card.
