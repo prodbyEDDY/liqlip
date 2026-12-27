@@ -98,27 +98,6 @@ mod imp {
         text.GetSelection().and_then(|s| s.GetElement(0)).is_ok_and(takes_text) || text.DocumentRange().is_ok_and(takes_text)
     }
 
-    #[cfg(test)]
-    pub fn describe() -> String {
-        unsafe {
-            let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
-            let Ok(uia) = CoCreateInstance::<_, IUIAutomation2>(&CUIAutomation8, None, CLSCTX_INPROC_SERVER) else { return "no uia".into() };
-            let Ok(e) = uia.GetFocusedElement() else { return "no focus".into() };
-            let ro = |r: windows::core::Result<IUIAutomationTextRange>| {
-                r.map(|r| (r.GetText(40).map(|t| t.to_string()), r.GetAttributeValue(UIA_IsReadOnlyAttributeId).map(|v| bool::try_from(&v))))
-            };
-            let t = e.GetCurrentPatternAs::<IUIAutomationTextPattern>(UIA_TextPatternId);
-            format!(
-                "{:?} name={:?} class={:?} sel={:?} doc={:?}",
-                e.CurrentControlType(),
-                e.CurrentName().map(|n| n.to_string()),
-                e.CurrentClassName().map(|n| n.to_string()),
-                t.clone().map(|t| ro(t.GetSelection().and_then(|s| s.GetElement(0)))),
-                t.map(|t| ro(t.DocumentRange())),
-            )
-        }
-    }
-
     /// `read_only` — the Value pattern's word, `None` without the pattern.
     pub(super) fn judge(kind: UIA_CONTROLTYPE_ID, read_only: Option<bool>) -> Field {
         #[allow(non_upper_case_globals)] // constants of the SDK
@@ -240,7 +219,6 @@ mod tests {
             let first = ask();
             std::thread::sleep(Duration::from_secs(1));
             let (field, none) = (ask(), nowhere());
-            println!("   {}", imp::describe());
             println!("{name}: first {first:?}, then {field:?}, nowhere {none}");
             if none != nowhere_wanted || (!nowhere_wanted && first == Field::No) {
                 wrong.push(name);
