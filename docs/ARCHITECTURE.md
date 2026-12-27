@@ -1668,6 +1668,10 @@ export interface ImportReport { imported: number; skipped: number; folders: numb
 | `dictation_toggle` | → `()` — Start / stop, as a toggle trigger does | dictation · session (v1.2) |
 | `dictation_cancel` | → `()` — Drop the current dictation | dictation · session (v1.2) |
 | `dictation_repeat_last` | → `()` — Insert the last dictated text again, or bring back a cancelled dictation (dictation.md §3.8) | dictation · session (v1.2) |
+| `dictation_card_copy` | → `()` — Copy the text of the open card and close it (dictation.md §3.10) | dictation · session |
+| `dictation_card_replace` | → `()` — Put the text of the open card over the selection it was made from and close it; `failed: insert_failed` — the selection is gone, the card stays | dictation · session |
+| `dictation_card_close` | → `()` — Close the card without copying | dictation · session |
+| `dictation_card_shown` | `height: number` → `()` — The card is laid out: it takes the mouse where it is drawn | dictation · overlay |
 | `dictation_try_start` | → `()` — "Try it": record without inserting | dictation · session (v1.2) |
 | `dictation_try_stop` | → `DictationResult` — Finish "try it" and return the text | dictation · session (v1.2) |
 | `dictation_mics` | → `MicInfo[]` — Input devices | dictation · audio (v1.2) |

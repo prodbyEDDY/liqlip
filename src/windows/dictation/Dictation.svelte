@@ -1,35 +1,49 @@
 <script lang="ts">
   // Dictation overlay (docs/dictation.md §6): the parts and the events. All motion is
-  // `$lib/overlay/stage.ts`. The window never takes a click or the focus; Rust shows and hides it
+  // `$lib/overlay/stage.ts`. The window never takes the focus, and a click only on an open card (the
+  // text had nowhere to go, docs/dictation.md §3.10); Rust shows and hides it
   // (`dictation/overlay.rs`). Between dictations nothing runs here: no loop, no timer.
   // In a browser (mock) the scenario buttons are `DevStage.svelte`.
   import { flushSync, onMount, type Component } from "svelte";
   import { isBrowserShortcut } from "$lib/browserKeys";
   import Ico from "$lib/components/Ico.svelte";
   import { t } from "$lib/i18n/index.svelte";
-  import { dictationState, settingsGet } from "$lib/ipc/commands";
+  import { scrollFade } from "$lib/scrollFade";
+  import { dictationCardClose, dictationCardCopy, dictationCardReplace, dictationCardShown, dictationState, settingsGet } from "$lib/ipc/commands";
   import { onDictationLevel, onDictationPartial, onDictationState, onSettingsChanged } from "$lib/ipc/events";
   import { isTauri } from "$lib/ipc/runtime";
-  import type { DictationState, Settings } from "$lib/ipc/types";
+  import type { DictationCard, DictationState, Settings } from "$lib/ipc/types";
   import { prefersReducedMotion } from "$lib/motion";
-  import { Stage, type Parts } from "$lib/overlay/stage";
+  import { BODY, Stage, type CardParts, type Parts } from "$lib/overlay/stage";
   import { messageOf, type Message } from "$lib/overlay/view";
 
   const el = $state({} as Parts);
+  const cardEl = $state({} as CardParts);
   /** Kept through the fade-out. */
   let message = $state<Message | null>(null);
+  let card = $state<DictationCard | null>(null);
+  let copyFailed = $state(false);
+  /** The selection is gone: only copying is left. */
+  let replaceFailed = $state(false);
+  let busy = $state(false);
+  const canReplace = $derived(!!card?.canReplace && !replaceFailed);
   let top = $state(false);
   let Dev = $state<Component | null>(null);
 
   onMount(() => {
-    const stage = new Stage({ ...el }, prefersReducedMotion());
+    const stage = new Stage({ ...el, card: { ...cardEl } }, prefersReducedMotion());
     let seen = false;
     const show = (s: DictationState) => {
       seen = true;
       stage.setState(s, () => {
-        message = messageOf(s);
+        if (s.card) [card, copyFailed, replaceFailed] = [s.card, false, false];
+        else message = messageOf(s);
         flushSync();
-        return el.message.offsetWidth;
+        if (!s.card) return el.message.offsetWidth;
+        cardEl.words.scrollTop = 0;
+        const height = cardEl.words.offsetHeight;
+        void dictationCardShown(BODY.height + height).catch(() => {});
+        return height;
       });
     };
     const place = (s: Settings) => {
@@ -53,6 +67,20 @@
       for (const p of off) void p.then((f) => f());
     };
   });
+
+  /** Both close the card, with the check mark. */
+  async function take(how: "copy" | "replace"): Promise<void> {
+    if (busy) return;
+    busy = true;
+    try {
+      await (how === "copy" ? dictationCardCopy() : dictationCardReplace());
+    } catch {
+      if (how === "copy") copyFailed = true;
+      else replaceFailed = true;
+    } finally {
+      busy = false;
+    }
+  }
 
   /** The overlay is never focused; should it ever get a key, no browser feature runs. */
   function onKeydown(e: KeyboardEvent): void {
@@ -91,6 +119,21 @@
     </div>
   </div>
 
+  <div class="sheet" bind:this={cardEl.sheet}>
+    <div class="words" dir="auto" use:scrollFade bind:this={cardEl.words}>{card?.text ?? ""}</div>
+  </div>
+  <div class="row" bind:this={cardEl.row}>
+    <span class="caption" role="status">{card ? t(replaceFailed ? "dictation.card.replaceFailed" : `dictation.card.${card.kind}`) : ""}</span>
+    <button class="close" aria-label={t("dictation.card.close")} onclick={() => void dictationCardClose()}><Ico name="x" size={16} /></button>
+    {#if canReplace}
+      <button class="second" disabled={busy} onclick={() => take("copy")}>{t(copyFailed ? "dictation.card.copyFailed" : "dictation.card.copy")}</button>
+    {/if}
+    <button class="main" disabled={busy} bind:this={cardEl.main} onclick={() => take(canReplace ? "replace" : "copy")}>
+      <Ico name={canReplace ? "check" : "copy"} size={16} />
+      {t(canReplace ? "dictation.card.replace" : copyFailed ? "dictation.card.copyFailed" : "dictation.card.copy")}
+    </button>
+  </div>
+
   <div class="check" bind:this={el.check}>
     <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
       <path d="M2 8.6 6.1 12.7 14 3.6" pathLength="1" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" bind:this={el.tick} />
@@ -105,8 +148,8 @@
     overflow: hidden;
     user-select: none;
   }
-  /* The window (overlay.rs SIZE 480 × 96) is flush with the work area: a 24 px gap, the 44 px
-     capsule, the rest is room for the shadow and the light. The capsule is a dark object in both
+  /* The window (overlay.rs SIZE 480 × 400) is flush with the work area: a 24 px gap, the 44 px
+     capsule, the rest is room for the shadow, the light and the card the capsule grows into. The capsule is a dark object in both
      themes, like the cap of Liquid Tools: it is read over any window. */
   .group {
     --body: var(--color-ink);
@@ -140,7 +183,7 @@
   /* Two halves of one pill, each seen up to the centre: apart = narrow, together = full. */
   .half {
     position: absolute;
-    top: -28px;
+    top: calc(68px - 100vh);
     bottom: -28px;
     width: 240px;
     overflow: hidden;
@@ -151,15 +194,24 @@
   .half--right {
     left: 200px;
   }
+  .group--top .half {
+    top: -28px;
+    bottom: calc(68px - 100vh);
+  }
+  /* The radius of the capsule is the radius of the card: growing, it only gets longer. */
   .pill {
     position: absolute;
-    top: 28px;
+    bottom: 28px;
     width: 400px;
     height: 44px;
-    border-radius: 999px;
+    border-radius: 22px;
     background: var(--body);
     box-shadow: var(--lift);
     will-change: transform;
+  }
+  .group--top .pill {
+    top: 28px;
+    bottom: auto;
   }
   .half--left .pill {
     left: 40px;
@@ -278,6 +330,109 @@
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+  .sheet {
+    position: absolute;
+    left: 0;
+    bottom: 44px;
+    width: 400px;
+    height: 0;
+    overflow: hidden;
+  }
+  .group--top .sheet {
+    top: 44px;
+    bottom: auto;
+  }
+  /* Hangs on the edge that moves. */
+  .words {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    box-sizing: border-box;
+    max-height: min(300px, 100vh - 92px);
+    padding: 16px 18px 6px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: rgb(255 255 255 / 0.24) transparent;
+    font-size: var(--text-panel);
+    font-weight: 450;
+    line-height: 1.5;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    color: color-mix(in srgb, var(--color-white) 92%, var(--body));
+  }
+  .group--top .words {
+    top: auto;
+    bottom: 0;
+    padding: 6px 18px 16px;
+  }
+  .row {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 0 8px 0 18px;
+  }
+  .caption {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: var(--text-secondary);
+    color: color-mix(in srgb, var(--color-white) 60%, var(--body));
+  }
+  .row button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    height: 28px;
+    border: 0;
+    border-radius: 999px;
+    font: inherit;
+    font-size: var(--text-row);
+    font-weight: 500;
+    white-space: nowrap;
+    transition: var(--tr-control);
+  }
+  .row button:focus-visible {
+    outline: 2px solid var(--color-white);
+    outline-offset: 2px;
+  }
+  .row button:active {
+    transform: scale(0.97);
+  }
+  .row button:disabled {
+    opacity: 0.6;
+  }
+  .second {
+    padding: 0 12px;
+    background: rgb(255 255 255 / 0.13);
+    color: var(--color-white);
+  }
+  .second:hover {
+    background: rgb(255 255 255 / 0.2);
+  }
+  .main {
+    padding: 0 12px 0 10px;
+    background: var(--color-white);
+    color: var(--body);
+  }
+  .main:hover {
+    background: color-mix(in srgb, var(--color-white) 88%, var(--body));
+  }
+  .close {
+    width: 28px;
+    background: transparent;
+    color: color-mix(in srgb, var(--color-white) 60%, var(--body));
+  }
+  .close:hover {
+    background: rgb(255 255 255 / 0.13);
+    color: var(--color-white);
   }
   .check {
     position: absolute;

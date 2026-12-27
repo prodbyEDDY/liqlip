@@ -1,6 +1,7 @@
 //! The dictation overlay window (label `dictation`): the capsule with the liquid and the live text
-//! (docs/dictation.md §6). Pre-created hidden, never activated, never takes a click, physically
-//! hidden (SW_HIDE) whenever no dictation runs.
+//! (docs/dictation.md §6). Pre-created hidden, never activated, physically hidden (SW_HIDE)
+//! whenever no dictation runs. It takes a click only on an open card, and only where the card is
+//! drawn ([`card_shown`]).
 //!
 //! [`Life`] is the only truth about "should it be on screen": `show` / `hide` change it, and every
 //! native change goes through [`reconcile`] on the main thread, which applies the CURRENT wish —
@@ -10,17 +11,21 @@
 
 
 use crate::model::{DictationOverlayPosition, DictationPhase, DictationState};
+use crate::screenshot::qao::clickthrough::{self, Hit};
 use crate::screenshot::windows as w;
 use crate::{events, logx, settings};
 use parking_lot::{Condvar, Mutex};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Listener, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent};
 use w::PxRect;
 
 /// Logical size: the 400 × 44 px capsule 24 px from the edge; the rest is room for its shadow, the
-/// light that runs around it and the overshoot of its springs.
-const SIZE: (f64, f64) = (480.0, 96.0);
+/// light that runs around it, the overshoot of its springs and the card it opens into. The window
+/// never changes its size on screen: what is empty is click-through and costs nothing.
+const SIZE: (f64, f64) = (480.0, 400.0);
+/// From the edge of the screen and from the sides of the window to the card (`Dictation.svelte`).
+const CARD: (f64, f64, f64) = (24.0, 40.0, 400.0);
 /// The check mark and its exit (`DONE_MS` in src/lib/overlay/view.ts) and a little more.
 const EXIT_DONE: Duration = Duration::from_millis(1600);
 /// The page's exit animation (`EXIT_MS` in src/lib/overlay/view.ts) and a little more.
@@ -77,6 +82,10 @@ static LIFE: Mutex<Option<Life>> = Mutex::new(None);
 static CHANGED: Condvar = Condvar::new();
 static LISTENING: AtomicBool = AtomicBool::new(false);
 static BUILDING: AtomicBool = AtomicBool::new(false);
+/// Counts cards: the watcher of an old one leaves when a new one opens.
+static CARDS: AtomicU32 = AtomicU32::new(0);
+/// The mouse is over the card: the window takes it.
+static TAKES_MOUSE: AtomicBool = AtomicBool::new(false);
 
 fn with_life<R>(f: impl FnOnce(&mut Life, Instant) -> R) -> R {
     let now = Instant::now();
@@ -162,6 +171,8 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
         .skip_taskbar(true)
         .resizable(false)
         .focusable(false)
+        // macOS: the first click on the card presses its button.
+        .accept_first_mouse(true)
         // Built while the user is in another window: WebView2 must not take the focus on creation.
         .focused(false)
         .visible(false)
@@ -176,7 +187,7 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
     // tao keeps these two styles in its own flags, so whatever it rewrites later has them.
     win.set_ignore_cursor_events(true)?;
     if let Some(h) = w::hwnd(&win) {
-        native::enforce_styles(h);
+        native::enforce_styles(h, false);
     }
     if let Err(e) = w::exclude_from_capture(&win) {
         logx::warn("dictation", &format!("overlay capture affinity: {e}"));
@@ -195,7 +206,7 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
 
 /// Dock on the monitor of the active window and show without activation.
 pub fn show(app: &AppHandle) {
-    if settings::get(app).dictation.overlay == DictationOverlayPosition::Hidden {
+    if !enabled(app) {
         return;
     }
     let monitor = native::active_monitor();
@@ -221,6 +232,50 @@ pub fn show(app: &AppHandle) {
     if supervise {
         start_supervisor(app);
     }
+}
+
+pub fn enabled(app: &AppHandle) -> bool {
+    settings::get(app).dictation.overlay != DictationOverlayPosition::Hidden
+}
+
+/// The page has opened a card `height` logical px high: until it closes, the window takes the
+/// mouse where the card is and nowhere else.
+pub fn card_shown(app: &AppHandle, height: f64) {
+    let Some(h) = overlay_hwnd(app) else { return };
+    let card = CARDS.fetch_add(1, Ordering::SeqCst) + 1;
+    native::children_pass_clicks(h, false);
+    let app2 = app.clone();
+    clickthrough::watch(app, h, move |window, cursor| {
+        let open = with_life(|l, _| l.shown && l.phase == DictationPhase::Card);
+        let mine = CARDS.load(Ordering::SeqCst) == card;
+        let top = settings::get(&app2).dictation.overlay == DictationOverlayPosition::Top;
+        let over = open && mine && cursor.is_some_and(|c| card_rect(window, height, top).contains(c));
+        if mine && TAKES_MOUSE.swap(over, Ordering::SeqCst) != over && open {
+            super::session::hold_card(&app2, over);
+        }
+        match (open && mine, over) {
+            (true, true) => Hit::Take,
+            (true, false) => Hit::Pass,
+            _ => {
+                if mine {
+                    // The styles of the capsule again, whatever button is down.
+                    let _ = app2.run_on_main_thread(move || {
+                        clickthrough::set(h, true);
+                        native::enforce_styles(h, false);
+                    });
+                }
+                Hit::Gone
+            }
+        }
+    });
+}
+
+/// The card inside the window, physical px.
+fn card_rect(window: PxRect, height: f64, top: bool) -> PxRect {
+    let scale = f64::from(window.w) / SIZE.0;
+    let (edge, side, width) = (w::px(CARD.0, scale), w::px(CARD.1, scale), w::px(CARD.2, scale));
+    let h = w::px(height, scale).min(window.h - edge);
+    PxRect { x: window.x + side, y: if top { window.y + edge } else { window.y + window.h - edge - h }, w: width, h }
 }
 
 fn start_supervisor(app: &AppHandle) {
@@ -267,7 +322,8 @@ fn supervisor(app: &AppHandle) {
         };
         if shown {
             // The point under the cap must belong to whatever is below the window.
-            if native::takes_clicks(h) && !std::mem::replace(&mut warned, true) {
+            let card = with_life(|l, _| l.phase == DictationPhase::Card);
+            if !card && native::takes_clicks(h) && !std::mem::replace(&mut warned, true) {
                 logx::warn("dictation", "overlay is hit by the mouse; styles re-applied");
             }
             continue;
@@ -294,7 +350,7 @@ fn reconcile(app: &AppHandle) {
     let posted = app.run_on_main_thread(move || {
         let Some(win) = app2.get_webview_window(events::DICTATION) else { return };
         let Some(h) = w::hwnd(&win) else { return };
-        let (shown, monitor) = with_life(|l, _| (l.shown, l.monitor));
+        let (shown, monitor, card) = with_life(|l, _| (l.shown, l.monitor, l.phase == DictationPhase::Card));
         if !shown {
             if native::is_visible(h) {
                 w::hide(h);
@@ -304,14 +360,14 @@ fn reconcile(app: &AppHandle) {
         let was_visible = native::is_visible(h);
         let top = settings::get(&app2).dictation.overlay == DictationOverlayPosition::Top;
         dock(&win, h, monitor, top);
-        native::enforce_styles(h);
+        native::enforce_styles(h, card);
         // Also puts it back above a window that became topmost after it.
         w::show_no_activate(h);
         // A DPI change of a hidden window is delivered when it is shown and may resize it;
         // once already visible, a second dock + child enumeration every 500 ms is redundant.
         if !was_visible {
             dock(&win, h, monitor, top);
-            native::enforce_styles(h);
+            native::enforce_styles(h, card);
         }
     });
     if let Err(e) = posted {
@@ -403,19 +459,40 @@ mod native {
     /// them belong to its own processes) get the same styles except WS_EX_LAYERED: a layered
     /// window "will not become visible until SetLayeredWindowAttributes or UpdateLayeredWindow",
     /// and that would blank the page.
-    pub fn enforce_styles(h: isize) {
+    ///
+    /// With a `card` open the mouse is the business of `overlay::card_shown`.
+    pub fn enforce_styles(h: isize, card: bool) {
         crate::screenshot::windows::apply_toolwindow(h);
-        add_style(hwnd(h), WS_EX_NOACTIVATE.0 | WS_EX_TRANSPARENT.0 | WS_EX_LAYERED.0);
+        add_style(hwnd(h), WS_EX_NOACTIVATE.0);
+        if !card {
+            add_style(hwnd(h), WS_EX_TRANSPARENT.0 | WS_EX_LAYERED.0);
+            children_pass_clicks(h, true);
+        }
+    }
+
+    pub fn children_pass_clicks(h: isize, on: bool) {
         let mut children: Vec<isize> = Vec::new();
         // SAFETY: the callback only pushes into `children`, which outlives the enumeration.
         unsafe {
             let _ = EnumChildWindows(Some(hwnd(h)), Some(collect), LPARAM(&mut children as *mut _ as isize));
         }
-        children.retain(|&c| missing_child_style(c));
+        children.retain(|&c| if on { missing_child_style(c) } else { is_transparent(c) });
         if !children.is_empty() {
             // Writing a style of another process's window waits for that process: never on the
-            // main thread. It happens once, when WebView2 creates its windows.
-            std::thread::spawn(move || children.into_iter().for_each(|c| add_style(hwnd(c), CHILD_STYLE)));
+            // main thread. It happens when WebView2 creates its windows and around a card.
+            std::thread::spawn(move || {
+                for c in children {
+                    if on {
+                        add_style(hwnd(c), CHILD_STYLE);
+                    } else {
+                        // SAFETY: style read-modify-write.
+                        unsafe {
+                            let ex = GetWindowLongPtrW(hwnd(c), GWL_EXSTYLE);
+                            SetWindowLongPtrW(hwnd(c), GWL_EXSTYLE, ex & !(WS_EX_TRANSPARENT.0 as isize));
+                        }
+                    }
+                }
+            });
         }
     }
 
@@ -424,6 +501,11 @@ mod native {
     fn missing_child_style(h: isize) -> bool {
         // SAFETY: a plain query.
         unsafe { GetWindowLongPtrW(hwnd(h), GWL_EXSTYLE) & CHILD_STYLE as isize != CHILD_STYLE as isize }
+    }
+
+    fn is_transparent(h: isize) -> bool {
+        // SAFETY: a plain query.
+        unsafe { GetWindowLongPtrW(hwnd(h), GWL_EXSTYLE) & WS_EX_TRANSPARENT.0 as isize != 0 }
     }
 
     unsafe extern "system" fn collect(h: HWND, out: LPARAM) -> windows::core::BOOL {
@@ -518,10 +600,14 @@ mod native {
     pub use crate::mac::window::takes_clicks;
 
     /// Never in the way of the mouse, on top of everything.
-    pub fn enforce_styles(h: isize) {
+    pub fn enforce_styles(h: isize, card: bool) {
         shell::apply_toolwindow(h);
-        shell::set_click_through(h, true);
+        if !card {
+            shell::set_click_through(h, true);
+        }
     }
+
+    pub fn children_pass_clicks(_: isize, _: bool) {}
 
     pub fn screen(monitor: isize) -> Option<Screen> {
         shell::screen(monitor).map(|(work, full, scale)| Screen { work, full, bars: (0, 0), dpi: (scale * 96.0).round() as u32 })
@@ -537,7 +623,8 @@ mod native {
     pub fn rect(_: isize) -> Option<PxRect> {
         None
     }
-    pub fn enforce_styles(_: isize) {}
+    pub fn enforce_styles(_: isize, _: bool) {}
+    pub fn children_pass_clicks(_: isize, _: bool) {}
     pub fn takes_clicks(_: isize) -> bool {
         false
     }
@@ -607,18 +694,33 @@ mod tests {
     }
 
     #[test]
+    fn the_card_takes_the_mouse_only_where_it_is_drawn() {
+        let window = PxRect { x: 720, y: 632, w: 480, h: 400 };
+        assert_eq!(card_rect(window, 200.0, false), PxRect { x: 760, y: 808, w: 400, h: 200 });
+        assert_eq!(card_rect(window, 200.0, true), PxRect { x: 760, y: 656, w: 400, h: 200 });
+        let big = PxRect { x: 0, y: 0, w: 720, h: 600 };
+        assert_eq!(card_rect(big, 200.0, false), PxRect { x: 60, y: 264, w: 600, h: 300 });
+        // A screen too low for it.
+        assert_eq!(card_rect(PxRect { x: 0, y: 0, w: 480, h: 150 }, 200.0, false).y, 0);
+        let (mut l, _) = life(DictationPhase::Card, false);
+        assert_eq!(l.deadline(), None, "the session closes it");
+        l.phase = DictationPhase::Idle;
+        assert!(l.deadline().is_some());
+    }
+
+    #[test]
     fn docks_to_the_work_area_of_any_monitor() {
         let full = (0, 0, 1920, 1080);
-        assert_eq!(place(&screen((0, 0, 1920, 1032), full, 96), false), PxRect { x: 720, y: 936, w: 480, h: 96 });
-        assert_eq!(place(&screen((0, 0, 1920, 1032), full, 96), true), PxRect { x: 720, y: 0, w: 480, h: 96 });
+        assert_eq!(place(&screen((0, 0, 1920, 1032), full, 96), false), PxRect { x: 720, y: 632, w: 480, h: 400 });
+        assert_eq!(place(&screen((0, 0, 1920, 1032), full, 96), true), PxRect { x: 720, y: 0, w: 480, h: 400 });
         // Taskbar on the left: centred in what is left of the screen.
-        assert_eq!(place(&screen((80, 0, 1840, 1080), full, 96), false), PxRect { x: 760, y: 984, w: 480, h: 96 });
+        assert_eq!(place(&screen((80, 0, 1840, 1080), full, 96), false), PxRect { x: 760, y: 680, w: 480, h: 400 });
         // A monitor to the left at 150 %.
         let left = screen((-2560, 200, 2560, 1368), (-2560, 200, 2560, 1440), 144);
-        assert_eq!(place(&left, false), PxRect { x: -1640, y: 1424, w: 720, h: 144 });
+        assert_eq!(place(&left, false), PxRect { x: -1640, y: 968, w: 720, h: 600 });
         // Auto-hidden bars are kept clear.
         let auto = Screen { bars: (40, 48), ..screen(full, full, 96) };
-        assert_eq!((place(&auto, false).y, place(&auto, true).y), (1080 - 48 - 96, 40));
+        assert_eq!((place(&auto, false).y, place(&auto, true).y), (1080 - 48 - 400, 40));
         // A tiny (remote) screen.
         let tiny = place(&screen((0, 0, 400, 80), (0, 0, 400, 80), 96), false);
         assert_eq!(tiny, PxRect { x: 0, y: 0, w: 400, h: 80 });

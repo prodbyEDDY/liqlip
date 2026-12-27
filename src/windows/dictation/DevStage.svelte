@@ -7,14 +7,14 @@
   import { settingsGet, settingsSet } from "$lib/ipc/commands";
   import { EVENTS } from "$lib/ipc/events";
   import { mockEmit } from "$lib/ipc/mock/bus";
-  import type { DictationErrorCode, DictationOverlayPosition, DictationPhase, DictationState } from "$lib/ipc/types";
+  import type { DictationCard, DictationErrorCode, DictationOverlayPosition, DictationPhase, DictationState } from "$lib/ipc/types";
 
   /** What is said in the reference video. */
   const VIDEO =
     "А, я бы хотел, чтобы, был доступен еще движок, TinyASR. Это движок, от разработчика одного из команды Telegram, и там есть таки маленькие, очень легкие модели. Там есть модель, которая одновременно русский, английский понимает, и они очень легковесные, но при этом работают хорошо и работают быстро.";
   const RTL = "שלום, אני רוצה להעביר את הפגישה שלנו ליום חמישי אחר הצהריים, כי ביום רביעי אני בדרכים כל היום ואוכל לענות רק בערב.";
   const CJK = "你好，我想把我们的会议改到星期四下午，因为星期三我整天都在路上，只有晚上才能好好回复你。请告诉我五点左右是否方便😀👍🏽谢谢。";
-  const ERRORS: DictationErrorCode[] = ["no_model", "model_loading", "model_failed", "no_mic", "mic_denied", "mic_lost", "too_short", "no_speech", "insert_failed", "elevated", "failed", "no_selection", "too_long", "bad_key", "edit_failed"];
+  const ERRORS: DictationErrorCode[] = ["no_model", "model_loading", "model_failed", "no_mic", "mic_denied", "mic_lost", "too_short", "no_speech", "insert_failed", "elevated", "failed", "no_selection", "too_long", "bad_key", "edit_failed", "edit_unclear"];
   const NOTICES = ["polish_failed", "polish_timeout", "copied"];
 
   const q = new URLSearchParams(location.search);
@@ -35,6 +35,7 @@
       startedAt: phase === "listening" ? Date.now() : null,
       notice: null,
       done: false,
+      card: null,
       ...extra,
     });
   }
@@ -89,6 +90,18 @@
     after(at + recognise + polish + 120, () => send("idle", extra));
   }
 
+  /** The text had nowhere to go. `at` = the end of the speech. */
+  function show(at: number, recognise: number, polish: number, card: DictationCard): void {
+    after(at, () => send("transcribing"));
+    if (polish > 0) after(at + recognise, () => send("polishing"));
+    after(at + recognise + polish, () => send("inserting"));
+    after(at + recognise + polish + 120, () => send("card", { card }));
+  }
+
+  const NOTE = "Встречу перенесли на четверг, 15:00. Новую ссылку пришлю утром, повестка прежняя.";
+  const ANSWER =
+    "Обновление откатили: две части программы работали одновременно и мешали друг другу. Результат зависел от того, какая успеет первой. Данные не пострадали, исправление выйдет завтра.";
+
   const SCENARIOS: Record<string, () => void> = {
     whole: () => (open(), finish(say(VIDEO, 2000, 260) + 500, 2700, 0)),
     claude: () => (open(), finish(say(VIDEO.slice(0, 160), 900, 240) + 400, 700, 3200)),
@@ -136,6 +149,16 @@
         timers.forEach(clearTimeout);
         send("idle");
       });
+    },
+    nowhere: () => (open(), show(say(NOTE, 700, 230) + 300, 700, 0, { kind: "nowhere", text: NOTE, canReplace: false })),
+    answer: () => (open(), show(say("Что это значит простыми словами?", 700, 260) + 300, 500, 1900, { kind: "answer", text: ANSWER, canReplace: false })),
+    edit: () => (open(), show(say("Короче и вежливее", 700, 300) + 300, 500, 1600, { kind: "edit", text: "Пришлите, пожалуйста, отчёт до пятницы, чтобы я успел его посмотреть.", canReplace: true })),
+    "nowhere, no live": () => (open(), show(1600, 700, 0, { kind: "nowhere", text: "Да, хорошо.", canReplace: false })),
+    "nowhere, long": () => (open(), show(900, 300, 0, { kind: "nowhere", text: Array.from({ length: 5 }, () => VIDEO).join("\n\n"), canReplace: false })),
+    "card, then on": () => {
+      open();
+      show(900, 300, 0, { kind: "nowhere", text: NOTE, canReplace: false });
+      after(3600, () => (open(), finish(say("Следующая диктовка", 500, 300) + 300, 500, 0)));
     },
     // The next dictation starts while the check mark is on screen; then while the capsule closes.
     takeover: () => {

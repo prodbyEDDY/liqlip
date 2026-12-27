@@ -26,6 +26,11 @@ const MEANT_IT_MS: Ms = 1000;
 /// Two steps further apart than this: the computer slept.
 const SLEEP_GAP_MS: Ms = 10_000;
 
+/// A card under the mouse stays, but not under one that was left there.
+const HOLD_CARD_MS: Ms = 300_000;
+/// After the mouse has left it.
+const LEFT_CARD_MS: Ms = 5_000;
+
 /// Watchdogs. Opening is bounded inside `audio` (3 s + 6 s until the first sound), closing too.
 const START_LIMIT_MS: Ms = 11_000;
 const CLOSE_LIMIT_MS: Ms = 6_000;
@@ -76,6 +81,10 @@ pub enum Event {
     /// A worker found out that the session cannot go on (nothing selected, no answer).
     Failed { id: u32, code: DictationErrorCode },
     Inserted { id: u32, end: InsertEnd },
+    /// The mouse is over the card: it stays.
+    HoldCard { on: bool },
+    /// Its text was taken (copied, or put over the selection), or it was closed.
+    CloseCard { taken: bool },
     /// Its thread panicked.
     Crashed { id: u32 },
     Tick,
@@ -93,6 +102,8 @@ pub enum InsertEnd {
     /// Not inserted; the text is on the clipboard.
     Copied(DictationErrorCode),
     Failed(DictationErrorCode),
+    /// Not inserted; the overlay shows the text for this long.
+    Shown { ms: Ms },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -177,6 +188,8 @@ struct Flash {
     error: Option<DictationErrorCode>,
     notice: Option<Notice>,
     until: Ms,
+    /// The text itself is shown, for this long; 0 = no card.
+    card: Ms,
 }
 
 #[derive(Debug, Default)]
@@ -219,7 +232,11 @@ impl Machine {
         }
         match &self.flash {
             Some(f) => {
-                let phase = if f.error.is_some() { DictationPhase::Error } else { DictationPhase::Inserting };
+                let phase = match f {
+                    Flash { card: 1.., .. } => DictationPhase::Card,
+                    Flash { error: Some(_), .. } => DictationPhase::Error,
+                    _ => DictationPhase::Inserting,
+                };
                 View { phase, id: f.id, mode: f.mode, error: f.error, notice: f.notice, done: false }
             }
             None => {
@@ -276,6 +293,7 @@ impl Machine {
             Event::Abort => {
                 self.cancel(&mut fx);
                 self.cancel(&mut fx); // the recording first, then the jobs
+                self.cancel(&mut fx); // and what is left on screen
                 self.down = None;
             }
             Event::MicLive { id } => {
@@ -325,6 +343,17 @@ impl Machine {
                 }
             }
             Event::Inserted { id, end } => self.inserted(now, id, end, &mut fx),
+            Event::HoldCard { on } => {
+                if let Some(f) = self.flash.as_mut().filter(|f| f.card > 0) {
+                    f.until = now + if on { HOLD_CARD_MS } else { LEFT_CARD_MS };
+                }
+            }
+            Event::CloseCard { taken } => {
+                if self.flash.is_some_and(|f| f.card > 0) {
+                    self.flash = None;
+                    self.done = taken;
+                }
+            }
             Event::Tick => {}
         }
         self.deadlines(now, &mut fx);
@@ -367,7 +396,7 @@ impl Machine {
         if !cfg.enabled {
             return;
         }
-        if self.flash.is_some_and(|f| f.error.is_some() && f.notice.is_none()) {
+        if self.flash.is_some_and(|f| f.card > 0 || (f.error.is_some() && f.notice.is_none())) {
             self.flash = None;
         }
         self.done = false;
@@ -418,6 +447,9 @@ impl Machine {
     fn cancel(&mut self, fx: &mut Vec<Effect>) {
         // An idle Escape changes nothing on screen.
         self.done &= !self.busy();
+        if !self.busy() {
+            self.flash = self.flash.filter(|f| f.card == 0);
+        }
         if let Some(r) = self.rec.take() {
             fx.push(Effect::Forget { id: r.id });
         } else {
@@ -460,11 +492,14 @@ impl Machine {
             InsertEnd::Done => (None, job.notice),
             InsertEnd::Copied(code) => (Some(code), Some(Notice::Copied)),
             InsertEnd::Failed(code) => (Some(code), None),
+            InsertEnd::Shown { .. } => (None, None),
         };
+        let card = if let InsertEnd::Shown { ms } = end { ms } else { 0 };
         self.outdate_flash(id);
-        self.done = error.is_none() && notice.is_none();
-        if error.is_some() || notice.is_some() {
-            self.flash = Some(Flash { id, mode: job.mode, error, notice, until: now + flash_ms(error) });
+        self.done = error.is_none() && notice.is_none() && card == 0;
+        if !self.done {
+            let until = now + if card > 0 { card } else { flash_ms(error) };
+            self.flash = Some(Flash { id, mode: job.mode, error, notice, until, card });
         }
     }
 
@@ -477,7 +512,7 @@ impl Machine {
 
     /// Session `id` is over: a remark about an earlier one must not come back after it.
     fn outdate_flash(&mut self, id: u32) {
-        if self.flash.is_some_and(|f| f.id < id) {
+        if self.flash.is_some_and(|f| f.id < id && f.card == 0) {
             self.flash = None;
         }
     }
@@ -493,7 +528,7 @@ impl Machine {
             return;
         };
         self.remove(id, fx);
-        self.flash = Some(Flash { id, mode, error: Some(code), notice: None, until: now + flash_ms(Some(code)) });
+        self.flash = Some(Flash { id, mode, error: Some(code), notice: None, until: now + flash_ms(Some(code)), card: 0 });
     }
 
     /// After a sleep every deadline moves on, and a recording that slept is closed.
@@ -530,7 +565,12 @@ impl Machine {
                 Stage::Closing | Stage::Ready => self.fail(now, id, DictationErrorCode::Failed, fx),
             }
         }
-        if self.flash.is_some_and(|f| now >= f.until) {
+        let busy = self.busy();
+        if let Some(f) = self.flash.as_mut().filter(|f| busy && f.card > 0) {
+            f.until = now + f.card; // behind the next dictation nobody has seen it yet
+        }
+        if let Some(f) = self.flash.filter(|f| now >= f.until) {
+            self.done &= f.card == 0; // the check mark of the dictation after it is long over
             self.flash = None;
         }
     }

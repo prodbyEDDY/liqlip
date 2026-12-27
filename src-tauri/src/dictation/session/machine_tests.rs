@@ -574,3 +574,69 @@ fn nothing_selected_ends_the_recording_at_once() {
     assert!(r.at(100, Event::Failed { id: 1, code: Code::NoSelection }).is_empty());
     assert_eq!(r.phase(), Phase::Idle);
 }
+
+/// Dictation 1 ended with nowhere to put its text.
+fn with_card() -> Rig {
+    let mut r = Rig::latched(1);
+    r.at(500, press(Auto));
+    r.at(10, release(Auto));
+    r.at(10, recorded(1));
+    r.at(10, TEXT);
+    r.at(10, Event::Inserted { id: 1, end: InsertEnd::Shown { ms: 12_000 } });
+    assert_eq!((r.phase(), r.m.view().done, r.m.busy()), (Phase::Card, false, false));
+    r
+}
+
+#[test]
+fn a_card_stays_until_it_is_read_copied_or_closed() {
+    let mut r = with_card();
+    r.at(11_000, Event::Tick);
+    assert_eq!(r.phase(), Phase::Card);
+    r.at(1_000, Event::Tick);
+    assert_eq!((r.phase(), r.m.view().done), (Phase::Idle, false));
+    for copied in [true, false] {
+        let mut r = with_card();
+        r.at(500, Event::CloseCard { taken: copied });
+        assert_eq!((r.phase(), r.m.view().done), (Phase::Idle, copied));
+        r.at(500, Event::CloseCard { taken: true });
+        assert_eq!(r.m.view().done, copied, "a second click means nothing");
+    }
+}
+
+#[test]
+fn the_mouse_holds_a_card() {
+    let mut r = with_card();
+    r.at(5_000, Event::HoldCard { on: true });
+    r.at(60_000, Event::Tick);
+    assert_eq!(r.phase(), Phase::Card);
+    r.at(0, Event::HoldCard { on: false });
+    r.at(LEFT_CARD_MS - 1, Event::Tick);
+    assert_eq!(r.phase(), Phase::Card);
+    r.at(1, Event::Tick);
+    assert_eq!(r.phase(), Phase::Idle);
+}
+
+#[test]
+fn a_new_dictation_replaces_the_card_and_a_waiting_one_does_not() {
+    let mut r = with_card();
+    r.at(500, press(Auto));
+    r.at(10, release(Auto));
+    r.at(10, Event::Cancel);
+    assert_eq!(r.phase(), Phase::Idle, "the card was seen");
+    // The second dictation was already being spoken when the first one had nowhere to go.
+    let mut r = Rig::latched(1);
+    r.at(500, press(Auto));
+    r.at(10, release(Auto));
+    r.at(10, recorded(1));
+    r.at(10, press(Auto));
+    r.at(400, release(Auto));
+    r.at(10, TEXT);
+    r.at(10, Event::Inserted { id: 1, end: InsertEnd::Shown { ms: 12_000 } });
+    r.at(10, recorded(2));
+    r.at(9_000, Event::Tick);
+    r.at(9_000, Event::Recognized { id: 2, result: Ok(Recognized::Text { cloud: false }) });
+    r.at(10, Event::Inserted { id: 2, end: InsertEnd::Done });
+    assert_eq!((r.phase(), r.m.view().id), (Phase::Card, 1));
+    r.at(11_000, Event::Tick);
+    assert_eq!(r.phase(), Phase::Card);
+}

@@ -37,6 +37,8 @@ pub enum CloudError {
     Server,
     /// An answer that cannot be used: garbage, cut off, a refusal, a comment.
     Answer,
+    /// Changing the selection: the model did not understand the request.
+    Unclear,
     Cancelled,
 }
 
@@ -55,6 +57,7 @@ impl CloudError {
             CloudError::Request => "failed: request",
             CloudError::Server => "failed: server",
             CloudError::Answer => "failed: answer",
+            CloudError::Unclear => "failed: unclear",
             CloudError::Cancelled => "failed: cancelled",
         }
     }

@@ -1465,6 +1465,17 @@ pub enum DictationLive {
     Type,
 }
 
+/// What happens to the new text when the selection is changed by voice.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DictationEditResult {
+    /// it takes the place of the selection at once
+    #[default]
+    Replace,
+    /// the overlay shows it first, with a button that replaces
+    Show,
+}
+
 /// How the text reaches the app: clipboard paste or synthesized Unicode input.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -1568,6 +1579,7 @@ pub struct DictationSettings {
     pub triggers: Vec<DictationTrigger>,
     /// keys that change the selected text by voice; they do nothing until a key of the chosen service is saved
     pub edit_triggers: Vec<DictationTrigger>,
+    pub edit_result: DictationEditResult,
     /// catalog id of the active model; `""` = not chosen
     pub model: String,
     /// `"auto"` or a language code (only models that accept one)
@@ -1619,6 +1631,8 @@ pub enum DictationPhase {
     Polishing,
     Inserting,
     Error,
+    /// the text had nowhere to go and is shown with a copy button (`DictationState::card`)
+    Card,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -1643,6 +1657,31 @@ pub enum DictationErrorCode {
     BadKey,
     /// no usable answer from the service; the selection is as it was
     EditFailed,
+    /// the service answered that it did not understand the request
+    EditUnclear,
+}
+
+/// Why a text is shown instead of being inserted.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DictationCardKind {
+    /// no text field, or the window did not take it
+    Nowhere,
+    /// a question about the selection was answered: nothing is replaced
+    Answer,
+    /// the changed selection, shown before it is replaced (`DictationSettings::edit_result`)
+    Edit,
+}
+
+/// The text in the opened overlay.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DictationCard {
+    pub kind: DictationCardKind,
+    pub text: String,
+    /// the selection it was made from can take it: there is a "Replace" button
+    #[serde(default)]
+    pub can_replace: bool,
 }
 
 /// `dictation:state` payload and `dictation_state` result.
@@ -1663,6 +1702,9 @@ pub struct DictationState {
     /// with `idle` only: the text of the last dictation was inserted and there is no remark
     #[serde(default)]
     pub done: bool,
+    /// set with `card` only
+    #[serde(default)]
+    pub card: Option<DictationCard>,
 }
 
 /// `dictation:partial` — live text.

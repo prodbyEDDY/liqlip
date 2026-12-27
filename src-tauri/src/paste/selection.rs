@@ -36,17 +36,19 @@ pub(crate) fn read(app: &AppHandle, hwnd: isize, restore_clipboard: bool) -> Res
 }
 
 /// Put `text` over `selected`, which must still be selected in `hwnd`: the user may have clicked
-/// elsewhere while the model was writing. Otherwise the text is left on the clipboard. Blocking.
+/// elsewhere while the model was writing. Otherwise nothing is pasted
+/// (`copy_missed`: the text is left on the clipboard). Blocking.
 pub(crate) fn replace(
     app: &AppHandle,
     hwnd: isize,
     selected: &str,
     text: &str,
     restore_clipboard: bool,
+    copy_missed: bool,
     cancelled: &dyn Fn() -> bool,
 ) -> Outcome {
     let _serial = flow::serial();
-    let copied = || super::copy_text(text).map_err(|e| crate::logx::warn("paste", &e)).is_ok();
+    let copied = || copy_missed && super::copy_text(text).map_err(|e| crate::logx::warn("paste", &e)).is_ok();
     #[cfg(native)]
     input::wait_released(&input::MODIFIERS, MODIFIERS_WAIT);
     #[cfg(not(native))]
@@ -64,7 +66,7 @@ pub(crate) fn replace(
         return Outcome::Cancelled;
     }
     // Always a paste: a typed line break is Enter, and in a chat Enter sends.
-    let request = Request { text, method: DictationInsert::Paste, restore_clipboard, started_in: hwnd, live: false, submit: false, cancelled };
+    let request = Request { text, method: DictationInsert::Paste, restore_clipboard, started_in: hwnd, live: false, submit: false, copy_missed, cancelled };
     match dictation::paste(app, &target, &request, false) {
         Some(Delivery::Ok) => Outcome::Inserted,
         Some(Delivery::Missed(Miss::Blocked)) => Outcome::Elevated { copied: copied() },

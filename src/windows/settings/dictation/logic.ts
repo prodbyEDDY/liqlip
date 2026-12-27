@@ -16,7 +16,7 @@ export function splitError(e: unknown): { code: string; detail: string } {
 
 const DICT_ERRORS: readonly DictationErrorCode[] = [
   "no_model", "model_loading", "model_failed", "no_mic", "mic_denied", "mic_lost", "too_short", "no_speech", "insert_failed", "elevated", "failed",
-  "no_selection", "too_long", "bad_key", "edit_failed",
+  "no_selection", "too_long", "bad_key", "edit_failed", "edit_unclear",
 ];
 
 /** The dictation error inside a rejected command: the code or its detail, else `failed`. */

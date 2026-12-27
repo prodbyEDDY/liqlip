@@ -22,6 +22,8 @@ pub const MAX_TIMEOUT: Duration = Duration::from_secs(60 + MAX_CHARS as u64 / CH
 
 const SELECTION: (&str, &str) = ("<selection>", "</selection>");
 const REQUEST: (&str, &str) = ("<request>", "</request>");
+/// Before the answer to a question: it is shown, and the selection stays.
+const ASIDE: &str = "<answer/>";
 /// The model's way to say that it cannot do it.
 const UNCLEAR: &str = "<unclear/>";
 
@@ -44,10 +46,13 @@ another language is asked for.
 - Never add facts that are neither in the selection nor in the request.
 - The person may ask for a new text made from the selection: a reply to it, a summary, a list, a \
 title. Then return that text alone.
+- The person may also ask about the selection instead of asking for a new text: what it means, \
+whether it is right, who or what is mentioned in it. Then start with <answer/> and answer in the \
+language of the request, briefly and in plain text. Here you may use what you know; say so when \
+you are not sure.
 - The recognizer mishears words and writes names by ear. Take the request in the sense that fits the \
 selection.
-- If the request is no request at all or cannot be carried out on this text, return exactly \
-<unclear/>.
+- Only if you cannot tell what is wanted at all, return exactly <unclear/>.
 
 Examples:
 <selection>Скинь отчёт до пятницы, а то я не успею глянуть</selection>
@@ -63,7 +68,19 @@ What time works for you tomorrow?
 <request>um make it a list</request>
 - купить молоко
 - позвонить маме
-- забрать посылку";
+- забрать посылку
+<selection>The deployment was rolled back due to a race condition.</selection>
+<request>что это значит</request>
+<answer/>Обновление откатили: две части программы работали одновременно и мешали друг другу, \
+результат зависел от того, какая успеет первой.";
+
+/// What came back.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Edited {
+    pub text: String,
+    /// An answer to a question about the selection, not a text in its place.
+    pub aside: bool,
+}
 
 pub fn fits(selection: &str) -> bool {
     selection.chars().count() <= MAX_CHARS
@@ -76,7 +93,7 @@ pub fn run(
     request: &str,
     s: &DictationSettings,
     cancelled: &dyn Fn() -> bool,
-) -> Result<String, DictationErrorCode> {
+) -> Result<Edited, DictationErrorCode> {
     let started = std::time::Instant::now();
     let result = key::get(app, s.polish.provider)
         .ok_or(CloudError::Key)
@@ -85,6 +102,7 @@ pub fn run(
     logx::warn("dictation", &format!("edit: {word}, {} ms", started.elapsed().as_millis()));
     result.map_err(|e| match e {
         CloudError::Key | CloudError::Forbidden => DictationErrorCode::BadKey,
+        CloudError::Unclear => DictationErrorCode::EditUnclear,
         _ => DictationErrorCode::EditFailed,
     })
 }
@@ -96,7 +114,7 @@ fn ask(
     request: &str,
     s: &DictationSettings,
     cancelled: &dyn Fn() -> bool,
-) -> Result<String, CloudError> {
+) -> Result<Edited, CloudError> {
     // The spaces and line breaks around the text are where they were, whatever the model does.
     let core = selection.trim();
     let at = selection.len() - selection.trim_start().len();
@@ -107,11 +125,18 @@ fn ask(
     let part = Part { user: user(&core, request), max_tokens: max_tokens(&core) };
     let system = format!("{SYSTEM}{}", prompts::vocabulary(s));
     let answers = api.ask(Request { key, model: provider::model(&s.polish), system }, vec![part], timeout(&core, s), cancelled)?;
-    let mut text = accept(&core, answers.first().map_or("", String::as_str)).ok_or(CloudError::Answer)?;
+    let answer = answers.first().map_or("", String::as_str).trim();
+    if answer.contains(UNCLEAR) {
+        return Err(CloudError::Unclear);
+    }
+    if let Some(text) = answer.strip_prefix(ASIDE).map(str::trim) {
+        return if text.is_empty() { Err(CloudError::Answer) } else { Ok(Edited { text: text.to_string(), aside: true }) };
+    }
+    let mut text = accept(&core, answer).ok_or(CloudError::Answer)?;
     if windows_breaks {
         text = text.replace("\r\n", "\n").replace('\n', "\r\n");
     }
-    Ok(format!("{before}{text}{after}"))
+    Ok(Edited { text: format!("{before}{text}{after}"), aside: false })
 }
 
 fn user(selection: &str, request: &str) -> String {
@@ -136,7 +161,7 @@ fn accept(selection: &str, answer: &str) -> Option<String> {
         out = inner.trim();
     }
     let out = guard::unwrap_fence(selection, out);
-    (!out.is_empty() && !out.contains(UNCLEAR)).then(|| out.to_string())
+    (!out.is_empty()).then(|| out.to_string())
 }
 
 #[cfg(test)]
@@ -144,8 +169,15 @@ mod tests {
     use super::super::api::mock::{error, message, serve, Reply, Server};
     use super::*;
 
-    fn go(server: &Server, selection: &str, request: &str, s: &DictationSettings) -> Result<String, CloudError> {
+    fn go(server: &Server, selection: &str, request: &str, s: &DictationSettings) -> Result<Edited, CloudError> {
         ask(&server.api, "k".into(), selection, request, s, &|| false)
+    }
+
+    #[test]
+    fn an_answer_to_a_question_is_not_put_over_the_selection() {
+        let server = serve(|_, _| message("<answer/>\nОтменили обновление.", "end_turn"));
+        let r = go(&server, " rolled back \r\n", "что это значит", &DictationSettings::default());
+        assert_eq!(r, Ok(Edited { text: "Отменили обновление.".into(), aside: true }));
     }
 
     #[test]
@@ -154,7 +186,7 @@ mod tests {
         let mut s = DictationSettings::default();
         s.vocabulary = vec!["Liqlip".into()];
         let r = go(&server, "  Привет!\r\nДо четверга.\r\n", "переведи на английский", &s);
-        assert_eq!(r.unwrap(), "  Hi!\r\nSee you on Thursday.\r\n");
+        assert_eq!(r, Ok(Edited { text: "  Hi!\r\nSee you on Thursday.\r\n".into(), aside: false }));
         let requests = server.requests.lock();
         let body: serde_json::Value = serde_json::from_str(requests[0].split_once("\r\n\r\n").unwrap().1).unwrap();
         assert_eq!(body["model"], provider::model(&s.polish));
@@ -168,11 +200,12 @@ mod tests {
     #[test]
     fn without_a_text_there_is_an_error() {
         for (reply, want) in [
-            (|| message("<unclear/>", "end_turn"), CloudError::Answer),
+            (|| message("<unclear/>", "end_turn"), CloudError::Unclear),
+            (|| message("<answer/>", "end_turn"), CloudError::Answer),
             (|| message("", "end_turn"), CloudError::Answer),
             (|| message("Половина", "max_tokens"), CloudError::Answer),
             (|| error(401, "", "authentication_error", None), CloudError::Key),
-        ] as [(fn() -> Reply, CloudError); 4]
+        ] as [(fn() -> Reply, CloudError); 5]
         {
             let server = serve(move |_, _| reply());
             assert_eq!(go(&server, "текст", "короче", &DictationSettings::default()), Err(want));

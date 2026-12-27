@@ -148,7 +148,7 @@ function speaker(root: HTMLElement, keys: string) {
   };
 
   const send = (phase: DictationPhase, done = false) =>
-    stage.setState({ phase, session, error: null, target: null, triggerMode: "auto", startedAt: null, notice: null, done } satisfies DictationState, () => 0);
+    stage.setState({ phase, session, error: null, target: null, triggerMode: "auto", startedAt: null, notice: null, done, card: null } satisfies DictationState, () => 0);
   send("idle");
 
   /** One phrase, from the press of the key until `insert` puts the text in; `polishing` ms for the AI service. */

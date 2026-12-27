@@ -6,7 +6,7 @@
 //! reported back in the same `SettingsResult`.
 
 use crate::model::{
-    DictationDevice, DictationInsert, DictationLive, DictationOverlayPosition, DictationSettings,
+    DictationDevice, DictationEditResult, DictationInsert, DictationLive, DictationOverlayPosition, DictationSettings,
     DictationTrigger, PolishPreset, PolishProvider, PolishSettings, TriggerMode,
     AppMeta, Bounds, ClickAction, GeneralSettings, HotkeySettings, Language, MergeSeparator,
     OcrSettings, PathKind, PerKind, PickerSettings, Position, PrivacySettings, RememberSearch,
@@ -136,6 +136,7 @@ impl Default for DictationSettings {
             // The second is for a mouse button that sends it; laptops have no number pad.
             triggers: ["RAlt", "Ctrl + Num0"].map(|k| DictationTrigger { input: k.into(), mode: TriggerMode::Auto }).into(),
             edit_triggers: vec![DictationTrigger { input: DEFAULT_EDIT_KEY.into(), mode: TriggerMode::Hold }],
+            edit_result: DictationEditResult::Replace,
             model: String::new(),
             language: "auto".into(),
             live: DictationLive::Preview,

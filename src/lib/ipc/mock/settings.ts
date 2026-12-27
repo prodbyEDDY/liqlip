@@ -99,6 +99,7 @@ export const MOCK_DEFAULTS: Settings = {
         "mode": "hold"
       }
     ],
+    "editResult": "replace",
     "model": "",
     "language": "auto",
     "live": "preview",

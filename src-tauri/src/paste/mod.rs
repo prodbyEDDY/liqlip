@@ -13,6 +13,7 @@ mod compose;
 pub(crate) mod dictation;
 pub(crate) mod direct;
 pub mod dragout;
+pub(crate) mod editable;
 mod flow;
 pub mod focus;
 pub(crate) mod input;

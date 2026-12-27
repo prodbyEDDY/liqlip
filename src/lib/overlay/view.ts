@@ -5,6 +5,8 @@ import type { DictationErrorCode, DictationState } from "$lib/ipc/types";
 
 /** Exit without a check mark; Rust hides the window at 360 ms (`dictation/overlay.rs::EXIT`). */
 export const EXIT_MS = 160;
+/** An open card folds back as it leaves. */
+export const CARD_EXIT_MS = 240;
 /** From "inserted" to an empty window, the check mark included (`EXIT_DONE` there). */
 export const DONE_MS = 1345;
 /** An error or a notice stays this long (`READ` there). */
@@ -26,6 +28,7 @@ const ERRORS = {
   too_long: "dictation.error.tooLong",
   bad_key: "dictation.error.badKey",
   edit_failed: "dictation.error.editFailed",
+  edit_unclear: "dictation.error.editUnclear",
 } as const satisfies Record<DictationErrorCode, TranslationKey>;
 
 const NOTICES: Record<string, TranslationKey> = {

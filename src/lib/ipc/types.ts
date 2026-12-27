@@ -810,6 +810,8 @@ export type DictationDevice = "auto" | "gpu" | "cpu";
 /** `preview`: words appear in the overlay, inserted at the end; `type`: committed words are typed into the app while speaking. */
 export type DictationLive = "off" | "preview" | "type";
 /** How the text reaches the app: clipboard paste or synthesized Unicode input. */
+/** The new text of a selection changed by voice: in its place at once, or shown first with a button that replaces. */
+export type DictationEditResult = "replace" | "show";
 export type DictationInsert = "auto" | "paste" | "type";
 export type DictationOverlayPosition = "bottom" | "top" | "hidden";
 /** Whose model cleans the text up; the user brings the key. */
@@ -864,6 +866,7 @@ export interface DictationSettings {
   triggers: DictationTrigger[];
   /** keys that change the selected text by voice; they do nothing until a key of the chosen service is saved */
   editTriggers: DictationTrigger[];
+  editResult: DictationEditResult;
   /** catalog id of the active model; `""` = not chosen */
   model: string;
   /** `"auto"` or a language code (only models that accept one) */
@@ -903,8 +906,18 @@ export interface DictationSettings {
   vocabulary: string[];
   polish: PolishSettings;
 }
-export type DictationPhase = "idle" | "starting" | "listening" | "transcribing" | "polishing" | "inserting" | "error";
-export type DictationErrorCode = "no_model" | "model_loading" | "model_failed" | "no_mic" | "mic_denied" | "mic_lost" | "too_short" | "no_speech" | "insert_failed" | "elevated" | "failed" | "no_selection" | "too_long" | "bad_key" | "edit_failed";
+export type DictationPhase = "idle" | "starting" | "listening" | "transcribing" | "polishing" | "inserting" | "error" | "card";
+export type DictationErrorCode = "no_model" | "model_loading" | "model_failed" | "no_mic" | "mic_denied" | "mic_lost" | "too_short" | "no_speech" | "insert_failed" | "elevated" | "failed" | "no_selection" | "too_long" | "bad_key" | "edit_failed" | "edit_unclear";
+/** Why a text is shown instead of being inserted: no text field took it, it answers a question about the selection, or the user wants to see a change first. */
+export type DictationCardKind = "nowhere" | "answer" | "edit";
+
+/** The text in the opened overlay. */
+export interface DictationCard {
+  kind: DictationCardKind;
+  text: string;
+  /** the selection it was made from can take it: there is a "Replace" button */
+  canReplace: boolean;
+}
 
 /** `dictation:state` payload and `dictation_state` result. */
 export interface DictationState {
@@ -921,6 +934,8 @@ export interface DictationState {
   notice: string | null;
   /** with `idle` only: the text of the last dictation was inserted and there is no remark */
   done: boolean;
+  /** set with `card` only */
+  card: DictationCard | null;
 }
 
 /** `dictation:partial` — live text. */
