@@ -7,7 +7,7 @@ export default {
   mac: "Download for Mac",
   dmg: { arm: "For Apple silicon", intel: "For Intel" },
   contact: "Contact the developers",
-  tabs: { dictation: "Dictation", clipboard: "Clipboard", screenshots: "Screenshots", compare: "Prices" },
+  tabs: { dictation: "Dictation", clipboard: "Clipboard", screenshots: "Screenshots", recording: "Recording", compare: "Prices" },
   cards: { model: "The whole model", size: "40 MB", clipboard: "Clipboard history", screenshots: "Screenshots", privacy: "Privacy" },
   chat: {
     name: "Kate",
@@ -31,6 +31,16 @@ export default {
     lead: "That is the whole TinyASR model. In Russian it makes no more mistakes than a model 17 times its size, and an ordinary processor is enough.",
     more: "How we measured",
   },
+  edit: {
+    h2: "Select it. Say it. Fixed.",
+    lead: "Hold the right <kbd data-mac='⌘'>Ctrl</kbd> and say what to change. The AI service you connect with your own key rewrites it.",
+    // What is selected and what is asked; the next text is the answer.
+    steps: [
+      ["Good afternoon. Please find attached the report for November. Kindly review it and advise if any changes are required.", "Shorter and friendlier"],
+      ["Hi! Here's the November report. Take a look and tell me if anything needs fixing.", "Translate into Spanish"],
+      ["¡Hola! Aquí tienes el informe de noviembre. Échale un vistazo y dime si hay que corregir algo."],
+    ],
+  },
   film: {
     name: "Dictation in Liqlip",
     alt: "A 20-second film: the Liqlip dictation capsule floats on water at sunset, the voice sends waves across it, and words appear in the capsule",
@@ -44,8 +54,13 @@ export default {
   },
   shots: {
     h2: "Screenshots, done on the spot",
-    lead: "<kbd data-mac='⌥ ⇧ 4'>PrtSc</kbd> freezes the screen. Select, draw an arrow, press Enter. On Windows <kbd>Shift</kbd> <kbd>PrtSc</kbd> records video.",
+    lead: "<kbd data-mac='⌥ ⇧ 4'>PrtSc</kbd> freezes the screen. Select, draw an arrow, press Enter.",
     alt: "A screenshot in Liqlip: a chart is selected, a red arrow points at it, the toolbar is below",
+  },
+  record: {
+    h2: "Screen video, straight to the chat",
+    lead: "<kbd>Shift</kbd> <kbd>PrtSc</kbd> and a click on a window. 60\u00a0frames a second, with sound and the microphone. On Windows only for now.",
+    alt: "Screen recording in Liqlip: a video of colored marbles has been recorded and dragged into a chat, where it is playing",
   },
   privacy: {
     h2: "Your voice never leaves your computer",

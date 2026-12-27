@@ -76,6 +76,8 @@ export class Mouse {
   private el = document.createElement("div");
   private down = false;
   private shape = "";
+  /** What goes along with the cursor. */
+  onmove: ((x: number, y: number) => void) | null = null;
 
   constructor(
     public x: number,
@@ -112,6 +114,7 @@ export class Mouse {
       this.y = y0 + (y - y0) * e + (x - x0) * arc;
       this.send("pointermove", this.down ? 1 : 0);
       this.draw();
+      this.onmove?.(this.x, this.y);
     }
   }
 
@@ -125,6 +128,11 @@ export class Mouse {
     this.send("pointerup", 0);
     captured = null;
     this.draw();
+  }
+
+  /** A press where the cursor stands, for what listens to the pointer and not to a click. */
+  press(): Promise<void> {
+    return this.drag(this.x + 1, this.y, 40);
   }
 
   async click(el: HTMLElement): Promise<void> {

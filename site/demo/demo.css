@@ -82,3 +82,36 @@ body {
     height: 260px;
   }
 }
+
+/* The recording: the live table inside its window, the bar and the film in the chat. */
+.table {
+  position: fixed;
+  border-radius: 0 0 12px 12px;
+}
+.recorder {
+  position: fixed;
+  z-index: 50;
+  width: 340px;
+  height: 100px;
+  transform: translate(0, 0); /* the bar is fixed to its window */
+}
+.ghost {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 90;
+  width: 150px;
+  border-radius: 10px;
+  opacity: 0.85;
+  box-shadow: 0 12px 30px rgb(0 0 0 / 0.35);
+  pointer-events: none;
+}
+.message {
+  position: fixed;
+  animation: paste 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.message canvas {
+  display: block;
+  width: 100%;
+  border-radius: 18px;
+}

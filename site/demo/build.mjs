@@ -14,6 +14,8 @@ const root = join(here, "../..");
 const INSTEAD = [
   ["./seed", /ipc\/mock\/clips\.ts$/, "seed.ts"],
   ["./shots", /ipc\/mock\/index\.ts$/, "shots.ts"],
+  // The card of a recording asks the app for its first picture.
+  [join(root, "src/lib/platform"), /windows\/shots\/stack\.ts$/, "still.ts"],
 ];
 
 export async function buildDemos(outDir) {
@@ -36,7 +38,7 @@ export async function buildDemos(outDir) {
     ],
     resolve: { alias: { $lib: join(root, "src/lib") } },
     define: { __TAURI_BUILD__: "false" },
-    build: { outDir, emptyOutDir: true, target: "es2022", assetsInlineLimit: 0, chunkSizeWarningLimit: 2000, rollupOptions: { input: { picker: join(here, "picker.html"), capture: join(here, "capture.html") } } },
+    build: { outDir, emptyOutDir: true, target: "es2022", assetsInlineLimit: 0, chunkSizeWarningLimit: 2000, rollupOptions: { input: { picker: join(here, "picker.html"), capture: join(here, "capture.html"), record: join(here, "record.html") } } },
   });
   await copyFile(join(here, "boot.js"), join(outDir, "boot.js"));
 }

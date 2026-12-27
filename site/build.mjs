@@ -17,7 +17,7 @@ export const ARTICLES = ["features", "mac", "wispr-flow-alternative", "spokenly-
 /** Where "Contact the developers" leads. */
 const AUTHOR = "https://prodbyeddy.com/";
 /** The day the texts were last changed; goes to the sitemap and the structured data. */
-const UPDATED = "2026-12-26";
+const UPDATED = "2026-12-27";
 /** Proves to Google Search Console that the site is ours. Without the file the access is lost. */
 const GOOGLE = "google0a8d3afd8b650925.html";
 /** The same for Bing Webmaster Tools, as a tag on the home page. */
@@ -196,6 +196,13 @@ function homeBody(t, ctx) {
     <p class="lead">${t.model.lead}</p><a class="more" href="${href("tinyasr")}">${t.model.more}</a>
   </div>
 </section>
+<section class="card show edit" id="edit" tabindex="-1" data-keys="edit" data-edit>
+  <div class="head"><h2>${t.edit.h2}</h2><p class="lead">${t.edit.lead}</p></div>
+  <div class="paper">
+    <div class="texts">${t.edit.steps.map(([text, request]) => `<p><span>${text}</span></p>${request ? `<q>${request}</q>` : ""}`).join("")}</div>
+    ${CAPSULE}
+  </div>
+</section>
 ${t.film ? film(base, lang, t.film) : ""}<section class="card show" id="clipboard" tabindex="-1" data-keys="picker">
   <div class="head"><h2>${t.clip.h2}</h2><p class="lead">${t.clip.lead}</p></div>
   ${stage(base, lang, "picker", t.clip.alt)}
@@ -203,6 +210,10 @@ ${t.film ? film(base, lang, t.film) : ""}<section class="card show" id="clipboar
 <section class="card show" id="screenshots" tabindex="-1" data-keys="capture">
   <div class="head"><h2>${t.shots.h2}</h2><p class="lead">${t.shots.lead}</p></div>
   ${stage(base, lang, "capture", t.shots.alt)}
+</section>
+<section class="card show" id="recording" tabindex="-1" data-keys="record">
+  <div class="head"><h2>${t.record.h2}</h2><p class="lead">${t.record.lead}</p></div>
+  ${stage(base, lang, "record", t.record.alt)}
 </section>
 <section class="card cap privacy" id="privacy" tabindex="-1">
   <h2>${t.privacy.h2}</h2>
@@ -254,7 +265,7 @@ function structured({ lang, slug, page, url, home, articles, site, version, coun
     offers: { "@type": "Offer", price: 0, priceCurrency: "USD" },
     downloadUrl: RELEASES,
     installUrl: RELEASES,
-    screenshot: [`${site}media/picker-large-${lang}.webp`, `${site}media/capture-large-${lang}.webp`],
+    screenshot: [`${site}media/picker-large-${lang}.webp`, `${site}media/capture-large-${lang}.webp`, `${site}media/record-large-${lang}.webp`],
     image: `${site}icon-512.png`,
     sameAs: [REPO],
     author: { "@type": "Person", name: "prodbyEDDY", url: AUTHOR, sameAs: "https://github.com/prodbyEDDY" },
@@ -308,7 +319,7 @@ function document({ lang, slug, page, home, articles, site, version, counts }) {
       : `<a class="button" data-download="-setup.exe" href="${RELEASES}">${home.download}</a><a class="button second" data-to-mac href="${href("mac")}">${home.mac}</a>`
   }</div>`;
   const ctx = { base, lang, ui, href, link, buttons, articles, counts };
-  const tabs = [["dictation", home.tabs.dictation], ["clipboard", home.tabs.clipboard], ["screenshots", home.tabs.screenshots], ["compare", home.tabs.compare], ["faq", home.faq.h2]];
+  const tabs = [["dictation", home.tabs.dictation], ["clipboard", home.tabs.clipboard], ["screenshots", home.tabs.screenshots], ["recording", home.tabs.recording], ["compare", home.tabs.compare], ["faq", home.faq.h2]];
   const other = lang === "en" ? "ru" : "en";
   const body = glue(slug ? articleBody(page, ctx) : homeBody(home, ctx));
   const json = JSON.stringify(structured({ lang, slug, page, url, home, articles, site, version, counts })).replace(/</g, "\\u003c");
@@ -379,7 +390,7 @@ function homeMarkdown(t, lang) {
     text(t.lead),
     text(t.how),
     `- ${t.download}: ${RELEASES}\n- ${t.mac}: ${RELEASES}\n- GitHub: ${REPO}`,
-    ...[t.model, t.clip, t.shots, t.privacy].map((s) => `## ${s.h2}\n\n${text(s.lead)}`),
+    ...[t.model, t.edit, t.clip, t.shots, t.record, t.privacy].map((s) => `## ${s.h2}\n\n${text(s.lead)}`),
     `## ${t.compare.h2}\n\n${t.compare.lead}\n\n${mdTable(COMPARE[lang].columns, COMPARE[lang].rows)}\n\n${Object.values(SOURCES).map((s) => `- ${s}`).join("\n")}`,
     `## ${t.faq.h2}\n\n${t.faq.items.map(([q, a]) => `### ${q}\n\n${a}`).join("\n\n")}`,
   ].join("\n\n");

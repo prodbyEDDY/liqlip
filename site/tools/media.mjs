@@ -59,18 +59,18 @@ for (const name of ["say", "clipboard", "shots", "end"]) {
 }
 
 const windows = {};
-for (const [size, width, height] of [["large", 1280, 800], ["small", 700, 1008]]) {
+for (const [scene, size, width, height] of [["desk", "large", 1280, 800], ["desk", "small", 700, 1008], ["record", "large", 1280, 800], ["record", "small", 700, 1008]]) {
   for (const lang of ["en", "ru"]) {
     const desk = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 2 });
-    await desk.goto(`${origin}/site/tools/desk.html?lang=${lang}&wall=/work/shots.png`, { waitUntil: "networkidle" });
+    await desk.goto(`${origin}/site/tools/desk.html?lang=${lang}&scene=${scene}&wall=/work/${scene === "desk" ? "shots" : "clipboard"}.png`, { waitUntil: "networkidle" });
     await desk.evaluate(() => document.fonts.ready);
     await desk.screenshot({ path: join(work, "desk.png") });
-    await webp("desk.png", `desk-${size}-${lang}.webp`, 0.88);
+    await webp("desk.png", `${scene === "desk" ? "desk" : "desk-record"}-${size}-${lang}.webp`, 0.88);
     // Topmost first, in pixels of the picture: what Windows would tell the overlay.
-    windows[size] = await desk.evaluate(() =>
-      ["stats", "chat", "notes"].map((name) => {
-        const { x, y, width: w, height: h } = document.querySelector(`.${name}`).getBoundingClientRect();
-        return { x: x * 2, y: y * 2, w: w * 2, h: h * 2, children: [] };
+    (windows[scene] ??= {})[size] = await desk.evaluate(() =>
+      [...document.querySelectorAll(".win")].reverse().map((el, i) => {
+        const { x, y, width: w, height: h } = el.getBoundingClientRect();
+        return { x: x * 2, y: y * 2, w: w * 2, h: h * 2, children: [], id: i + 1 };
       }),
     );
   }
@@ -86,6 +86,8 @@ for (const lang of ["en", "ru"]) {
     ["picker", "small", 500, 720, "[data-card='35'].is-current"],
     ["capture", "large", 1280, 800, ".tb__btn[aria-label*='Ctrl+Z']:not(:disabled)"],
     ["capture", "small", 700, 1008, ".tb__btn[aria-label*='Ctrl+Z']:not(:disabled)"],
+    ["record", "large", 1280, 800, ".message canvas"],
+    ["record", "small", 700, 1008, ".message canvas"],
   ]) {
     const demo = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: size === "small" && name === "picker" ? 2 : 1.5 });
     await demo.goto(`${origin}/work/demo/${name}.html?lang=${lang}&mock-live=0&mock-position=${size === "small" ? "right" : "center"}`);
