@@ -1,0 +1,24 @@
+name: Probe (temporary)
+on:
+  push:
+    branches: [claude/project-thread-4rf4oj]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - run: mkdir dist
+      - run: rustup toolchain install stable --profile minimal
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: src-tauri, save-if: false }
+      - shell: bash
+        run: |
+          rm -rf src-tauri/target/sherpa-onnx-prebuilt
+          cargo clean --manifest-path src-tauri/Cargo.toml --locked -p sherpa-onnx-sys
+      - run: cargo test --manifest-path src-tauri/Cargo.toml --lib --no-run
+      - name: Browser
+        if: always()
+        run: cargo test --manifest-path src-tauri/Cargo.toml --lib live_browser -- --ignored --nocapture

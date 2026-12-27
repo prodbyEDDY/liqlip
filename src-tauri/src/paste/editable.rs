@@ -79,7 +79,44 @@ mod imp {
         // An absent pattern is an error here: the pointer is null.
         let value: Option<IUIAutomationValuePattern> = e.GetCurrentPatternAs(UIA_ValuePatternId).ok();
         let read_only = value.and_then(|v| v.CurrentIsReadOnly().ok()).map(|b| b.as_bool());
-        Ok(judge(e.CurrentControlType()?, read_only))
+        let field = judge(e.CurrentControlType()?, read_only);
+        // Rich editors live in a frame whose whole page is editable: the page has the focus and
+        // calls itself read-only, but the text at its caret does not.
+        if field == Field::No && e.CurrentControlType()? == UIA_DocumentControlTypeId && editable_page(&e) {
+            return Ok(Field::Yes);
+        }
+        Ok(field)
+    }
+
+    /// https://learn.microsoft.com/windows/win32/winauto/uiauto-textattribute-ids (IsReadOnly)
+    unsafe fn editable_page(e: &IUIAutomationElement) -> bool {
+        let takes_text = |r: IUIAutomationTextRange| {
+            // Mixed or unsupported is an object, not a boolean.
+            r.GetAttributeValue(UIA_IsReadOnlyAttributeId).is_ok_and(|v| bool::try_from(&v) == Ok(false))
+        };
+        let Ok(text) = e.GetCurrentPatternAs::<IUIAutomationTextPattern>(UIA_TextPatternId) else { return false };
+        text.GetSelection().and_then(|s| s.GetElement(0)).is_ok_and(takes_text) || text.DocumentRange().is_ok_and(takes_text)
+    }
+
+    #[cfg(test)]
+    pub fn describe() -> String {
+        unsafe {
+            let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+            let Ok(uia) = CoCreateInstance::<_, IUIAutomation2>(&CUIAutomation8, None, CLSCTX_INPROC_SERVER) else { return "no uia".into() };
+            let Ok(e) = uia.GetFocusedElement() else { return "no focus".into() };
+            let ro = |r: windows::core::Result<IUIAutomationTextRange>| {
+                r.map(|r| (r.GetText(40).map(|t| t.to_string()), r.GetAttributeValue(UIA_IsReadOnlyAttributeId).map(|v| bool::try_from(&v))))
+            };
+            let t = e.GetCurrentPatternAs::<IUIAutomationTextPattern>(UIA_TextPatternId);
+            format!(
+                "{:?} name={:?} class={:?} sel={:?} doc={:?}",
+                e.CurrentControlType(),
+                e.CurrentName().map(|n| n.to_string()),
+                e.CurrentClassName().map(|n| n.to_string()),
+                t.clone().map(|t| ro(t.GetSelection().and_then(|s| s.GetElement(0)))),
+                t.map(|t| ro(t.DocumentRange())),
+            )
+        }
     }
 
     /// `read_only` — the Value pattern's word, `None` without the pattern.
@@ -185,6 +222,10 @@ mod tests {
             ("paragraphs", "<div id=f contenteditable><p>one</p><p>two</p></div>", false),
             ("textbox", "<div id=f contenteditable role=textbox aria-multiline=true>text</div>", false),
             ("iframe", "<iframe id=f srcdoc=\"<body contenteditable>text</body>\"></iframe>", false),
+            ("frame body", "<iframe id=g srcdoc=\"<body contenteditable><p>text</p></body>\"></iframe><script>addEventListener('load',()=>{const d=g.contentDocument;g.focus();d.body.focus();d.getSelection().collapse(d.querySelector('p').firstChild,2)})</script>", false),
+            ("design mode", "<iframe id=g srcdoc=\"<p>text</p>\"></iframe><script>addEventListener('load',()=>{const d=g.contentDocument;d.designMode='on';g.contentWindow.focus();d.getSelection().collapse(d.querySelector('p').firstChild,2)})</script>", false),
+            ("plain frame", "<iframe id=f srcdoc=\"<p>text</p>\"></iframe>", true),
+            ("page with a field", "<p id=p>Just a page</p><input><script>addEventListener('load',()=>getSelection().selectAllChildren(p))</script>", true),
             ("edit context", "<div id=f tabindex=0 role=textbox>text</div><script>f.editContext=new EditContext()</script>", false),
         ] {
             let page = dir.join(format!("{}.html", name.replace(' ', "-")));
@@ -199,6 +240,7 @@ mod tests {
             let first = ask();
             std::thread::sleep(Duration::from_secs(1));
             let (field, none) = (ask(), nowhere());
+            println!("   {}", imp::describe());
             println!("{name}: first {first:?}, then {field:?}, nowhere {none}");
             if none != nowhere_wanted || (!nowhere_wanted && first == Field::No) {
                 wrong.push(name);
