@@ -1,6 +1,8 @@
 # Builds the version of package.json for Windows and the Mac and puts everything into a draft release,
-# with docs/releases/<version>.md as its text. "node scripts/release.mjs" on the PC with the signing key
-# then signs the installer for updates inside the app and publishes the draft (ARCHITECTURE §19).
+# with docs/releases/<version>.md as its text. The Windows installer goes in first; the Mac takes longer
+# and its two .dmg are added to the same release, published by then or not. "node scripts/release.mjs"
+# on the PC with the signing key signs the installer for updates inside the app and publishes the draft
+# (ARCHITECTURE §19).
 name: Release
 
 on:
@@ -22,7 +24,7 @@ jobs:
 
   draft:
     name: Draft release
-    needs: [windows, macos]
+    needs: windows
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -32,9 +34,8 @@ jobs:
 
       - uses: actions/download-artifact@v5
         with:
-          pattern: Liqlip-*
+          name: Liqlip-Windows-x64
           path: files
-          merge-multiple: true
 
       - name: Draft
         env:
@@ -43,6 +44,30 @@ jobs:
           version=$(jq -r .version package.json)
           ls -l files
           test -f "files/Liqlip_${version}_x64-setup.exe"
-          test "$(ls files/Liqlip_"${version}"_*.dmg | wc -l)" = 2
           gh release create "v$version" files/* --draft --target "$GITHUB_SHA" \
             --title "Liqlip $version" --notes-file "docs/releases/$version.md"
+
+  mac-files:
+    name: Add the Mac files
+    needs: [draft, macos]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/download-artifact@v5
+        with:
+          pattern: Liqlip-macOS-*
+          path: files
+          merge-multiple: true
+
+      - name: Upload
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(jq -r .version package.json)
+          ls -l files
+          test "$(ls files/Liqlip_"${version}"_*.dmg | wc -l)" = 2
+          gh release upload "v$version" files/*.dmg
