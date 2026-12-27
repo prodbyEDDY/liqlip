@@ -83,8 +83,8 @@ pub enum Event {
     Inserted { id: u32, end: InsertEnd },
     /// The mouse is over the card: it stays.
     HoldCard { on: bool },
-    /// Its text was copied, or it was closed.
-    CloseCard { copied: bool },
+    /// Its text was taken (copied, or put over the selection), or it was closed.
+    CloseCard { taken: bool },
     /// Its thread panicked.
     Crashed { id: u32 },
     Tick,
@@ -348,10 +348,10 @@ impl Machine {
                     f.until = now + if on { HOLD_CARD_MS } else { LEFT_CARD_MS };
                 }
             }
-            Event::CloseCard { copied } => {
+            Event::CloseCard { taken } => {
                 if self.flash.is_some_and(|f| f.card > 0) {
                     self.flash = None;
-                    self.done = copied;
+                    self.done = taken;
                 }
             }
             Event::Tick => {}

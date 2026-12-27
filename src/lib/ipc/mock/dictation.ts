@@ -18,6 +18,7 @@
 //                mic_lost (after 2 s) / no_speech / too_short
 //   fallback     GPU asked for, CPU used · enginefail — the model does not load · cpu — no GPU
 //   key          a key of the chosen service is saved · badkey — it is rejected · offline — no network ·
+//                copyfail / replacefail — the buttons of the card fail
 //                polishfail — the polish step times out (the notice `polish_timeout`)
 //   auto         /dictation.html: dictations run by themselves, one after another
 //
@@ -603,6 +604,10 @@ export const dictationHandlers: Record<string, (args: Args) => unknown> = {
   },
   dictation_card_copy: () => {
     if (has("copyfail")) throw fail("busy", "the clipboard is held by another app");
+    setPhase("idle", { done: true });
+  },
+  dictation_card_replace: () => {
+    if (has("replacefail")) throw fail("failed", "insert_failed");
     setPhase("idle", { done: true });
   },
   dictation_card_close: () => setPhase("idle"),

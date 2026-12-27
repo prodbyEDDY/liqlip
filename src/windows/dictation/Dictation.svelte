@@ -9,7 +9,7 @@
   import Ico from "$lib/components/Ico.svelte";
   import { t } from "$lib/i18n/index.svelte";
   import { scrollFade } from "$lib/scrollFade";
-  import { dictationCardClose, dictationCardCopy, dictationCardShown, dictationState, settingsGet } from "$lib/ipc/commands";
+  import { dictationCardClose, dictationCardCopy, dictationCardReplace, dictationCardShown, dictationState, settingsGet } from "$lib/ipc/commands";
   import { onDictationLevel, onDictationPartial, onDictationState, onSettingsChanged } from "$lib/ipc/events";
   import { isTauri } from "$lib/ipc/runtime";
   import type { DictationCard, DictationState, Settings } from "$lib/ipc/types";
@@ -23,6 +23,10 @@
   let message = $state<Message | null>(null);
   let card = $state<DictationCard | null>(null);
   let copyFailed = $state(false);
+  /** The selection is gone: only copying is left. */
+  let replaceFailed = $state(false);
+  let busy = $state(false);
+  const canReplace = $derived(!!card?.canReplace && !replaceFailed);
   let top = $state(false);
   let Dev = $state<Component | null>(null);
 
@@ -32,7 +36,7 @@
     const show = (s: DictationState) => {
       seen = true;
       stage.setState(s, () => {
-        if (s.card) [card, copyFailed] = [s.card, false];
+        if (s.card) [card, copyFailed, replaceFailed] = [s.card, false, false];
         else message = messageOf(s);
         flushSync();
         if (!s.card) return el.message.offsetWidth;
@@ -64,11 +68,17 @@
     };
   });
 
-  async function copy(): Promise<void> {
+  /** Both close the card, with the check mark. */
+  async function take(how: "copy" | "replace"): Promise<void> {
+    if (busy) return;
+    busy = true;
     try {
-      await dictationCardCopy(); // closes it, with the check mark
+      await (how === "copy" ? dictationCardCopy() : dictationCardReplace());
     } catch {
-      copyFailed = true;
+      if (how === "copy") copyFailed = true;
+      else replaceFailed = true;
+    } finally {
+      busy = false;
     }
   }
 
@@ -113,11 +123,14 @@
     <div class="words" dir="auto" use:scrollFade bind:this={cardEl.words}>{card?.text ?? ""}</div>
   </div>
   <div class="row" bind:this={cardEl.row}>
-    <span class="caption" role="status">{card ? t(`dictation.card.${card.kind}`) : ""}</span>
+    <span class="caption" role="status">{card ? t(replaceFailed ? "dictation.card.replaceFailed" : `dictation.card.${card.kind}`) : ""}</span>
     <button class="close" aria-label={t("dictation.card.close")} onclick={() => void dictationCardClose()}><Ico name="x" size={16} /></button>
-    <button class="copy" bind:this={cardEl.copy} onclick={copy}>
-      <Ico name="copy" size={16} />
-      {t(copyFailed ? "dictation.card.copyFailed" : "dictation.card.copy")}
+    {#if canReplace}
+      <button class="second" disabled={busy} onclick={() => take("copy")}>{t(copyFailed ? "dictation.card.copyFailed" : "dictation.card.copy")}</button>
+    {/if}
+    <button class="main" disabled={busy} bind:this={cardEl.main} onclick={() => take(canReplace ? "replace" : "copy")}>
+      <Ico name={canReplace ? "check" : "copy"} size={16} />
+      {t(canReplace ? "dictation.card.replace" : copyFailed ? "dictation.card.copyFailed" : "dictation.card.copy")}
     </button>
   </div>
 
@@ -393,12 +406,23 @@
   .row button:active {
     transform: scale(0.97);
   }
-  .copy {
+  .row button:disabled {
+    opacity: 0.6;
+  }
+  .second {
+    padding: 0 12px;
+    background: rgb(255 255 255 / 0.13);
+    color: var(--color-white);
+  }
+  .second:hover {
+    background: rgb(255 255 255 / 0.2);
+  }
+  .main {
     padding: 0 12px 0 10px;
     background: var(--color-white);
     color: var(--body);
   }
-  .copy:hover {
+  .main:hover {
     background: color-mix(in srgb, var(--color-white) 88%, var(--body));
   }
   .close {

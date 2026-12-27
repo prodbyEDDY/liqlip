@@ -32,6 +32,7 @@ const REWIND_MS = 435;
 /** The card rises when the circle is wide enough for it; its words follow the edge. */
 const RISE_AFTER_MS = 150;
 const WORDS_AFTER_MS = 110;
+const GLOW_OFF_MS = 90;
 /** The first dip of the text comes when the line has almost arrived. */
 const PULSE_AFTER_MS = 130;
 
@@ -43,7 +44,7 @@ export interface CardParts {
   /** Where the capsule was: the caption and the buttons. */
   row: HTMLElement;
   /** Grows out of the indicator. */
-  copy: HTMLElement;
+  main: HTMLElement;
 }
 
 export interface Parts {
@@ -254,8 +255,9 @@ export class Stage {
     this.spread(BODY.width);
     this.text.to(0, now, 130, linear);
     this.said.to(0, now, 100, linear);
-    this.setGlow(now, false);
-    const from = now + (narrow && !this.still ? RISE_AFTER_MS : 0);
+    // The light runs along the capsule: it is gone before the capsule stops being one.
+    this.glow.to(0, now, GLOW_OFF_MS, linear);
+    const from = now + (this.still ? 0 : narrow ? RISE_AFTER_MS : GLOW_OFF_MS);
     this.cue(from, (at) => {
       this.rise(height);
       this.indicator.to(0, at, 200, easeOut, 40);
@@ -502,10 +504,12 @@ export class Stage {
     this.set(this.parts.rightPill, { height });
     const shown = this.card.at(now);
     const hidden = shown === 0 && tall === 0;
+    // Nothing sticks out of a body that is still narrow.
+    const inside = half > 0.1 ? `inset(0 ${half.toFixed(2)}px)` : "none";
     this.set(p.sheet, {
       height: `${tall.toFixed(2)}px`,
       visibility: hidden ? "hidden" : "visible",
-      "clip-path": half > 0.1 ? `inset(0 ${half.toFixed(2)}px)` : "none",
+      "clip-path": inside,
     });
     this.set(p.words, {
       opacity: shown.toFixed(3),
@@ -516,11 +520,12 @@ export class Stage {
     this.set(p.row, {
       opacity: shown.toFixed(3),
       visibility: shown === 0 ? "hidden" : "visible",
+      "clip-path": inside,
       "pointer-events": live ? "auto" : "none",
     });
     this.set(p.sheet, { "pointer-events": live ? "auto" : "none" });
-    const folded = this.still ? 0 : 1 - shown;
-    this.set(p.copy, { "clip-path": folded > 0 ? `inset(0 0 0 calc((100% - ${DISC}px) * ${folded.toFixed(3)}) round 999px)` : "none" });
+    const folded = this.still || !live ? 0 : 1 - shown;
+    this.set(p.main, { "clip-path": folded > 0 ? `inset(0 0 0 calc((100% - ${DISC}px) * ${folded.toFixed(3)}) round 999px)` : "none" });
   }
 
   /** Write only what changed. */

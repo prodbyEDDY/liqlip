@@ -6,12 +6,13 @@
   import Button from "$lib/components/Button.svelte";
   import Dropdown from "$lib/components/Dropdown.svelte";
   import Ico from "$lib/components/Ico.svelte";
+  import SegmentedControl from "$lib/components/SegmentedControl.svelte";
   import Skeleton from "$lib/components/Skeleton.svelte";
   import Toggle from "$lib/components/Toggle.svelte";
   import { untrack } from "svelte";
   import { getLocale, t, type TranslationKey } from "$lib/i18n/index.svelte";
   import { clipboardText, dictationKeyClear, dictationKeySet, dictationKeyStatus, dictationKeyTest, dictationPolishTest, textCopy } from "$lib/ipc/commands";
-  import type { ApiKeyStatus, PolishPreset, PolishProvider } from "$lib/ipc/types";
+  import type { ApiKeyStatus, DictationEditResult, PolishPreset, PolishProvider } from "$lib/ipc/types";
   import { withCurrent } from "../logic";
   import { settings } from "../settings.svelte";
   import { dialogs, toasts } from "../ui.svelte";
@@ -31,6 +32,8 @@
   const service = $derived(SERVICES[provider]);
   const company = $derived(service.company);
   const services = Object.entries(SERVICES).map(([value, s]) => ({ value, label: s.name }));
+
+  const results = $derived((["replace", "show"] as DictationEditResult[]).map((v) => ({ value: v, label: t(`settings.dict.editResult.${v}`) })));
 
   // ── the key ──
   let key = $state<ApiKeyStatus | null>(null);
@@ -355,6 +358,16 @@
 
   <Group title={t("settings.dict.edit")} desc={t("settings.dict.edit.desc", { company })}>
     <KeysLink group="settings.dict.edit" chords={settings.value!.dictation.editTriggers.map((x) => triggerParts(x.input).map((k) => ("key" in k ? t(k.key) : k.text)))} />
+    <Row
+      label={t("settings.dict.editResult")}
+      desc={t("settings.dict.editResult.desc")}
+      note={settings.value!.dictation.overlay === "hidden" && settings.value!.dictation.editResult === "show" ? t("settings.dict.editResult.hidden") : null}
+      error={settings.message("dictation.editResult")}
+    >
+      {#snippet control(ids)}
+        <SegmentedControl options={results} value={settings.value!.dictation.editResult} onChange={(v) => settings.set("dictation.editResult", v)} ariaLabel={t("settings.dict.editResult")} describedby={ids.describedby} full={false} />
+      {/snippet}
+    </Row>
   </Group>
 
   <Group title={t("settings.dict.claude.sample")} desc={t("settings.dict.claude.sample.desc", { company })} plain>

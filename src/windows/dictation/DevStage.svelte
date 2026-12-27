@@ -150,13 +150,14 @@
         send("idle");
       });
     },
-    nowhere: () => (open(), show(say(NOTE, 700, 230) + 300, 700, 0, { kind: "nowhere", text: NOTE })),
-    answer: () => (open(), show(say("Что это значит простыми словами?", 700, 260) + 300, 500, 1900, { kind: "answer", text: ANSWER })),
-    "nowhere, no live": () => (open(), show(1600, 700, 0, { kind: "nowhere", text: "Да, хорошо." })),
-    "nowhere, long": () => (open(), show(900, 300, 0, { kind: "nowhere", text: Array.from({ length: 5 }, () => VIDEO).join("\n\n") })),
+    nowhere: () => (open(), show(say(NOTE, 700, 230) + 300, 700, 0, { kind: "nowhere", text: NOTE, canReplace: false })),
+    answer: () => (open(), show(say("Что это значит простыми словами?", 700, 260) + 300, 500, 1900, { kind: "answer", text: ANSWER, canReplace: false })),
+    edit: () => (open(), show(say("Короче и вежливее", 700, 300) + 300, 500, 1600, { kind: "edit", text: "Пришлите, пожалуйста, отчёт до пятницы, чтобы я успел его посмотреть.", canReplace: true })),
+    "nowhere, no live": () => (open(), show(1600, 700, 0, { kind: "nowhere", text: "Да, хорошо.", canReplace: false })),
+    "nowhere, long": () => (open(), show(900, 300, 0, { kind: "nowhere", text: Array.from({ length: 5 }, () => VIDEO).join("\n\n"), canReplace: false })),
     "card, then on": () => {
       open();
-      show(900, 300, 0, { kind: "nowhere", text: NOTE });
+      show(900, 300, 0, { kind: "nowhere", text: NOTE, canReplace: false });
       after(3600, () => (open(), finish(say("Следующая диктовка", 500, 300) + 300, 500, 0)));
     },
     // The next dictation starts while the check mark is on screen; then while the capsule closes.

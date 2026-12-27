@@ -309,6 +309,7 @@ pub fn run() {
             dictation::session::dictation_cancel,
             dictation::session::dictation_repeat_last,
             dictation::session::dictation_card_copy,
+            dictation::session::dictation_card_replace,
             dictation::session::dictation_card_close,
             dictation::session::dictation_card_shown,
             dictation::session::dictation_try_start,

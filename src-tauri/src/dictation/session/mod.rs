@@ -42,6 +42,8 @@ const HEARTBEAT: Duration = Duration::from_millis(500);
 
 /// The app is asked for its selection at the key press; by the end of the speech it has answered.
 const SELECTION_WAIT: Duration = Duration::from_secs(6);
+/// A card with "Replace" waits for a decision, not only to be read.
+const ASK_MS: machine::Ms = 60_000;
 
 enum Msg {
     Event { at: machine::Ms, event: Event, window: isize },
@@ -60,8 +62,19 @@ struct Hub {
     /// `polish`'s own word for its failure.
     polish_notice: Mutex<Option<String>>,
     /// The text of the open card; gone with it.
-    card: Mutex<Option<DictationCard>>,
+    card: Mutex<Option<Card>>,
+    /// A second click while the first one replaces does nothing.
+    replacing: AtomicBool,
     recent: Mutex<recent::Recent>,
+}
+
+struct Card {
+    shown: DictationCard,
+    /// The text as it goes into the document: with the spaces around the selection.
+    text: String,
+    /// Where it can go: the window and what was selected in it.
+    over: Option<(isize, String)>,
+    restore_clipboard: bool,
 }
 
 static HUB: OnceLock<Hub> = OnceLock::new();
@@ -316,6 +329,7 @@ fn hub(app: &AppHandle) -> &'static Hub {
             recording: AtomicU32::new(0),
             polish_notice: Mutex::new(None),
             card: Mutex::new(None),
+            replacing: AtomicBool::new(false),
             recent: Mutex::default(),
         }
     })
@@ -568,7 +582,7 @@ impl Hub {
                 if v.phase == DictationPhase::Idle {
                     *card = None;
                 }
-                card.clone().filter(|_| v.phase == DictationPhase::Card)
+                card.as_ref().filter(|_| v.phase == DictationPhase::Card).map(|c| c.shown.clone())
             },
         };
         events::dictation_state(&self.app, &state);
@@ -1003,17 +1017,29 @@ fn insert_text(hub: &'static Hub, take: &Arc<Take>) {
         std::thread::spawn(move || insert::keep(&app, &whole, target));
     }
     let card = overlay::enabled(&hub.app);
+    let ask = take.edit && !aside && card && take.settings.edit_result == DictationEditResult::Show && !lock::is_locked();
     let text = Text { submit, card, ..take.insertion(&text) };
     let end = match take.selection.get() {
         _ if aside && card && !lock::is_locked() => InsertEnd::Shown { ms: insert::reading_ms(text.text) },
         _ if aside => insert::copied(&text),
+        Some(_) if ask => InsertEnd::Shown { ms: ASK_MS },
         Some(selected) => insert::over(&hub.app, &text, selected, &|| take.gone()),
         None => insert::insert(&hub.app, &text, &|| take.gone()),
     };
     match end {
         InsertEnd::Shown { .. } => {
-            let kind = if aside { DictationCardKind::Answer } else { DictationCardKind::Nowhere };
-            *hub.card.lock() = Some(DictationCard { kind, text: text.text.trim().to_string() });
+            let over = take.selection.get().filter(|_| ask && !paste::editable::nowhere()).map(|s| (take.window, s.clone()));
+            let kind = match &over {
+                _ if aside => DictationCardKind::Answer,
+                Some(_) => DictationCardKind::Edit,
+                None => DictationCardKind::Nowhere,
+            };
+            *hub.card.lock() = Some(Card {
+                shown: DictationCard { kind, text: text.text.trim().to_string(), can_replace: over.is_some() },
+                text: text.text.to_string(),
+                over,
+                restore_clipboard: take.settings.restore_clipboard,
+            });
         }
         // Without the overlay nothing else says where the text is.
         InsertEnd::Copied(_) if !card => crate::picker::hud::show(&hub.app, HudKind::Copied, None),
@@ -1065,17 +1091,53 @@ pub async fn dictation_cancel(app: AppHandle) -> Result<(), String> {
 /// Copy the text of the open card and close it.
 #[tauri::command]
 pub async fn dictation_card_copy(app: AppHandle) -> Result<(), String> {
-    let text = HUB.get().and_then(|h| h.card.lock().as_ref().map(|c| c.text.clone())).ok_or("not_found: no card is open")?;
+    let text = HUB.get().and_then(|h| h.card.lock().as_ref().map(|c| c.shown.text.clone())).ok_or("not_found: no card is open")?;
     super::blocking(move || paste::copy_text(&text)).await?;
-    send(&app, Event::CloseCard { copied: true });
+    send(&app, Event::CloseCard { taken: true });
     Ok(())
+}
+
+/// Put the text of the open card in the place of the selection it was made from, and close the card.
+/// `failed: insert_failed` — the selection is not there any more; the card stays.
+#[tauri::command]
+pub async fn dictation_card_replace(app: AppHandle) -> Result<(), String> {
+    super::blocking(move || replace_from_card(&app)).await
+}
+
+fn replace_from_card(app: &AppHandle) -> Result<(), String> {
+    const NO_CARD: &str = "not_found: no card is open";
+    let hub = HUB.get().ok_or(NO_CARD)?;
+    let (text, (window, selected), restore) = {
+        let card = hub.card.lock();
+        let c = card.as_ref().ok_or(NO_CARD)?;
+        (c.text.clone(), c.over.clone().ok_or("invalid: nothing to replace")?, c.restore_clipboard)
+    };
+    if hub.replacing.swap(true, Ordering::AcqRel) {
+        return Err("busy: already replacing".into());
+    }
+    // The click is the user's word: they may have been in another window meanwhile.
+    #[cfg(native)]
+    if foreground() != window {
+        paste::focus::bring_to_front(window, Duration::from_millis(500));
+    }
+    let run = || paste::selection::replace(app, window, &selected, &text, restore, false, &|| false);
+    let end = std::panic::catch_unwind(std::panic::AssertUnwindSafe(run));
+    hub.replacing.store(false, Ordering::Release);
+    logx::warn("dictation", &format!("replace from the card: {:?}", end.as_ref().ok()));
+    match end {
+        Ok(paste::dictation::Outcome::Inserted) => {
+            send(app, Event::CloseCard { taken: true });
+            Ok(())
+        }
+        _ => Err(error_text(DictationErrorCode::InsertFailed)),
+    }
 }
 
 /// Close the card without copying.
 #[tauri::command]
 pub async fn dictation_card_close(app: AppHandle) -> Result<(), String> {
     if HUB.get().is_some() {
-        send(&app, Event::CloseCard { copied: false });
+        send(&app, Event::CloseCard { taken: false });
     }
     Ok(())
 }

@@ -596,9 +596,9 @@ fn a_card_stays_until_it_is_read_copied_or_closed() {
     assert_eq!((r.phase(), r.m.view().done), (Phase::Idle, false));
     for copied in [true, false] {
         let mut r = with_card();
-        r.at(500, Event::CloseCard { copied });
+        r.at(500, Event::CloseCard { taken: copied });
         assert_eq!((r.phase(), r.m.view().done), (Phase::Idle, copied));
-        r.at(500, Event::CloseCard { copied: true });
+        r.at(500, Event::CloseCard { taken: true });
         assert_eq!(r.m.view().done, copied, "a second click means nothing");
     }
 }

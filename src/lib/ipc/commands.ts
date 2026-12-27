@@ -547,6 +547,10 @@ export const dictationRepeatLast = (): Promise<void> =>
 export const dictationCardCopy = () =>
   call<void>("dictation_card_copy");
 
+/** `dictation_card_replace` — Put the text of the open card over the selection it was made from and close it. */
+export const dictationCardReplace = () =>
+  call<void>("dictation_card_replace");
+
 /** `dictation_card_close` — Close the card without copying. */
 export const dictationCardClose = () =>
   call<void>("dictation_card_close");

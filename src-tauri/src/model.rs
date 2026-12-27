@@ -1465,6 +1465,17 @@ pub enum DictationLive {
     Type,
 }
 
+/// What happens to the new text when the selection is changed by voice.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DictationEditResult {
+    /// it takes the place of the selection at once
+    #[default]
+    Replace,
+    /// the overlay shows it first, with a button that replaces
+    Show,
+}
+
 /// How the text reaches the app: clipboard paste or synthesized Unicode input.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -1568,6 +1579,7 @@ pub struct DictationSettings {
     pub triggers: Vec<DictationTrigger>,
     /// keys that change the selected text by voice; they do nothing until a key of the chosen service is saved
     pub edit_triggers: Vec<DictationTrigger>,
+    pub edit_result: DictationEditResult,
     /// catalog id of the active model; `""` = not chosen
     pub model: String,
     /// `"auto"` or a language code (only models that accept one)
@@ -1657,6 +1669,8 @@ pub enum DictationCardKind {
     Nowhere,
     /// a question about the selection was answered: nothing is replaced
     Answer,
+    /// the changed selection, shown before it is replaced (`DictationSettings::edit_result`)
+    Edit,
 }
 
 /// The text in the opened overlay.
@@ -1665,6 +1679,9 @@ pub enum DictationCardKind {
 pub struct DictationCard {
     pub kind: DictationCardKind,
     pub text: String,
+    /// the selection it was made from can take it: there is a "Replace" button
+    #[serde(default)]
+    pub can_replace: bool,
 }
 
 /// `dictation:state` payload and `dictation_state` result.

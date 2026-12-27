@@ -145,6 +145,7 @@ export const PLACES: readonly Place[] = [
     { label: "settings.dict.claude.enabled", words: "claude ии нейросеть улучшить ai polish" },
     { label: "settings.dict.claude.preset", near: "settings.dict.claude.key", words: "стиль перевод письмо style translate" },
     { label: "settings.dict.claude.apps", near: "settings.dict.claude.key", words: "приложение программа telegram slack vs code outlook program per app" },
+    { label: "settings.dict.editResult", near: "settings.dict.claude.key", words: "заменить показать плашка выделенный скопировать replace show copy selection" },
     { label: "settings.dict.edit", near: "settings.dict.claude.key", words: "выделенный текст изменить переписать перевести голосом команда selected selection rewrite translate voice" },
   ]),
   ...inSection("transcribe", [
