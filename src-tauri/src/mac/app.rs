@@ -130,6 +130,7 @@ extern "C" {
     fn AXUIElementSetAttributeValue(element: *const c_void, attribute: *const c_void, value: *const c_void) -> i32;
     fn AXUIElementCopyAttributeValue(element: *const c_void, attribute: *const c_void, value: *mut *const c_void) -> i32;
     fn AXUIElementSetMessagingTimeout(element: *const c_void, seconds: f32) -> i32;
+    fn AXUIElementIsAttributeSettable(element: *const c_void, attribute: *const c_void, settable: *mut u8) -> i32;
 }
 
 /// May Liqlip type into other apps and see the dictation key
@@ -195,6 +196,20 @@ fn ax_copy(e: &Ax, attribute: &'static str) -> Option<Ax> {
     // SAFETY: a valid element and name; on success `value` is a reference we own.
     let r = unsafe { AXUIElementCopyAttributeValue(e.0, &*name as *const CFString as _, &mut value) };
     (r == 0 && !value.is_null()).then(|| Ax(value))
+}
+
+/// What has the keyboard inside an app: its role, and whether its value can be set.
+pub fn focused_role(pid: i32) -> Option<(String, bool)> {
+    let e = ax_copy(&ax_app(pid)?, "AXFocusedUIElement")?;
+    // SAFETY: a valid element.
+    unsafe { AXUIElementSetMessagingTimeout(e.0, AX_TIMEOUT) };
+    let role = ax_copy(&e, "AXRole")?;
+    // SAFETY: a live CF object; the type is checked by the downcast.
+    let role = unsafe { &*(role.0 as *const CFType) }.downcast_ref::<CFString>()?.to_string();
+    let (name, mut settable) = (CFString::from_static_str("AXValue"), 0u8);
+    // SAFETY: a valid element and name; `settable` outlives the call.
+    let r = unsafe { AXUIElementIsAttributeSettable(e.0, &*name as *const CFString as _, &mut settable) };
+    Some((role, r == 0 && settable != 0))
 }
 
 /// The title of the window an app works in; empty without the permission.

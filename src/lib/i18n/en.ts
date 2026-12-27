@@ -1232,6 +1232,7 @@ export const en = {
   "settings.dict.error.too_long": "Too much text is selected.",
   "settings.dict.error.bad_key": "The AI service refused the key. Check it on the “AI cleanup” page.",
   "settings.dict.error.edit_failed": "The AI did not answer. The text is unchanged.",
+  "settings.dict.error.edit_unclear": "The AI did not understand the request. Say it another way.",
   "settings.dict.behavior": "While you speak",
   "settings.dict.live": "Text as you speak",
   "settings.dict.live.off": "No",
@@ -1593,6 +1594,12 @@ export const en = {
   "dictation.error.tooLong": "Too much selected — take a smaller piece",
   "dictation.error.badKey": "The AI service refused the key — check it in Settings",
   "dictation.error.editFailed": "The AI didn't answer — the text is unchanged",
+  "dictation.error.editUnclear": "The AI didn't get it — say it another way",
+  "dictation.card.nowhere": "Nowhere to insert it",
+  "dictation.card.answer": "Answer",
+  "dictation.card.copy": "Copy",
+  "dictation.card.close": "Close",
+  "dictation.card.copyFailed": "Didn't copy, try again",
   // <<< dictation overlay
 
   // >>> shelf round v1.2: picker.v12.*

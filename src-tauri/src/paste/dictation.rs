@@ -33,6 +33,8 @@ pub(crate) struct Request<'a> {
     pub live: bool,
     /// Press Enter in the same window after the text ("press enter"); the text may be empty.
     pub submit: bool,
+    /// Leave a text that could not be delivered on the clipboard.
+    pub copy_missed: bool,
     pub cancelled: &'a dyn Fn() -> bool,
 }
 
@@ -63,7 +65,7 @@ pub(crate) fn insert(app: &AppHandle, r: &Request<'_>) -> Outcome {
         return Outcome::Inserted;
     }
     let _serial = flow::serial();
-    let missed = |copy: bool| copy && !r.live && !r.text.is_empty() && super::copy_text(r.text).map_err(|e| crate::logx::warn("paste", &e)).is_ok();
+    let missed = |copy: bool| copy && r.copy_missed && !r.live && !r.text.is_empty() && super::copy_text(r.text).map_err(|e| crate::logx::warn("paste", &e)).is_ok();
     let mut typed_some = false;
     // The user may switch windows at this very moment: look again instead of giving up.
     for _ in 0..3 {

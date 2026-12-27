@@ -341,7 +341,7 @@ const POLISHED = {
   },
 } as const;
 
-let session: DictationState = { phase: "idle", session: 0, error: null, target: null, triggerMode: "auto", startedAt: null, notice: null, done: false };
+let session: DictationState = { phase: "idle", session: 0, error: null, target: null, triggerMode: "auto", startedAt: null, notice: null, done: false, card: null };
 /** Bumped whenever the running flow must stop (cancel, a new session). */
 let flow = 0;
 let trying = false;
@@ -351,7 +351,7 @@ let lastText = "";
 let partialTimer: ReturnType<typeof setInterval> | undefined;
 
 function setPhase(phase: DictationPhase, patch: Partial<DictationState> = {}): void {
-  session = { ...session, error: null, done: false, ...patch, phase, startedAt: phase === "listening" ? Date.now() : null };
+  session = { ...session, error: null, done: false, card: null, ...patch, phase, startedAt: phase === "listening" ? Date.now() : null };
   mockEmit<DictationState>("dictation:state", session);
 }
 
@@ -601,6 +601,12 @@ export const dictationHandlers: Record<string, (args: Args) => unknown> = {
   dictation_repeat_last: () => {
     if (!lastText) throw fail("not_found", "nothing dictated yet");
   },
+  dictation_card_copy: () => {
+    if (has("copyfail")) throw fail("busy", "the clipboard is held by another app");
+    setPhase("idle", { done: true });
+  },
+  dictation_card_close: () => setPhase("idle"),
+  dictation_card_shown: () => {},
   dictation_try_start: tryStart,
   dictation_try_stop: tryStop,
   dictation_mics: () => MICS,

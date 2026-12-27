@@ -1231,6 +1231,7 @@ export const ru: Record<TranslationKey, string> = {
   "settings.dict.error.too_long": "Выделено слишком много текста.",
   "settings.dict.error.bad_key": "Сервис не принял ключ. Проверьте его на странице «Нейросеть».",
   "settings.dict.error.edit_failed": "Нейросеть не ответила. Текст остался прежним.",
+  "settings.dict.error.edit_unclear": "Нейросеть не поняла просьбу. Скажите её иначе.",
   "settings.dict.behavior": "Пока вы говорите",
   "settings.dict.live": "Текст на лету",
   "settings.dict.live.off": "Нет",
@@ -1592,6 +1593,12 @@ export const ru: Record<TranslationKey, string> = {
   "dictation.error.tooLong": "Выделено слишком много — возьмите меньше",
   "dictation.error.badKey": "Сервис не принял ключ — проверьте в настройках",
   "dictation.error.editFailed": "Нейросеть не ответила — текст остался прежним",
+  "dictation.error.editUnclear": "Нейросеть не поняла — скажите иначе",
+  "dictation.card.nowhere": "Вставить некуда",
+  "dictation.card.answer": "Ответ",
+  "dictation.card.copy": "Скопировать",
+  "dictation.card.close": "Закрыть",
+  "dictation.card.copyFailed": "Не вышло, ещё раз",
   // <<< dictation overlay
 
   // >>> shelf round v1.2: picker.v12.*

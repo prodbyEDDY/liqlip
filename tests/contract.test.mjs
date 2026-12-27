@@ -42,7 +42,7 @@ test("every §9.6 command is documented, registered, wrapped and mocked", async 
   // + 23 dictation commands (v1.2) + clip_move_in_folder (v1.2) + save_text_file, update_check, update_install (1.2.1)
   // + 5 for transcribing files + update_found, update_notice_ready, update_notice_close
   // + 2 for the macOS permissions + 5 for screen recording + 4 of the tray menu + open_channel
-  assert.equal(documented.length, 139, "ARCHITECTURE §9.6 lists 139 commands");
+  assert.equal(documented.length, 142, "ARCHITECTURE §9.6 lists 142 commands");
   assert.deepEqual(sorted(registered), sorted(documented), "lib.rs generate_handler! ≡ §9.6");
   assert.deepEqual(sorted(wrapped), sorted(documented), "commands.ts ≡ §9.6");
   assert.deepEqual(sorted(MOCK_COMMANDS), sorted(documented), "mock router ≡ §9.6");

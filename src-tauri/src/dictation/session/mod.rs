@@ -59,6 +59,8 @@ struct Hub {
     recording: AtomicU32,
     /// `polish`'s own word for its failure.
     polish_notice: Mutex<Option<String>>,
+    /// The text of the open card; gone with it.
+    card: Mutex<Option<DictationCard>>,
     recent: Mutex<recent::Recent>,
 }
 
@@ -112,6 +114,8 @@ struct Texts {
     whole: String,
     /// "Press enter" was said at the end.
     submit: bool,
+    /// It answers a question about the selection: shown, not inserted.
+    aside: bool,
     /// Being inserted: a late cloud answer changes nothing.
     frozen: bool,
 }
@@ -158,6 +162,7 @@ impl Take {
             restore_clipboard: self.settings.restore_clipboard,
             started_in: self.window,
             submit: false,
+            card: false,
         }
     }
 
@@ -310,6 +315,7 @@ fn hub(app: &AppHandle) -> &'static Hub {
             state: Mutex::new(idle_state()),
             recording: AtomicU32::new(0),
             polish_notice: Mutex::new(None),
+            card: Mutex::new(None),
             recent: Mutex::default(),
         }
     })
@@ -325,11 +331,17 @@ fn idle_state() -> DictationState {
         started_at: None,
         notice: None,
         done: false,
+        card: None,
     }
 }
 
 fn send(app: &AppHandle, event: Event) {
     hub(app).post(event);
+}
+
+/// The mouse came over the card or left it.
+pub fn hold_card(app: &AppHandle, on: bool) {
+    send(app, Event::HoldCard { on });
 }
 
 // ── The actor ───────────────────────────────────────────────────────────────
@@ -551,6 +563,13 @@ impl Hub {
                 Notice::Polish => self.polish_notice.lock().clone().unwrap_or_else(|| "polish_failed".into()),
             }),
             done: v.done,
+            card: {
+                let mut card = self.card.lock();
+                if v.phase == DictationPhase::Idle {
+                    *card = None;
+                }
+                card.clone().filter(|_| v.phase == DictationPhase::Card)
+            },
         };
         events::dictation_state(&self.app, &state);
     }
@@ -716,6 +735,7 @@ fn prepare(hub: &'static Hub, take: &Arc<Take>) {
         return hub.post(Event::NoModel { id: take.id, code: engine::missing(app) });
     }
     engine::warm(app);
+    paste::editable::warm();
     #[cfg(native)]
     if let Some(t) = paste::focus::dictation_target(app, take.window) {
         *take.target.lock() = Some(t.info);
@@ -748,7 +768,8 @@ fn run_live(hub: &'static Hub, take: &Arc<Take>, feed: &Receiver<Vec<f32>>) -> O
             return Some(LiveEnd { result: Err(code), pieces });
         }
     };
-    let mut typing_works = typing;
+    // Typed into a page the words would be gone; kept, they are shown at the end.
+    let mut typing_works = typing && !paste::editable::nowhere();
     let mut shown = engine::StreamUpdate::default();
     let mut steady = steady::Steady::default();
     let mut shown_at = Instant::now() - PARTIAL_EVERY;
@@ -872,7 +893,7 @@ fn recognize(hub: &'static Hub, take: &Arc<Take>) {
         let insert = pieces.join(polish::local(&rest, s).trim_start_matches(' '));
         let whole = pieces.text().trim().to_string();
         let empty = whole.is_empty();
-        *take.text.lock() = Texts { raw: said, insert, whole, submit, frozen: false };
+        *take.text.lock() = Texts { raw: said, insert, whole, submit, ..Texts::default() };
         // With the cloud the local text may be empty and the raw one not (fillers only): nothing
         // to say either way.
         if empty && !submit {
@@ -923,10 +944,10 @@ fn edit_text(hub: &'static Hub, take: &Arc<Take>) {
         return;
     }
     match result {
-        Ok(text) => {
+        Ok(edited) => {
             {
                 let mut t = take.text.lock();
-                (t.insert, t.whole) = (text.clone(), text.trim().to_string());
+                (t.insert, t.whole, t.aside) = (edited.text.clone(), edited.text.trim().to_string(), edited.aside);
             }
             hub.post(Event::Polished { id: take.id, notice: false });
         }
@@ -957,10 +978,10 @@ fn polish_text(hub: &'static Hub, take: &Arc<Take>) {
 }
 
 fn insert_text(hub: &'static Hub, take: &Arc<Take>) {
-    let (text, whole, submit) = {
+    let (text, whole, submit, aside) = {
         let mut t = take.text.lock();
         t.frozen = true;
-        (std::mem::take(&mut t.insert), t.whole.clone(), t.submit)
+        (std::mem::take(&mut t.insert), t.whole.clone(), t.submit, t.aside)
     };
     // Pieces typed live need the space even when nothing is left to insert.
     let ends_open = !whole.ends_with(char::is_whitespace);
@@ -981,11 +1002,23 @@ fn insert_text(hub: &'static Hub, take: &Arc<Take>) {
         let target = current_target(&app).or_else(|| take.target.lock().clone());
         std::thread::spawn(move || insert::keep(&app, &whole, target));
     }
-    let text = Text { submit, ..take.insertion(&text) };
+    let card = overlay::enabled(&hub.app);
+    let text = Text { submit, card, ..take.insertion(&text) };
     let end = match take.selection.get() {
+        _ if aside && card && !lock::is_locked() => InsertEnd::Shown { ms: insert::reading_ms(text.text) },
+        _ if aside => insert::copied(&text),
         Some(selected) => insert::over(&hub.app, &text, selected, &|| take.gone()),
         None => insert::insert(&hub.app, &text, &|| take.gone()),
     };
+    match end {
+        InsertEnd::Shown { .. } => {
+            let kind = if aside { DictationCardKind::Answer } else { DictationCardKind::Nowhere };
+            *hub.card.lock() = Some(DictationCard { kind, text: text.text.trim().to_string() });
+        }
+        // Without the overlay nothing else says where the text is.
+        InsertEnd::Copied(_) if !card => crate::picker::hud::show(&hub.app, HudKind::Copied, None),
+        _ => {}
+    }
     if !take.edit && !take.gone() && matches!(end, InsertEnd::Done) {
         // The text went into the window in front, whichever the dictation began in.
         let window = Some(foreground()).filter(|w| *w != 0).unwrap_or(take.window);
@@ -1002,7 +1035,7 @@ fn current_target(app: &AppHandle) -> Option<TargetInfo> {
 
 /// Somebody is dictating or waits for the text: other work with the model steps aside.
 pub fn busy() -> bool {
-    let idle = |h: &Hub| matches!(h.state.lock().phase, DictationPhase::Idle | DictationPhase::Error);
+    let idle = |h: &Hub| matches!(h.state.lock().phase, DictationPhase::Idle | DictationPhase::Error | DictationPhase::Card);
     trial::active() || HUB.get().is_some_and(|h| !idle(h))
 }
 
@@ -1026,6 +1059,33 @@ pub async fn dictation_toggle(app: AppHandle) -> Result<(), String> {
 #[tauri::command]
 pub async fn dictation_cancel(app: AppHandle) -> Result<(), String> {
     cancel(&app);
+    Ok(())
+}
+
+/// Copy the text of the open card and close it.
+#[tauri::command]
+pub async fn dictation_card_copy(app: AppHandle) -> Result<(), String> {
+    let text = HUB.get().and_then(|h| h.card.lock().as_ref().map(|c| c.text.clone())).ok_or("not_found: no card is open")?;
+    super::blocking(move || paste::copy_text(&text)).await?;
+    send(&app, Event::CloseCard { copied: true });
+    Ok(())
+}
+
+/// Close the card without copying.
+#[tauri::command]
+pub async fn dictation_card_close(app: AppHandle) -> Result<(), String> {
+    if HUB.get().is_some() {
+        send(&app, Event::CloseCard { copied: false });
+    }
+    Ok(())
+}
+
+/// The card is laid out and `height` px high: from now on it takes the mouse.
+#[tauri::command]
+pub async fn dictation_card_shown(app: AppHandle, height: f64) -> Result<(), String> {
+    if height.is_finite() && height > 0.0 {
+        overlay::card_shown(&app, height);
+    }
     Ok(())
 }
 

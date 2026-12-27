@@ -89,6 +89,8 @@ windows = { version = "0.62", features = [
     "Win32_Foundation",
     # GetWindowLongPtrW / SetWindowLongPtrW (WS_EX_TOOLWINDOW on the shelf + HUD windows).
     "Win32_UI_WindowsAndMessaging",
+    # Is there a text field under the caret (paste/editable.rs).
+    "Win32_UI_Accessibility",
     # GetUserDefaultUILanguage (i18n_native: `language: system`).
     "Win32_Globalization",
     # RegGetValueW (tray icon variant for a light / dark taskbar).

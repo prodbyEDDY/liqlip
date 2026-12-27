@@ -83,6 +83,11 @@ pub(crate) fn inset(r: PxRect, by: i32) -> PxRect {
     PxRect { x: r.x + by, y: r.y + by, w: (r.w - 2 * by).max(0), h: (r.h - 2 * by).max(0) }
 }
 
+/// One switch without a watcher. Main thread.
+pub(crate) fn set(h: isize, on: bool) {
+    imp::set_click_through(h, on);
+}
+
 /// Is `h` the foreground window?
 pub(crate) fn is_foreground(h: isize) -> bool {
     imp::is_foreground(h)

@@ -32,7 +32,7 @@ pub fn active() -> bool {
 /// Blocking (the microphone opens within 3 s).
 pub fn start(app: &AppHandle) -> Result<(), String> {
     let hub = hub(app);
-    if !matches!(hub.state.lock().phase, DictationPhase::Idle | DictationPhase::Error) {
+    if !matches!(hub.state.lock().phase, DictationPhase::Idle | DictationPhase::Error | DictationPhase::Card) {
         return Err("busy: a dictation is running".into());
     }
     if !engine::is_ready(app) {

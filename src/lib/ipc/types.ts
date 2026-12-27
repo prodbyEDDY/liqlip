@@ -903,8 +903,16 @@ export interface DictationSettings {
   vocabulary: string[];
   polish: PolishSettings;
 }
-export type DictationPhase = "idle" | "starting" | "listening" | "transcribing" | "polishing" | "inserting" | "error";
-export type DictationErrorCode = "no_model" | "model_loading" | "model_failed" | "no_mic" | "mic_denied" | "mic_lost" | "too_short" | "no_speech" | "insert_failed" | "elevated" | "failed" | "no_selection" | "too_long" | "bad_key" | "edit_failed";
+export type DictationPhase = "idle" | "starting" | "listening" | "transcribing" | "polishing" | "inserting" | "error" | "card";
+export type DictationErrorCode = "no_model" | "model_loading" | "model_failed" | "no_mic" | "mic_denied" | "mic_lost" | "too_short" | "no_speech" | "insert_failed" | "elevated" | "failed" | "no_selection" | "too_long" | "bad_key" | "edit_failed" | "edit_unclear";
+/** Why a text is shown instead of being inserted: no text field took it, or it answers a question about the selection. */
+export type DictationCardKind = "nowhere" | "answer";
+
+/** The text in the opened overlay. */
+export interface DictationCard {
+  kind: DictationCardKind;
+  text: string;
+}
 
 /** `dictation:state` payload and `dictation_state` result. */
 export interface DictationState {
@@ -921,6 +929,8 @@ export interface DictationState {
   notice: string | null;
   /** with `idle` only: the text of the last dictation was inserted and there is no remark */
   done: boolean;
+  /** set with `card` only */
+  card: DictationCard | null;
 }
 
 /** `dictation:partial` — live text. */

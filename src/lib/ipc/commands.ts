@@ -543,6 +543,18 @@ export const dictationCancel = (): Promise<void> =>
 export const dictationRepeatLast = (): Promise<void> =>
   call<void>("dictation_repeat_last");
 
+/** `dictation_card_copy` — Copy the text of the open card and close it. */
+export const dictationCardCopy = () =>
+  call<void>("dictation_card_copy");
+
+/** `dictation_card_close` — Close the card without copying. */
+export const dictationCardClose = () =>
+  call<void>("dictation_card_close");
+
+/** `dictation_card_shown` — The card is laid out, this many logical px high: it takes the mouse. */
+export const dictationCardShown = (height: number) =>
+  call<void>("dictation_card_shown", { height });
+
 /** `dictation_try_start` — "Try it": record without inserting. */
 export const dictationTryStart = (): Promise<void> =>
   call<void>("dictation_try_start");

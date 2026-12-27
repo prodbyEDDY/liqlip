@@ -1619,6 +1619,8 @@ pub enum DictationPhase {
     Polishing,
     Inserting,
     Error,
+    /// the text had nowhere to go and is shown with a copy button (`DictationState::card`)
+    Card,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -1643,6 +1645,26 @@ pub enum DictationErrorCode {
     BadKey,
     /// no usable answer from the service; the selection is as it was
     EditFailed,
+    /// the service answered that it did not understand the request
+    EditUnclear,
+}
+
+/// Why a text is shown instead of being inserted.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DictationCardKind {
+    /// no text field, or the window did not take it
+    Nowhere,
+    /// a question about the selection was answered: nothing is replaced
+    Answer,
+}
+
+/// The text in the opened overlay.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DictationCard {
+    pub kind: DictationCardKind,
+    pub text: String,
 }
 
 /// `dictation:state` payload and `dictation_state` result.
@@ -1663,6 +1685,9 @@ pub struct DictationState {
     /// with `idle` only: the text of the last dictation was inserted and there is no remark
     #[serde(default)]
     pub done: bool,
+    /// set with `card` only
+    #[serde(default)]
+    pub card: Option<DictationCard>,
 }
 
 /// `dictation:partial` — live text.
