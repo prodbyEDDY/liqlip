@@ -70,8 +70,10 @@ async function bridge() {
   b.tool = (name, args) => b.call("tools/call", { name, arguments: args, _meta: { progressToken: name } });
   return b;
 }
-const ENV = { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: "--remote-debugging-port=9222" };
-const start = () => spawn(EXE, [], { detached: true, stdio: "ignore", env: ENV }).unref();
+// The runner is elevated: WebView2 takes the port from the policy of the machine only
+// (MicrosoftEdge/WebView2Feedback#5640).
+sh(String.raw`reg add HKLM\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments /v liqlip.exe /d --remote-debugging-port=9222 /f`);
+const start = () => spawn(EXE, [], { detached: true, stdio: "ignore" }).unref();
 const quit = async () => {
   for (const a of apps()) sh(`taskkill /F /PID ${a.ProcessId}`);
   await until("the app is gone", () => apps().length === 0, 20);
