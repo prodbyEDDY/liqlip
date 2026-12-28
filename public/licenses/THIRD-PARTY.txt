@@ -6,7 +6,7 @@ its own license; for dual-licensed components the license quoted is the one Liql
 uses. Interface icons: Heroicons (MIT, see heroicons.txt).
 
 ==============================================================================
-Rust crates (404)
+Rust crates (405)
 ==============================================================================
   adler2 2.0.1 — 0BSD OR MIT OR Apache-2.0 — https://github.com/oyvindln/adler2 [text 32]
   aes 0.9.4 — MIT OR Apache-2.0 — https://github.com/RustCrypto/block-ciphers [text 33]
@@ -326,6 +326,7 @@ Rust crates (404)
   tokio-util 0.7.18 — MIT — https://github.com/tokio-rs/tokio [text 184]
   toml 1.1.2+spec-1.1.0 — MIT OR Apache-2.0 — https://github.com/toml-rs/toml [text 161]
   toml_datetime 1.1.1+spec-1.1.0 — MIT OR Apache-2.0 — https://github.com/toml-rs/toml [text 161]
+  toml_edit 0.25.12+spec-1.1.0 — MIT OR Apache-2.0 — https://github.com/toml-rs/toml [text 161]
   toml_parser 1.1.2+spec-1.1.0 — MIT OR Apache-2.0 — https://github.com/toml-rs/toml [text 161]
   toml_writer 1.1.1+spec-1.1.0 — MIT OR Apache-2.0 — https://github.com/toml-rs/toml [text 161]
   tower 0.5.3 — MIT — https://github.com/tower-rs/tower [text 186]
@@ -6796,7 +6797,7 @@ COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
 IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
---- [text 161] used by: serde_spanned 1.1.1, toml 1.1.2+spec-1.1.0, toml_datetime 1.1.1+spec-1.1.0, toml_parser 1.1.2+spec-1.1.0, toml_writer 1.1.1+spec-1.1.0
+--- [text 161] used by: serde_spanned 1.1.1, toml 1.1.2+spec-1.1.0, toml_datetime 1.1.1+spec-1.1.0, toml_edit 0.25.12+spec-1.1.0, toml_parser 1.1.2+spec-1.1.0, toml_writer 1.1.1+spec-1.1.0
 
 Copyright (c) Individual contributors
 

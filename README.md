@@ -31,7 +31,8 @@ computer types it into any app. No cloud, no account, no subscription.
 **Dictation.** Hold the right `Alt` and talk, and the text appears at the caret in any app. The words show up
 as you speak. The first model Liqlip offers, TinyASR, is a 39 MB download and uses about 90 MB of memory
 while you dictate. There are more than eighty others, up to Whisper Large v3. The same models turn
-[audio and video files](#transcribe-files) into text or subtitles.
+[audio and video files](#transcribe-files) into text or subtitles, for you and for the
+[AI agents](#for-ai-agents-mcp) on your computer.
 
 **Clipboard history.** `Alt + V` opens everything you copied: text, links, code, colors, images and files.
 Start typing to search, press `Enter`, and the item is pasted where you were working.
@@ -176,6 +177,17 @@ you use for dictation.
   <source media="(prefers-color-scheme: dark)" srcset="docs/media/transcribe-dark.png">
   <img src="docs/media/transcribe-light.png" width="760" alt="The Transcribe files page: the text of a video with buttons to copy it, save it or take subtitles">
 </picture>
+
+### For AI agents (MCP)
+
+Claude Code and Codex on your computer find Liqlip by themselves. Ask one to "transcribe call.mp4 and list
+what we agreed on", and it gets the text from Liqlip, made on your PC by the model you chose.
+
+- **Nothing to set up.** Liqlip adds itself to the settings of both and takes itself out when you turn this off or
+  uninstall it. For another agent, Settings → MCP has the lines to paste.
+- **No key, no upload.** The recording stays on your PC. The agent gets the text, and usually sends it to its own
+  AI service, like everything else it reads.
+- Long recordings, several files at once, timecodes and SRT subtitles work, too.
 
 ### Screenshots
 
@@ -550,6 +562,7 @@ src-tauri/src/
   import/      Liquid Tools import, .liqlip backups
   dictation/   microphone, speech engines and the model catalog, triggers, text rules, insertion
   transcribe/  text of audio and video files: decoding, cutting, the queue
+  mcp/         the MCP server for AI agents and their settings
   screenshot/  screen freeze, window tree, capture sessions, commit, files, and the
                thumbnail, editor and pin windows
 src/
@@ -580,6 +593,7 @@ Developer docs are in [`docs/`](docs/), written in Russian:
   screenshot pipelines, and the IPC contract.
 - [Dictation](docs/dictation.md): models, engines, triggers and insertion.
 - [Transcribing files](docs/transcribe.md): decoding, the queue and the page.
+- [MCP](docs/mcp.md): how AI agents find Liqlip and what they can ask for.
 - [macOS](docs/macos.md): the Mac layer, permissions and builds.
 - [Design system](docs/design-system.md).
 - [ROADMAP](docs/ROADMAP.md).

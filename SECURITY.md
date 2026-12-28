@@ -50,6 +50,13 @@ install:
 - **Changing the selected text by voice** uses the same service and key. Only when you hold its key, the
   text selected at that moment, your spoken request as text and your vocabulary are sent.
 
+**AI agents on the same computer** (Settings → MCP, on by default). Liqlip adds a server named `liqlip` to the settings
+of Claude Code and Codex, so that they can have a recording transcribed. Liqlip itself sends nothing: the file stays,
+and the agent that asked gets the text, which it usually passes to its own AI service. There is no network port:
+agents start `liqlip --mcp` and it talks to the app over a named pipe of the current user (a socket on a Mac). An
+agent can only have files transcribed and save a transcript as a new `.txt`, `.md` or `.srt` file; clipboard history,
+dictations and settings are out of its reach.
+
 API keys are encrypted with Windows DPAPI for the current user (on a Mac they are in the Keychain), are never shown again in full,
 and are kept out of settings, backups and logs.
 

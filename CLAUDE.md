@@ -142,6 +142,7 @@ Liquid Tools after the W1 design review) and the audit [`docs/design-audit.md`](
 | Screen recording | `src-tauri/src/record/` · `src/windows/recorder/` | SPEC §9.11, ARCHITECTURE §21 |
 | Dictation | `src-tauri/src/dictation/` · `src/windows/dictation/` · `src/windows/settings/dictation/` | docs/dictation.md |
 | Transcribing files | `src-tauri/src/transcribe/` · `src/windows/settings/transcribe/` | docs/transcribe.md |
+| MCP for AI agents | `src-tauri/src/mcp/` · `src/windows/settings/sections/Mcp.svelte` · `src-tauri/windows/hooks.nsh` | docs/mcp.md |
 | Updates | `src-tauri/src/update/` · `src/windows/update/` · `src/windows/settings/updater.svelte.ts` | ARCHITECTURE §19 |
 | macOS | `src-tauri/src/mac/` · `src/lib/platform.ts` · `src/lib/i18n/mac.ts` · `tauri.macos.conf.json` | docs/macos.md |
 | Design tokens | `src/app.css` | `docs/design-system.md` |
