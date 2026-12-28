@@ -112,15 +112,26 @@ await step("agents are installed and have been used", () => {
 });
 const claudeBefore = JSON.parse(text(CLAUDE));
 
-await step("silent install", async () => {
+await step("the published 1.5.1, then the update as the app does it", async () => {
   mkdirSync(DATA, { recursive: true });
   writeFileSync(join(DATA, "settings.json"), JSON.stringify({ version: 2, general: { onboardingDone: true, language: "ru" }, dictation: { enabled: true, model: MODEL } }));
-  execFileSync(setup, ["/S"]);
+  const old = join(tmpdir(), "Liqlip_1.5.1_x64-setup.exe");
+  writeFileSync(old, Buffer.from(await (await fetch("https://github.com/prodbyEDDY/liqlip/releases/download/v1.5.1/Liqlip_1.5.1_x64-setup.exe")).arrayBuffer()));
+  execFileSync(old, ["/S"]);
   await until("liqlip.exe", () => existsSync(EXE), 60);
+  const version = () => ps(`(Get-Item '${EXE}').VersionInfo.ProductVersion`);
+  const was = version();
+  start();
+  await sleep(10_000);
+  if (apps().length !== 1) throw new Error(`apps: ${JSON.stringify(apps())}`);
+  if (/liqlip/.test(text(CODEX))) throw new Error("already there?");
+  await quit();
+  spawn(setup, ["/P", "/R", "/UPDATE"], { detached: true, stdio: "ignore" }).unref();
+  await until("the new version runs by itself", () => version() !== was && apps().length === 1, 90);
+  return `${was} → ${version()}, ${apps()[0].CommandLine}`;
 });
 
 await step("the app connects both agents by itself", async () => {
-  start();
   const t = Date.now();
   await until("both have it", () => text(CLAUDE).includes('"liqlip"') && text(CODEX).includes("[mcp_servers.liqlip]"), 60);
   const s = ((Date.now() - t) / 1000).toFixed(1);
