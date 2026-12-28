@@ -21,6 +21,7 @@ export type SectionKey =
   | "rules"
   | "claude"
   | "transcribe"
+  | "mcp"
   | "about";
 
 export interface SectionItem {
@@ -46,6 +47,7 @@ export const SECTIONS: readonly SectionItem[] = [
   { key: "rules", icon: "text", parent: "dictation", tab: "settings.tab.rules" },
   { key: "claude", icon: "sparkles", parent: "dictation", tab: "settings.tab.claude" },
   { key: "transcribe", icon: "video" },
+  { key: "mcp", icon: "puzzle" },
   { key: "about", icon: "info" },
 ];
 
@@ -60,13 +62,14 @@ export function tabsOf(key: SectionKey): readonly SectionItem[] {
 }
 
 /** The cards of "All settings", the most wanted ones first. */
-export const CARDS: readonly SectionKey[] = ["dictation", "screenshot", "window", "history", "privacy", "hotkeys", "models", "rules", "claude", "transcribe", "folders", "snippets", "general", "about"];
+export const CARDS: readonly SectionKey[] = ["dictation", "screenshot", "window", "history", "privacy", "hotkeys", "models", "rules", "claude", "transcribe", "mcp", "folders", "snippets", "general", "about"];
 
 /** Pages whose subject needs a sentence before the first row. */
 export const LEADS: Partial<Record<SectionKey, TranslationKey>> = {
   privacy: "settings.about.local",
   folders: "settings.picker.folders.desc",
   transcribe: "settings.transcribe.lead",
+  mcp: "settings.mcp.lead",
 };
 
 /** `settings:navigate { section: "onboarding" }` (first launch) shows the onboarding. */

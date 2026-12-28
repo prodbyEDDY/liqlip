@@ -89,6 +89,10 @@
     background: var(--color-cap);
     color: var(--color-on-cap);
   }
+  /* It closes the grid: the last row is never one card and two holes. */
+  .card--about {
+    grid-column: 1 / -1;
+  }
   .card__name {
     position: absolute;
     right: 18px;
@@ -126,6 +130,9 @@
   @media (min-width: 1240px) {
     .grid {
       grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+    .card--about {
+      grid-column: auto;
     }
   }
   @media (max-width: 799px) {

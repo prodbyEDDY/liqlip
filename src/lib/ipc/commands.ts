@@ -63,6 +63,8 @@ import type {
   ApiKeyStatus,
   DictationResult,
   DictationState,
+  McpAgent,
+  McpStatus,
   MicInfo,
   SttEngineStatus,
   SttModel,
@@ -656,6 +658,16 @@ export const transcribeRetry = (id: number): Promise<void> =>
 /** `transcribe_remove` — Forget a file; one at work stops. */
 export const transcribeRemove = (id: number): Promise<void> =>
   call<void>("transcribe_remove", { id });
+
+// ── MCP for AI agents ───────────────────────────────────────────────────────
+
+/** `mcp_status` — Look at the agents on this computer, and connect what has to be connected. */
+export const mcpStatus = (): Promise<McpStatus> =>
+  call<McpStatus>("mcp_status");
+
+/** `mcp_connect` — Put Liqlip back into the settings of an agent it was taken out of. */
+export const mcpConnect = (agent: McpAgent): Promise<McpStatus> =>
+  call<McpStatus>("mcp_connect", { agent });
 
 // ── the tray menu of Windows ────────────────────────────────────────
 

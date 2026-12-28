@@ -28,17 +28,18 @@ const make = (id: number, name: string, patch: Partial<Transcript> = {}): Transc
   durationMs: 0,
   error: null,
   segments: [],
+  fromAgent: false,
   ...patch,
 });
 
-const ERRORS: TranscriptError[] = ["unreadable", "unsupported", "no_audio", "no_speech", "no_model", "model_failed"];
+const ERRORS: TranscriptError[] = ["unreadable", "unsupported", "no_audio", "no_speech", "no_model", "model_failed", "stopped"];
 let list: Transcript[] =
   mode === "done"
     ? [make(1, "Созвон с командой 24 декабря.mp4", { state: "done", doneMs: STEP * 6, durationMs: STEP * 6, segments: said(6) })]
     : mode === "slow"
       ? [
           make(1, "Созвон с командой 24 декабря.mp4", { state: "running", doneMs: STEP * 3, durationMs: STEP * 9, segments: said(3) }),
-          make(2, "Голосовое от Ани.ogg"),
+          make(2, "Голосовое от Ани.ogg", { fromAgent: true }),
         ]
       : mode === "errors"
         ? [

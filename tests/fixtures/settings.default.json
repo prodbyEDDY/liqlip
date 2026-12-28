@@ -142,5 +142,8 @@
       "minWords": 4,
       "apps": []
     }
+  },
+  "mcp": {
+    "enabled": true
   }
 }

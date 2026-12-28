@@ -135,6 +135,7 @@ export const MOCK_DEFAULTS: Settings = {
       "apps": []
     }
   },
+  mcp: { enabled: true },
 };
 
 /** The hotkey fields in the Rust order (`settings.rs::validate`); the five `shot*` are W5. */

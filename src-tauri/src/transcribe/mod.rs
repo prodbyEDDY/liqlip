@@ -10,7 +10,7 @@ mod media;
 mod media_win;
 
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use parking_lot::Mutex;
 use tauri::{AppHandle, Manager};
@@ -36,6 +36,27 @@ pub fn accept_drops(_: &AppHandle, _: &tauri::WebviewWindow) {}
 struct Job {
     path: PathBuf,
     view: Transcript,
+    /// What the text was made of.
+    source: Option<Source>,
+}
+
+/// The same file with the same settings gives the same text.
+#[derive(Clone, PartialEq)]
+struct Source {
+    bytes: u64,
+    modified: SystemTime,
+    settings: DictationSettings,
+}
+
+impl Source {
+    fn of(app: &AppHandle, path: &Path) -> Option<Source> {
+        let meta = std::fs::metadata(path).ok()?;
+        Some(Source { bytes: meta.len(), modified: meta.modified().ok()?, settings: settings::get(app).dictation })
+    }
+}
+
+fn waits(t: &Transcript) -> bool {
+    matches!(t.state, TranscriptState::Queued | TranscriptState::Running)
 }
 
 struct Queue {
@@ -49,34 +70,72 @@ static QUEUE: Mutex<Queue> = Mutex::new(Queue { jobs: Vec::new(), last_id: 0, wo
 
 /// Puts files into the queue; a file that already waits there is not taken twice.
 pub fn add(app: &AppHandle, paths: Vec<PathBuf>) {
-    let added: Vec<Transcript> = {
-        let mut q = QUEUE.lock();
-        let mut added = Vec::new();
-        for path in paths {
-            let waits = |j: &Job| j.path == path && matches!(j.view.state, TranscriptState::Queued | TranscriptState::Running);
-            if q.jobs.iter().any(waits) {
+    for path in paths {
+        let view = {
+            let mut q = QUEUE.lock();
+            if q.jobs.iter().any(|j| j.path == path && waits(&j.view)) {
                 continue;
             }
-            q.last_id += 1;
-            let name = path.file_name().unwrap_or(path.as_os_str()).to_string_lossy().into_owned();
-            let view = Transcript {
-                id: q.last_id,
-                name,
-                state: TranscriptState::Queued,
-                done_ms: 0,
-                duration_ms: 0,
-                error: None,
-                segments: Vec::new(),
-            };
-            added.push(view.clone());
-            q.jobs.push(Job { path, view });
-        }
-        added
-    };
-    for view in &added {
-        events::transcribe_changed(app, view);
+            q.push(path, None, false)
+        };
+        events::transcribe_changed(app, &view);
     }
     start(app);
+}
+
+/// An AI agent asks for a file. `false` = it is there already: it waits, or its text is ready and
+/// neither the file nor the settings of recognition have changed since.
+pub fn add_for_agent(app: &AppHandle, path: PathBuf) -> (u32, bool) {
+    let source = Source::of(app, &path);
+    let view = {
+        let mut q = QUEUE.lock();
+        let ready = |j: &Job| j.view.state == TranscriptState::Done && source.is_some() && j.source == source;
+        if let Some(j) = q.jobs.iter().rev().find(|j| j.path == path && (waits(&j.view) || ready(j))) {
+            return (j.view.id, false);
+        }
+        q.push(path, source, true)
+    };
+    events::transcribe_changed(app, &view);
+    start(app);
+    (view.id, true)
+}
+
+/// A file and how many are to be worked off before it; without the text it is cheap to ask often.
+pub fn look(id: u32, text: bool) -> Option<(Transcript, usize)> {
+    let q = QUEUE.lock();
+    let at = q.jobs.iter().position(|j| j.view.id == id)?;
+    let t = &q.jobs[at].view;
+    let before = |(i, j): &(usize, &Job)| *i != at && (j.view.state == TranscriptState::Running || (*i < at && j.view.state == TranscriptState::Queued));
+    let ahead = if t.state == TranscriptState::Queued { q.jobs.iter().enumerate().filter(before).count() } else { 0 };
+    let segments = if text { t.segments.clone() } else { Vec::new() };
+    Some((Transcript { segments, name: t.name.clone(), ..*t }, ahead))
+}
+
+/// The agent does not need it any more: the file stays in the list, the work ends after the
+/// current piece.
+pub fn stop(app: &AppHandle, id: u32) {
+    change_if(app, id, waits, |t| {
+        t.state = TranscriptState::Error;
+        t.error = Some(TranscriptError::Stopped);
+    });
+}
+
+impl Queue {
+    fn push(&mut self, path: PathBuf, source: Option<Source>, from_agent: bool) -> Transcript {
+        self.last_id += 1;
+        let view = Transcript {
+            id: self.last_id,
+            name: path.file_name().unwrap_or(path.as_os_str()).to_string_lossy().into_owned(),
+            state: TranscriptState::Queued,
+            done_ms: 0,
+            duration_ms: 0,
+            error: None,
+            segments: Vec::new(),
+            from_agent,
+        };
+        self.jobs.push(Job { path, view: view.clone(), source });
+        view
+    }
 }
 
 /// A file is being worked on or waits.
@@ -105,13 +164,19 @@ fn work(app: &AppHandle) {
     loop {
         let next = {
             let mut q = QUEUE.lock();
-            let job = q.jobs.iter().find(|j| j.view.state == TranscriptState::Queued).map(|j| (j.view.id, j.path.clone()));
+            let job = q.jobs.iter().find(|j| j.view.state == TranscriptState::Queued).map(|j| (j.view.id, j.path.clone(), j.view.from_agent));
             // Decided under the lock: a file added now either is seen here or starts a new thread.
             q.working = job.is_some();
             job
         };
-        let Some((id, path)) = next else { break };
-        change(app, id, |t| t.state = TranscriptState::Running);
+        let Some((id, path, for_agent)) = next else { break };
+        let source = Source::of(app, &path);
+        if !change_if(app, id, |t| t.state == TranscriptState::Queued, |t| t.state = TranscriptState::Running) {
+            continue; // removed or stopped this very moment
+        }
+        if let Some(job) = QUEUE.lock().jobs.iter_mut().find(|j| j.view.id == id) {
+            job.source = source;
+        }
         // A decoder that trips over a broken file costs that file only.
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| transcribe(app, id, &path)))
             .unwrap_or(Err(TranscriptError::Damaged));
@@ -124,17 +189,24 @@ fn work(app: &AppHandle) {
         if let Err(e) = result {
             logx::warn("transcribe", &format!("{e:?}"));
         }
-        if there && result != Err(TranscriptError::NoModel) && !window_visible(app) {
+        // An agent tells the user itself.
+        if there && !for_agent && result != Err(TranscriptError::NoModel) && !window_visible(app) {
             picker::hud::show(app, HudKind::TranscriptReady, None);
         }
     }
 }
 
-/// Changes a job and tells the window; `false` = the user has removed it.
+/// Changes the job that is being worked on; `false` = the user has removed it, or an agent has
+/// stopped it.
 fn change(app: &AppHandle, id: u32, f: impl FnOnce(&mut Transcript)) -> bool {
+    change_if(app, id, |t| t.state == TranscriptState::Running, f)
+}
+
+/// Changes a job and tells the window.
+fn change_if(app: &AppHandle, id: u32, is: impl Fn(&Transcript) -> bool, f: impl FnOnce(&mut Transcript)) -> bool {
     let view = {
         let mut q = QUEUE.lock();
-        let Some(job) = q.jobs.iter_mut().find(|j| j.view.id == id) else { return false };
+        let Some(job) = q.jobs.iter_mut().find(|j| j.view.id == id && is(&j.view)) else { return false };
         f(&mut job.view);
         job.view.clone()
     };
@@ -142,7 +214,7 @@ fn change(app: &AppHandle, id: u32, f: impl FnOnce(&mut Transcript)) -> bool {
     true
 }
 
-/// Blocking. `Ok` also when the job was removed meanwhile.
+/// Blocking. `Ok` also when the job was removed or stopped meanwhile.
 fn transcribe(app: &AppHandle, id: u32, path: &Path) -> Result<(), TranscriptError> {
     if !engine::is_ready(app) {
         return Err(TranscriptError::NoModel);
@@ -300,12 +372,12 @@ pub async fn transcribe_list() -> Result<Vec<Transcript>, String> {
 #[tauri::command]
 pub async fn transcribe_retry(app: AppHandle, id: u32) -> Result<(), String> {
     let ended = |t: &Transcript| matches!(t.state, TranscriptState::Done | TranscriptState::Error);
-    if !QUEUE.lock().jobs.iter().any(|j| j.view.id == id && ended(&j.view)) {
+    let again = change_if(&app, id, ended, |t| {
+        *t = Transcript { state: TranscriptState::Queued, done_ms: 0, error: None, segments: Vec::new(), from_agent: false, ..t.clone() };
+    });
+    if !again {
         return Err("not_found: no such file".into());
     }
-    change(&app, id, |t| {
-        *t = Transcript { state: TranscriptState::Queued, done_ms: 0, error: None, segments: Vec::new(), ..t.clone() };
-    });
     start(&app);
     Ok(())
 }

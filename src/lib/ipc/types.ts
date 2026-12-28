@@ -334,6 +334,8 @@ export interface Settings {
   screenshot: ScreenshotSettings;
   /** v1.2 (additive; older settings.json files get the defaults) */
   dictation: DictationSettings;
+  /** MCP for AI agents (additive; older settings.json files get the defaults) */
+  mcp: McpSettings;
 }
 
 export interface SettingsError {
@@ -1059,7 +1061,7 @@ export interface TrayMenu {
 export type TranscriptState = "queued" | "running" | "done" | "error";
 
 /** Why a file has no text, or not all of it. `damaged` with `state: "done"` — the file broke off, the text up to there is kept. */
-export type TranscriptError = "unreadable" | "unsupported" | "no_audio" | "damaged" | "no_speech" | "no_model" | "model_failed";
+export type TranscriptError = "unreadable" | "unsupported" | "no_audio" | "damaged" | "no_speech" | "no_model" | "model_failed" | "stopped";
 
 /** Up to 20 seconds of speech. */
 export interface TranscriptSegment {
@@ -1079,4 +1081,30 @@ export interface Transcript {
   durationMs: number;
   error: TranscriptError | null;
   segments: TranscriptSegment[];
+  /** an AI agent asked for it (docs/mcp.md) */
+  fromAgent: boolean;
+}
+
+// ── MCP for AI agents (docs/mcp.md) ─────────────────────────────────────────
+
+export interface McpSettings {
+  /** Agents on this computer get Liqlip by themselves and may transcribe files with it */
+  enabled: boolean;
+}
+
+/** Agents whose settings Liqlip writes itself into. */
+export type McpAgent = "claude_code" | "codex";
+
+/** `missing` — not on this computer; `disconnected` — the user took Liqlip out of its settings; `failed` — they cannot be read or written; `off` — `mcp.enabled` is off. */
+export type McpAgentState = "missing" | "connected" | "disconnected" | "failed" | "off";
+
+export interface McpAgentLink {
+  agent: McpAgent;
+  state: McpAgentState;
+}
+
+export interface McpStatus {
+  agents: McpAgentLink[];
+  /** `{"mcpServers": …}` for any other agent */
+  config: string;
 }

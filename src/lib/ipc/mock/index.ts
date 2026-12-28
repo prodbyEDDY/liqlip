@@ -11,6 +11,7 @@ import { shotsHandlers } from "./shots";
 import { systemHandlers } from "./system";
 import { dictationHandlers } from "./dictation";
 import { transcribeHandlers } from "./transcribe";
+import { mcpHandlers } from "./mcp";
 import { delay, fail } from "./bus";
 
 const handlers: Record<string, (args: Args) => unknown> = {
@@ -20,6 +21,7 @@ const handlers: Record<string, (args: Args) => unknown> = {
   ...shotsHandlers,
   ...dictationHandlers,
   ...transcribeHandlers,
+  ...mcpHandlers,
 };
 
 /** Command names the mock implements. */

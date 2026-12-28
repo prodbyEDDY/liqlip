@@ -1568,10 +1568,14 @@ export interface Stack { items: StackItem[] }
 export interface StorageStats { clips: number; dbBytes: number; mediaBytes: number }
 export interface ImportProbe { found: boolean; path: string | null; clips: number; favorites: number; folders: number }
 export type TranscriptState = 'queued' | 'running' | 'done' | 'error'
-export type TranscriptError = 'unreadable' | 'unsupported' | 'no_audio' | 'damaged' | 'no_speech' | 'no_model' | 'model_failed'
+export type TranscriptError = 'unreadable' | 'unsupported' | 'no_audio' | 'damaged' | 'no_speech' | 'no_model' | 'model_failed' | 'stopped'
 export interface TranscriptSegment { startMs: number; endMs: number; text: string }
 export interface Transcript { id: number; name: string; state: TranscriptState; doneMs: number; durationMs: number; /* 0 = неизвестно */
-  error: TranscriptError | null; segments: TranscriptSegment[] }
+  error: TranscriptError | null; segments: TranscriptSegment[]; fromAgent: boolean }
+export type McpAgent = 'claude_code' | 'codex'
+export type McpAgentState = 'missing' | 'connected' | 'disconnected' | 'failed' | 'off'
+export interface McpAgentLink { agent: McpAgent; state: McpAgentState }
+export interface McpStatus { agents: McpAgentLink[]; config: string /* JSON для любого другого агента */ }
 export interface ImportReport { imported: number; skipped: number; folders: number; errors: number }
 ```
 
@@ -1696,6 +1700,8 @@ export interface ImportReport { imported: number; skipped: number; folders: numb
 | `transcribe_list` | → `Transcript[]` — все файлы с запуска приложения | transcribe |
 | `transcribe_retry` | `id: number` — ещё раз с начала | transcribe |
 | `transcribe_remove` | `id: number` — забыть файл; текущий останавливается | transcribe |
+| `mcp_status` | → `McpStatus` — посмотреть на агентов и подключить, кого нужно | mcp ([mcp.md](mcp.md)) |
+| `mcp_connect` | `agent: McpAgent` → `McpStatus` — вернуть Liqlip агенту, из настроек которого его убрали | mcp |
 
 Ошибки команд — `Result<T, String>` с машинным кодом в начале строки (`"not_found: …"`,
 `"busy: …"`, `"invalid: …"`, `"failed: …"` — сбой ОС/плагина, добавлен в W0; заглушки —

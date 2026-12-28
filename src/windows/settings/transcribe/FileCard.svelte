@@ -75,6 +75,7 @@
         {:else if file.state === "done"}
           {clock(file.doneMs)}
         {/if}
+        {#if file.fromAgent}<span>{t("settings.transcribe.fromAgent")}</span>{/if}
       </div>
       {#if file.error}
         <p class="err" role="alert"><Ico name="warning" size={14} /><span>{t(`settings.transcribe.error.${file.error === "damaged" && file.state === "error" ? "broken" : file.error}`)}</span></p>
