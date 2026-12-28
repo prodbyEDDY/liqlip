@@ -93,7 +93,7 @@ pub fn listen(answer: impl Fn(Ask) -> Answer + Send + Sync + 'static) -> io::Res
     system::listen(move |end| {
         let answer = answer.clone();
         let spawned = std::thread::Builder::new().name("liqlip-mcp-answer".into()).spawn(move || {
-            if serve(&end, &*answer).is_ok() {
+            if serve(&end, &end, &*answer).is_ok() {
                 system::finish(&end);
             }
         });
@@ -103,17 +103,15 @@ pub fn listen(answer: impl Fn(Ask) -> Answer + Send + Sync + 'static) -> io::Res
     })
 }
 
-fn serve<S>(end: &S, answer: &(dyn Fn(Ask) -> Answer + Send + Sync)) -> io::Result<()>
-where
-    for<'a> &'a S: Read + Write,
-{
+/// Both ways apart: a bound on `&S` sends the compiler round in circles on macOS, where objc2 has
+/// a `Read` for `&Retained<T>` of its own.
+fn serve(input: impl Read, mut output: impl Write, answer: &dyn Fn(Ask) -> Answer) -> io::Result<()> {
     let mut line = String::new();
-    if BufReader::new(end.take(LONGEST)).read_line(&mut line)? == 0 {
+    if BufReader::new(input.take(LONGEST)).read_line(&mut line)? == 0 {
         return Ok(()); // somebody only looked whether we are here
     }
     let reply = serde_json::from_str(&line).map_or(Answer::Puzzled, answer);
-    let mut end = end;
-    end.write_all((serde_json::to_string(&reply)? + "\n").as_bytes())
+    output.write_all((serde_json::to_string(&reply)? + "\n").as_bytes())
 }
 
 /// The data folder of the app, for a process without Tauri (`app_data_dir` of `lib.rs`).
@@ -264,40 +262,18 @@ mod tests {
             seen.lock().push(q);
             reply.clone()
         };
-        let mut wire = Wire::new("{\"start\":{\"path\":\"C:\\\\Видео\\\\a.mp4\"}}\n");
-        serve(&wire, &answer).unwrap();
+        let served = |line: &str| {
+            let mut out = Vec::new();
+            serve(line.as_bytes(), &mut out, &answer).unwrap();
+            out
+        };
+        let out = served("{\"start\":{\"path\":\"C:\\\\Видео\\\\a.mp4\"}}\n");
         assert_eq!(*asked.lock(), [Ask::Start { path: r"C:\Видео\a.mp4".into() }]);
-        assert_eq!(serde_json::from_slice::<Answer>(&wire.written()).unwrap(), there);
+        assert_eq!(serde_json::from_slice::<Answer>(&out).unwrap(), there);
 
-        let mut wire = Wire::new("{\"dance\":{}}\n");
-        serve(&wire, &answer).unwrap();
-        assert_eq!(serde_json::from_slice::<Answer>(&wire.written()).unwrap(), Answer::Puzzled, "a newer agent process");
-        let mut wire = Wire::new("");
-        serve(&wire, &answer).unwrap();
-        assert!(wire.written().is_empty());
-    }
-
-    struct Wire(parking_lot::Mutex<(io::Cursor<Vec<u8>>, Vec<u8>)>);
-    impl Wire {
-        fn new(input: &str) -> Wire {
-            Wire(parking_lot::Mutex::new((io::Cursor::new(input.into()), Vec::new())))
-        }
-        fn written(&mut self) -> Vec<u8> {
-            self.0.get_mut().1.clone()
-        }
-    }
-    impl Read for &Wire {
-        fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
-            self.0.lock().0.read(buf)
-        }
-    }
-    impl Write for &Wire {
-        fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
-            self.0.lock().1.write(buf)
-        }
-        fn flush(&mut self) -> io::Result<()> {
-            Ok(())
-        }
+        let out = served("{\"dance\":{}}\n");
+        assert_eq!(serde_json::from_slice::<Answer>(&out).unwrap(), Answer::Puzzled, "a newer agent process");
+        assert!(served("").is_empty());
     }
 
     /// The real pipe (or socket): several callers at once, an answer larger than its buffer.
