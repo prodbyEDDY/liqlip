@@ -151,6 +151,11 @@ export const PLACES: readonly Place[] = [
   ...inSection("transcribe", [
     { label: "settings.section.transcribe", words: "транскрибация транскрипция расшифровать аудио видео файл запись звук субтитры srt голосовое подкаст лекция mp3 mp4 речь в текст transcription audio video subtitles voice message speech to text" },
   ]),
+  ...inSection("mcp", [
+    { label: "settings.section.mcp", words: "агент агенты claude code codex cursor gemini cli нейросеть ии коннектор сервер подключить ai agent agents connector server model context protocol connect" },
+    { label: "settings.mcp.enabled", words: "mcp агент claude code codex запретить разрешить ai agent allow deny" },
+    { label: "settings.mcp.other", near: "settings.mcp.enabled", words: "mcp cursor gemini claude desktop windsurf json конфиг config" },
+  ]),
   ...inSection("about", [
     { label: "settings.section.about", words: "версия version" },
     { label: "settings.update", words: "обновления обновить версия новая update version github обновление проверить check" },

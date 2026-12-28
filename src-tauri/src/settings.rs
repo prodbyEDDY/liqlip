@@ -8,7 +8,7 @@
 use crate::model::{
     DictationDevice, DictationEditResult, DictationInsert, DictationLive, DictationOverlayPosition, DictationSettings,
     DictationTrigger, PolishPreset, PolishProvider, PolishSettings, TriggerMode,
-    AppMeta, Bounds, ClickAction, GeneralSettings, HotkeySettings, Language, MergeSeparator,
+    AppMeta, Bounds, ClickAction, GeneralSettings, HotkeySettings, Language, McpSettings, MergeSeparator,
     OcrSettings, PathKind, PerKind, PickerSettings, Position, PrivacySettings, RememberSearch,
     Retention, ScreenshotSettings, Settings, SettingsError, SettingsErrorCode, SettingsResult,
     ShotAfterCapture, ShotCorner, ShotFormat, StackSettings, StorageSettings, ThemePref,
@@ -84,6 +84,7 @@ impl Default for Settings {
             window: WindowSettings { settings_bounds: None },
             screenshot: ScreenshotSettings::default(),
             dictation: DictationSettings::default(),
+            mcp: McpSettings::default(),
         }
     }
 }
@@ -125,6 +126,12 @@ impl Default for PolishSettings {
             min_words: 4,
             apps: Vec::new(),
         }
+    }
+}
+
+impl Default for McpSettings {
+    fn default() -> Self {
+        McpSettings { enabled: true }
     }
 }
 
@@ -1039,6 +1046,7 @@ mod tests {
         assert!(s.general.update_check && parsed.general.update_check, "an upgraded app looks for updates");
         assert!(s.privacy.count_install && parsed.privacy.count_install);
         assert_eq!(parsed.screenshot, d.screenshot);
+        assert!(s.mcp.enabled && parsed.mcp.enabled, "an upgraded app is there for the agents");
         // A partial `screenshot` section keeps what it has (container-level default).
         let partial: ScreenshotSettings = serde_json::from_value(serde_json::json!({ "format": "jpg", "timeout": 0 })).unwrap();
         assert_eq!((partial.format, partial.timeout, partial.jpg_quality), (ShotFormat::Jpg, 0, 90));

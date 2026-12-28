@@ -20,6 +20,7 @@ mod installs;
 mod logx;
 #[cfg(target_os = "macos")]
 mod mac;
+mod mcp;
 mod model;
 mod ocr;
 mod paste;
@@ -52,13 +53,18 @@ pub fn run() {
     if dictation::engine::worker::run_if_worker() {
         return;
     }
+    // `liqlip --mcp`: the server an AI agent talks to (docs/mcp.md).
+    if mcp::run_if_asked() {
+        return;
+    }
     picker::allow_running_instance_foreground();
     let mut app = tauri::Builder::default()
         // MUST be the first plugin (its docs): a second launch opens the running
         // instance's app window (as a tray click does) and exits, instead of a second tray icon / hook set.
         // `liqlip --capture [mode]` starts a capture instead (W6-A, ARCHITECTURE §18.3).
         .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
-            if !screenshot::handle_args(app, &args) {
+            // An agent's process started it although it was running: nobody asked for a window.
+            if !mcp::is_background(&args) && !screenshot::handle_args(app, &args) {
                 picker::show_settings(app, None);
             }
         }))
@@ -161,6 +167,9 @@ pub fn run() {
 
             // 7b. Snippets by keyword: after the store and the shelf (it fills in placeholders).
             expand::init(&handle);
+
+            // 7c. AI agents: answers their questions and keeps Liqlip in their settings.
+            mcp::start(&handle);
 
             // 8. Tray.
             tray::build(&handle)?;
@@ -337,6 +346,9 @@ pub fn run() {
             transcribe::transcribe_list,
             transcribe::transcribe_retry,
             transcribe::transcribe_remove,
+            // MCP for AI agents
+            mcp::host::mcp_status,
+            mcp::host::mcp_connect,
             // the tray menu of Windows
             tray::tray_state,
             tray::tray_show,

@@ -2358,7 +2358,7 @@ checksum = "32a66949e030da00e8c7d4434b251670a91556f4144941d37452769c25d58a53"
 
 [[package]]
 name = "liqlip"
-version = "1.5.1"
+version = "1.6.0"
 dependencies = [
  "base64 0.22.1",
  "block2",
@@ -2398,6 +2398,7 @@ dependencies = [
  "tauri-plugin-updater",
  "tinyasr",
  "tokio",
+ "toml_edit 0.25.12+spec-1.1.0",
  "webview2-com",
  "windows 0.62.2",
  "windows-core 0.61.2",
@@ -5361,6 +5362,7 @@ dependencies = [
  "indexmap 2.14.0",
  "toml_datetime 1.1.1+spec-1.1.0",
  "toml_parser",
+ "toml_writer",
  "winnow 1.0.3",
 ]
 

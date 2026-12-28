@@ -81,6 +81,7 @@ liqlip/
       paste/                    запись в буфер, фокус, SendInput, UIPI, drag-out, очередь вставки
       picker/                   окно шелфа: докинг, вызов, наведение, выходы; HUD
       hotkeys/                  движок глобальных хоткеев + запись сочетания
+      mcp/                      MCP для ИИ-агентов: `liqlip --mcp`, канал к приложению, настройки агентов (mcp.md)
       ocr/                      (W2) Windows.Media.Ocr, фоновая очередь
       import/                   (W2) импорт из Liquid Tools, резервные копии
       screenshot/               (W5–W6) скриншоты: команды-делегаты, сессия, коммит, окна (§18)
@@ -134,8 +135,10 @@ Alt+Tab, а tao пересчитывает `GWL_EXSTYLE` из своих фла�
 
 ## 3. Порядок `setup()`
 
+До Tauri `run()` отдаёт управление процессам без окон: `--stt-worker` (dictation.md §4), `--mcp` и `--mcp-forget` (mcp.md).
+
 1. `logx::init` (файл с ротацией в `%APPDATA%\com.liqlip.app\logs\`).
-2. Плагины: `single-instance` (второй запуск → окно приложения, `picker::show_settings(app, None)`; до плагинов второй процесс отдаёт первому право на foreground — `AllowSetForegroundWindow`, сам плагин этого не делает; `--capture [mode]` → захват, §18.3), `autostart`, `dialog`, `opener`. Все окна — с одними аргументами WebView2 (§18.2, INT-5) и защитой навигации (§18.2, W7-R2).
+2. Плагины: `single-instance` (второй запуск → окно приложения, `picker::show_settings(app, None)`; до плагинов второй процесс отдаёт первому право на foreground — `AllowSetForegroundWindow`, сам плагин этого не делает; `--capture [mode]` → захват, §18.3; `--background` → ничего), `autostart`, `dialog`, `opener`. Все окна — с одними аргументами WebView2 (§18.2, INT-5) и защитой навигации (§18.2, W7-R2).
 3. `settings::load` (+ миграция версии) → `manage`. Новой копии `dictation::starter::choose` включает диктовку (dictation.md §4.4).
 4. `store::open` (миграции схемы, WAL) → `manage`. **До создания любого окна** (окна шлют IPC сразу).
 5. `capture::start` (listener-поток) · `paste::init` · `ocr::start` (W2) · W5:
@@ -143,6 +146,7 @@ Alt+Tab, а tao пересчитывает `GWL_EXSTYLE` из своих фла�
    `shot_session` сразу при загрузке).
 6. Окна `picker`, `hud`, `capture` (скрытые); `settings` — только при `!onboardingDone` (иначе лениво при первом `show_settings`); `dictation` — только при включённой диктовке и видимом режиме оверлея (иначе лениво из `dictation::overlay`).
 7. `hotkeys::start` + применение `settings.hotkeys`.
+   После диктовки и сниппетов — `mcp::start`: канал для агентов и их настройки ([mcp.md](mcp.md)).
 8. `tray::build` (подписи из `i18n_native` по языку).
 9. `theme::apply`.
 10. Если `!settings.general.onboardingDone` → показать `settings` в режиме онбординга.
@@ -1568,10 +1572,14 @@ export interface Stack { items: StackItem[] }
 export interface StorageStats { clips: number; dbBytes: number; mediaBytes: number }
 export interface ImportProbe { found: boolean; path: string | null; clips: number; favorites: number; folders: number }
 export type TranscriptState = 'queued' | 'running' | 'done' | 'error'
-export type TranscriptError = 'unreadable' | 'unsupported' | 'no_audio' | 'damaged' | 'no_speech' | 'no_model' | 'model_failed'
+export type TranscriptError = 'unreadable' | 'unsupported' | 'no_audio' | 'damaged' | 'no_speech' | 'no_model' | 'model_failed' | 'stopped'
 export interface TranscriptSegment { startMs: number; endMs: number; text: string }
 export interface Transcript { id: number; name: string; state: TranscriptState; doneMs: number; durationMs: number; /* 0 = неизвестно */
-  error: TranscriptError | null; segments: TranscriptSegment[] }
+  error: TranscriptError | null; segments: TranscriptSegment[]; fromAgent: boolean }
+export type McpAgent = 'claude_code' | 'codex'
+export type McpAgentState = 'missing' | 'connected' | 'disconnected' | 'failed' | 'off'
+export interface McpAgentLink { agent: McpAgent; state: McpAgentState }
+export interface McpStatus { agents: McpAgentLink[]; config: string /* JSON для любого другого агента */ }
 export interface ImportReport { imported: number; skipped: number; folders: number; errors: number }
 ```
 
@@ -1696,6 +1704,8 @@ export interface ImportReport { imported: number; skipped: number; folders: numb
 | `transcribe_list` | → `Transcript[]` — все файлы с запуска приложения | transcribe |
 | `transcribe_retry` | `id: number` — ещё раз с начала | transcribe |
 | `transcribe_remove` | `id: number` — забыть файл; текущий останавливается | transcribe |
+| `mcp_status` | → `McpStatus` — посмотреть на агентов и подключить, кого нужно | mcp ([mcp.md](mcp.md)) |
+| `mcp_connect` | `agent: McpAgent` → `McpStatus` — вернуть Liqlip агенту, из настроек которого его убрали | mcp |
 
 Ошибки команд — `Result<T, String>` с машинным кодом в начале строки (`"not_found: …"`,
 `"busy: …"`, `"invalid: …"`, `"failed: …"` — сбой ОС/плагина, добавлен в W0; заглушки —
@@ -2076,6 +2086,8 @@ the_shared_browser_args` (6 окон из 7 без drop-обработчика w
   так что `mod.rs` им править не нужно.
 - **Расшифровка файлов:** `src-tauri/src/transcribe/`, `src/windows/settings/transcribe/`, `src/lib/ipc/dropFiles.ts`,
   `src/lib/ipc/mock/transcribe.ts` — [transcribe.md](transcribe.md).
+- **MCP для агентов:** `src-tauri/src/mcp/`, `src-tauri/windows/hooks.nsh`, `src/windows/settings/sections/Mcp.svelte`,
+  `src/lib/ipc/mock/mcp.ts` — [mcp.md](mcp.md).
 - Контракт: агент может **аддитивно** добавить поле/команду, если без этого задача не решается,
   — в обоих файлах (`model.rs` + `types.ts`) и с явным пунктом в отчёте. Переименовывать и
   удалять — нельзя. Регистрацию новой команды в `lib.rs` агент сдаёт сниппетом.
@@ -2475,6 +2487,7 @@ UTF-16 (предел `szTip`, тест).
 | `nsis.languages` | `["English", "Russian"]`, `displayLanguageSelector: false` | язык по языку системы, иначе первый (английский); строки Tauri для русского есть (`Russian.nsh`) |
 | `nsis.installerIcon` / `uninstallerIcon` | `icons/icon.ico` | вместо иконок NSIS по умолчанию |
 | `nsis.sidebarImage` | `icons/nsis-sidebar.bmp` | вместо синей картинки NSIS по умолчанию |
+| `nsis.installerHooks` | `windows/hooks.nsh` | удаление (не обновление) убирает Liqlip из настроек ИИ-агентов, [mcp.md](mcp.md) §4 |
 
 **Сознательно не задано:**
 - `headerImage`: в MUI2 картинка шапки стоит слева и сдвигает заголовок страницы на 150 px; без неё

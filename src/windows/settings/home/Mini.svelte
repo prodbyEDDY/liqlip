@@ -69,6 +69,8 @@
     <Ico name="sparkles" size={hero ? 40 : 30} /><i class="line"></i><i class="line"></i><i class="line line--end"></i>
   {:else if of === "transcribe"}
     <div class="wave">{#each hero ? [...WAVE, ...WAVE] : WAVE as h, i (i)}<i style:height="{h}%"></i>{/each}</div>
+  {:else if of === "mcp"}
+    <span class="ask" class:off={!s.mcp.enabled}><b>&gt;</b>{t("settings.home.sample.agent")}</span>
   {:else if of === "folders"}
     {#each folders as name, i (i)}<span class="folder">{name}</span>{/each}
   {:else if of === "snippets"}
@@ -356,6 +358,22 @@
   .mini--hero .wave {
     gap: 5px;
     height: 48%;
+  }
+
+  .ask {
+    display: flex;
+    gap: 10px;
+    max-width: 100%;
+    padding: 11px 18px;
+    overflow: hidden;
+    border-radius: 999px;
+    background: var(--color-track);
+    font: 450 var(--text-secondary) var(--font-mono);
+    transition: opacity var(--dur-move) ease;
+  }
+  .mini--hero .ask {
+    padding: 15px 26px;
+    font-size: 17px;
   }
 
   .mini--folders {

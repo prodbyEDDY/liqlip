@@ -60,6 +60,6 @@ fn agent(app: &AppHandle) -> Option<String> {
 /// An app opened right from the .dmg, or by macOS from a random read-only place ("translocation"),
 /// has a path that is gone tomorrow.
 #[cfg(target_os = "macos")]
-fn in_place() -> bool {
+pub(crate) fn in_place() -> bool {
     std::env::current_exe().is_ok_and(|p| !p.starts_with("/Volumes") && !p.to_string_lossy().contains("/AppTranslocation/"))
 }

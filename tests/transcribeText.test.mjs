@@ -1,5 +1,6 @@
 // Transcripts as text and subtitles: src/windows/settings/transcribe/text.ts.
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { importTs } from "./helpers/bundle.mjs";
 
@@ -44,4 +45,13 @@ test("the text is named after the file", () => {
   assert.equal(T.baseName("Лекция 3.final.mp4"), "Лекция 3.final");
   assert.equal(T.baseName(".hidden"), ".hidden");
   assert.equal(T.baseName("noext"), "noext");
+});
+
+test("an agent gets the same text from Rust (src-tauri/src/mcp/text.rs reads this file, too)", async () => {
+  const samples = JSON.parse(await readFile(new URL("./fixtures/transcript.json", import.meta.url), "utf8"));
+  for (const { segments, plain, timed, srt } of samples) {
+    assert.equal(T.plainText(segments, false), plain);
+    assert.equal(T.plainText(segments, true), timed);
+    assert.equal(T.subtitles(segments), srt);
+  }
 });

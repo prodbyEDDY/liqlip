@@ -1,6 +1,6 @@
 [package]
 name = "liqlip"
-version = "1.5.1"
+version = "1.6.0"
 description = "Liqlip — a keyboard-first clipboard manager for Windows and macOS."
 authors = ["prodbyEDDY"]
 license = "GPL-3.0-or-later"
@@ -34,7 +34,10 @@ tauri-plugin-opener = "~2.5"
 # ~2.10: the last line for Tauri 2.11.
 tauri-plugin-updater = { version = "~2.10", default-features = false, features = ["native-tls"] }
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+# `raw_value`: the settings file of an agent is changed in one place, the rest stays as it was (mcp/agents.rs).
+serde_json = { version = "1", features = ["raw_value"] }
+# The same for config.toml of Codex.
+toml_edit = { version = "0.25", default-features = false, features = ["parse", "display"] }
 # Non-poisoning locks for every shared state core.
 parking_lot = "0.12"
 base64 = "0.22"
@@ -173,6 +176,9 @@ windows = { version = "0.62", features = [
     # Transcribing files: the Source Reader (transcribe/media_win.rs); no sleep in the middle of one.
     "Win32_Media_MediaFoundation",
     "Win32_System_Power",
+    # MCP (mcp/link.rs): the named pipe between an agent's process and the app.
+    "Win32_System_Pipes",
+    "Win32_System_IO",
     # Screen recording (record/win/): Windows.Graphics.Capture and its interop with D3D11, the video
     # processor (BGRA to NV12 on the video card), the clock both sides are stamped with.
     "Graphics",

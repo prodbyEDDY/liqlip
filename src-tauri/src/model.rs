@@ -698,6 +698,9 @@ pub struct Settings {
     /// v1.2 (additive; a settings.json without it gets the defaults)
     #[serde(default)]
     pub dictation: DictationSettings,
+    /// MCP for AI agents (additive; a settings.json without it gets the defaults)
+    #[serde(default)]
+    pub mcp: McpSettings,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -1888,6 +1891,8 @@ pub enum TranscriptError {
     NoSpeech,
     NoModel,
     ModelFailed,
+    /// the agent that asked for it has cancelled
+    Stopped,
 }
 
 /// Up to 20 seconds of speech.
@@ -1912,6 +1917,55 @@ pub struct Transcript {
     pub duration_ms: i64,
     pub error: Option<TranscriptError>,
     pub segments: Vec<TranscriptSegment>,
+    /// an AI agent asked for it (docs/mcp.md)
+    pub from_agent: bool,
+}
+
+// ── MCP for AI agents (docs/mcp.md) ─────────────────────────────────────────
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct McpSettings {
+    /// Agents on this computer get Liqlip by themselves and may transcribe files with it
+    pub enabled: bool,
+}
+
+/// Agents whose settings Liqlip writes itself into.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum McpAgent {
+    ClaudeCode,
+    /// CLI, IDE extension and desktop app: one file of settings
+    Codex,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum McpAgentState {
+    /// not on this computer
+    Missing,
+    Connected,
+    /// the user took Liqlip out of its settings
+    Disconnected,
+    /// its settings cannot be read or written
+    Failed,
+    /// `mcp.enabled` is off
+    Off,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct McpAgentLink {
+    pub agent: McpAgent,
+    pub state: McpAgentState,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct McpStatus {
+    pub agents: Vec<McpAgentLink>,
+    /// `{"mcpServers": …}` for any other agent
+    pub config: String,
 }
 
 #[cfg(test)]

@@ -43,6 +43,7 @@
   import TextRules from "./dictation/TextRules.svelte";
   import Claude from "./dictation/Claude.svelte";
   import Transcribe from "./transcribe/Transcribe.svelte";
+  import Mcp from "./sections/Mcp.svelte";
   import Hotkeys from "./sections/Hotkeys.svelte";
   import About from "./sections/About.svelte";
 
@@ -61,6 +62,7 @@
     rules: TextRules,
     claude: Claude,
     transcribe: Transcribe,
+    mcp: Mcp,
     about: About,
   };
 
