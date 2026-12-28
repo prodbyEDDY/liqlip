@@ -37,6 +37,7 @@ const apps = () => {
   const all = out ? [JSON.parse(out)].flat() : [];
   return all.filter((p) => !/--(mcp|stt-worker)/.test(p.CommandLine ?? ""));
 };
+const browsers = () => ps(`Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'" | Where-Object { $_.CommandLine -match 'liqlip' -and $_.CommandLine -notmatch '--type=' } | ForEach-Object { $_.CommandLine }`);
 const parentName = (pid) => ps(`(Get-Process -Id ${pid} -ErrorAction SilentlyContinue).ProcessName`);
 
 function rpc(cmd, args, opts = {}) {
@@ -74,6 +75,8 @@ const start = () => spawn(EXE, [], { detached: true, stdio: "ignore", env: ENV }
 const quit = async () => {
   for (const a of apps()) sh(`taskkill /F /PID ${a.ProcessId}`);
   await until("the app is gone", () => apps().length === 0, 20);
+  // The next start would join the browser of this one, with its arguments.
+  await until("its browser is gone", () => !browsers().length, 20);
 };
 const visible = () => ps(`Add-Type -Name W -Namespace X -MemberDefinition '[DllImport("user32.dll",CharSet=CharSet.Unicode)] public static extern IntPtr FindWindow(string c,string t); [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);'; $ids=(Get-Process liqlip).Id; (Get-Process liqlip | Where-Object { $_.MainWindowHandle -ne 0 }).Count`);
 
@@ -94,6 +97,10 @@ const media = mkdtempSync(join(tmpdir(), "медиа "));
 const speech = join(media, "созвон с командой.wav");
 await step("agents are installed and have been used", () => {
   console.log(sh("claude mcp add --scope user other -- node other.js"));
+  // `claude mcp get` talks to servers only in a folder the user has trusted.
+  const c = JSON.parse(text(CLAUDE));
+  c.projects = { ...c.projects, [process.cwd().replaceAll("\\", "/")]: { hasTrustDialogAccepted: true } };
+  writeFileSync(CLAUDE, JSON.stringify(c, null, 2));
   mkdirSync(join(homedir(), ".codex"), { recursive: true });
   writeFileSync(CODEX, "# mine\r\n[features]\r\nweb_search = true\r\n");
   const plain = join(tmpdir(), "speech.wav");
@@ -222,12 +229,15 @@ await step("the app is closed: the agent starts it, through the desktop", async 
 let page;
 const shot = async (name) => console.log(`SHOT ${name} ${(await page.screenshot({ type: "jpeg", quality: 70 })).toString("base64")}`);
 await step("the page shows both agents", async () => {
+  let why;
   await quit();
   start();
   await sleep(4000);
   spawnSync(EXE, ["--background"]);
   await sleep(1500);
-  const browser = await until("the debugging port", () => chromium.connectOverCDP("http://127.0.0.1:9222").catch(() => null), 60);
+  const browser = await until("the debugging port", () => chromium.connectOverCDP("http://127.0.0.1:9222").catch((e) => ((why = e), null)), 40).catch((e) => {
+    throw new Error(`${e.message}\n${why}\n${browsers()}\n${text(join(DATA, "EBWebView", "DevToolsActivePort"))}`);
+  });
   const find = () => browser.contexts().flatMap((c) => c.pages()).find((p) => p.url().includes("settings"));
   const hidden = find() ? await find().evaluate(() => document.visibilityState) : "no page";
   if (hidden === "visible") throw new Error("--background opened a window");
@@ -272,8 +282,10 @@ await step("removed in the agent: stays out until asked for", async () => {
 });
 
 await step("an update keeps the entries", async () => {
+  const b = await bridge(); // an open session holds liqlip.exe
   execFileSync(setup, ["/S", "/UPDATE"]);
   await sleep(3000);
+  if (b.p.exitCode === null && b.p.signalCode === null) throw new Error("the old process is still there");
   if (!text(CLAUDE).includes('"liqlip"') || !text(CODEX).includes("liqlip")) throw new Error("lost");
 });
 await step("uninstalled: nothing is left with the agents", async () => {

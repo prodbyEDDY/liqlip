@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: true
 env:
   # A finished run whose installer is taken instead of building one; empty = build.
-  BUILT: ""
+  BUILT: "52265969452"
 jobs:
   installer:
     runs-on: windows-latest
